@@ -106,3 +106,10 @@ P2-3 全局 4 个 APP_FILTER
 
 仓库约定
 - 新增 AGENTS.md：约定以后每次改动都在本文件追加记录（UTF-8 无 BOM + CRLF，只追加不改写）
+
+2026.11.26
+K线技术指标选择
+- KlineChart.vue 增加「指标」入口和指标设置弹窗，主图支持 MA/EMA/BOLL/VWAP/SAR/超级趋势，副图支持 VOLUME
+- 指标参数、颜色和开关持久化到 localStorage，应用后动态重建 lightweight-charts LineSeries
+- 补充中英日韩 indicator.* 文案
+- 验证：vue-tsc --noEmit 通过；vite build 通过；Edge 实测打开弹窗、启用 EMA/BOLL/超级趋势并应用，无运行时异常
