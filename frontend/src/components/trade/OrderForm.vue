@@ -8,6 +8,15 @@
       <button :class="['toggle-chip', { active: form.action === 'open' }]" @click="form.action = 'open'">{{ $t('order.open') }}</button>
       <button :class="['toggle-chip', { active: form.action === 'close' }]" @click="form.action = 'close'">{{ $t('order.close') }}</button>
       <button class="toggle-chip static-chip" disabled>{{ $t('order.isolated') }}</button>
+      <button
+        v-if="modeStore.mode === 'simulation'"
+        :class="['danger-leverage-btn', { active: dangerMode }]"
+        type="button"
+        :title="$t('order.dangerLeverageHint')"
+        @click="toggleDangerLeverage"
+      >
+        {{ $t('order.dangerLeverage') }}
+      </button>
     </div>
 
     <div class="trade-action-toggle side-toggle">
@@ -26,11 +35,7 @@
         </div>
         <div class="field">
           <select v-model.number="form.leverage">
-            <option :value="1">1x</option>
-            <option :value="5">5x</option>
-            <option :value="10">10x</option>
-            <option :value="20">20x</option>
-            <option :value="50">50x</option>
+            <option v-for="option in leverageOptions" :key="option" :value="option">{{ option }}x</option>
           </select>
         </div>
         <div class="field">
@@ -41,8 +46,8 @@
         </div>
       </div>
 
-      <div v-if="form.action === 'open' && modeStore.mode === 'live'" class="status-text margin-mode-hint">
-        {{ $t('order.liveMarginModeHint') }}
+      <div v-if="dangerMode" class="danger-leverage-hint">
+        {{ $t('order.dangerLeverageHint') }}
       </div>
 
       <div v-if="form.orderType === 'limit'" class="field">
@@ -170,6 +175,14 @@ const orderStore = useOrderStore();
 const marketStore = useMarketStore();
 // 快捷数量百分比预设值
 const qtyPresets = [25, 50, 75, 100];
+const dangerMode = ref(false);
+const normalLeverageOptions = [1, 5, 10, 20, 50];
+const highLeverageOptions = [100, 500, 1000, 2000];
+const leverageOptions = computed(() =>
+  dangerMode.value
+    ? [...normalLeverageOptions, ...highLeverageOptions]
+    : normalLeverageOptions,
+);
 
 // 下单表单响应式数据
 const form = reactive({
@@ -191,6 +204,25 @@ const pendingClientOrderId = ref('');
 const pendingSignature = ref('');
 // 试算结果展开状态
 const showPreview = ref(false);
+
+function toggleDangerLeverage(): void {
+  dangerMode.value = !dangerMode.value;
+  if (dangerMode.value) {
+    form.leverage = 100;
+  } else if (!normalLeverageOptions.includes(form.leverage)) {
+    form.leverage = 10;
+  }
+}
+
+watch(
+  () => modeStore.mode,
+  (mode) => {
+    if (mode !== 'simulation') {
+      dangerMode.value = false;
+      if (!normalLeverageOptions.includes(form.leverage)) form.leverage = 10;
+    }
+  },
+);
 // 下单确认弹窗状态
 const confirmOpen = ref(false);
 const pendingPayload = ref<OrderPayload | null>(null);
@@ -259,7 +291,9 @@ const priceError = computed(() => {
 });
 
 const leverageError = computed(() => {
-  const maxLeverage = Number(instrumentMeta.value?.maxLeverage || 0);
+  const maxLeverage = dangerMode.value
+    ? 2000
+    : Number(instrumentMeta.value?.maxLeverage || 0);
   if (maxLeverage > 0 && form.leverage > maxLeverage) {
     return $t('order.leverageLimit').replace('{max}', String(maxLeverage));
   }
@@ -316,6 +350,9 @@ function buildPreviewPayload(side: 'long' | 'short'): OrderPreviewPayload {
     orderType: form.orderType,
     leverage: form.leverage,
     marginMode: form.marginMode,
+    highLeverage:
+      dangerMode.value &&
+      form.leverage > Number(instrumentMeta.value?.maxLeverage || 0),
     qty: form.qty,
     price: form.orderType === 'limit' ? form.price : null,
     reduceOnly: form.action === 'close',
@@ -411,6 +448,7 @@ function buildOrderPayload(side: 'long' | 'short'): OrderPayload {
     orderType: previewPayload.orderType,
     leverage: previewPayload.leverage,
     marginMode: previewPayload.marginMode,
+    highLeverage: previewPayload.highLeverage,
     qty: previewPayload.qty,
     price: previewPayload.price,
     takeProfitPrice: previewPayload.takeProfitPrice,
@@ -457,6 +495,9 @@ function buildWarnings(
   }
   if (payload.leverage >= 20) {
     warnings.push({ level: 'danger', text: $t('orderConfirm.warnLeverage') });
+  }
+  if (payload.highLeverage) {
+    warnings.push({ level: 'danger', text: $t('orderConfirm.warnDangerLeverage') });
   }
   if (distance != null && distance < 5) {
     warnings.push({
@@ -590,6 +631,37 @@ onMounted(() => {
 .static-chip {
   cursor: default;
   opacity: 0.7;
+}
+
+.danger-leverage-btn {
+  margin-left: auto;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 70, 70, 0.55);
+  border-radius: 7px;
+  background: rgba(255, 70, 70, 0.08);
+  color: #ff6b6b;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.danger-leverage-btn:hover,
+.danger-leverage-btn.active {
+  background: rgba(255, 70, 70, 0.18);
+  color: #ff4d4f;
+  box-shadow: 0 0 0 1px rgba(255, 70, 70, 0.2);
+}
+
+.danger-leverage-hint {
+  margin: 4px 0 8px;
+  padding: 7px 9px;
+  border: 1px solid rgba(255, 70, 70, 0.28);
+  border-radius: 7px;
+  background: rgba(255, 70, 70, 0.08);
+  color: #ff8a8a;
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .max-preset {

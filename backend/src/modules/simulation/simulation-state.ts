@@ -1029,11 +1029,17 @@ export class SimulationState implements OnModuleInit, OnModuleDestroy {
     }
 
     const leverage = Number(input.leverage ?? 1);
-    if (Number.isFinite(leverage) && leverage > Number(meta.maxLeverage || 1)) {
-      throw new SimulationError(
-        SIM_ERROR.LEVERAGE_LIMIT,
-        `${input.symbol} 最大杠杆 ${meta.maxLeverage}x`,
-      );
+    const highLeverageTiers = [100, 500, 1000, 2000];
+    if (leverage > Number(meta.maxLeverage || 1)) {
+      if (!input.highLeverage || !highLeverageTiers.includes(leverage)) {
+        throw new SimulationError(
+          SIM_ERROR.LEVERAGE_LIMIT,
+          `${input.symbol} 最大杠杆 ${meta.maxLeverage}x`,
+        );
+      }
+    }
+    if (leverage > 2000) {
+      throw new SimulationError(SIM_ERROR.LEVERAGE_LIMIT, '最大杠杆 2000x');
     }
   }
 

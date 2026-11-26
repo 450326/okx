@@ -311,7 +311,7 @@ test('杠杆超限与反向开仓被拒绝', () => {
           action: 'open',
           orderType: 'market',
           qty: '0.01',
-          leverage: 100,
+          leverage: 2001,
         },
         market(65000),
       ),

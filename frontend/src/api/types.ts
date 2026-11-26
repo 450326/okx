@@ -319,6 +319,7 @@ export interface OrderPreviewPayload {
   orderType: 'market' | 'limit'; // 订单类型
   leverage: number;             // 杠杆倍数
   marginMode?: 'cross' | 'isolated'; // 保证金模式
+  highLeverage?: boolean;       // 危险杠杆模式
   qty: string;                  // 委托数量
   price?: string | null;        // 委托价格（限价单）
   reduceOnly?: boolean;         // 仅减仓

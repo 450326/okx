@@ -50,6 +50,8 @@ export interface SimulationOrderInput {
   qty: string | number;
   leverage?: number;
   marginMode?: MarginMode;
+  /** 危险杠杆模式：允许 100/500/1000/2000x 模拟盘杠杆。 */
+  highLeverage?: boolean;
   price?: string | number | null;
   takeProfitPrice?: string | number | null;
   stopLossPrice?: string | number | null;
@@ -468,7 +470,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   makerFeeRate: 0.0002,
   maintenanceMarginRate: 0.005,
   slippageRate: 0.0002,
-  maxLeverage: 50,
+  maxLeverage: 2000,
 };
 
 /** 业务错误码，与《前后端接口设计》中的错误码保持一致。 */
