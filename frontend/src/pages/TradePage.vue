@@ -91,26 +91,45 @@
         <div v-if="!marketStore.recentTrades.length" class="empty-state">暂无成交数据</div>
       </section>
 
-      <!-- 市场热度与相关品种 -->
-      <section class="card">
+      <!-- 市场异动 -->
+      <section class="card anomaly-card">
         <div class="panel-head">
-          <h2 class="section-title">市场热度</h2>
+          <h2 class="section-title">市场异动</h2>
           <span class="status-text">{{ exchangeLabel }}</span>
         </div>
 
-        <RouterLink v-for="item in relatedTickers" :key="item.symbol" :to="`/trade/${item.symbol}`" class="watch-row">
-          <div class="watch-left">
-            <CoinIcon :symbol="item.symbol" :size="26" :asset-class="item.assetClass" />
-            <div>
-              <div class="watch-symbol">{{ item.symbol }}</div>
-              <div class="watch-volume">24H 成交额 {{ formatCompactVolume(item.turnover24h) }}</div>
+        <div class="anomaly-toolbar">
+          <label class="anomaly-current">
+            <input v-model="anomalyOnlyCurrent" type="checkbox" />
+            <span>当前币对</span>
+          </label>
+          <select v-model="anomalyFilter" class="anomaly-select">
+            <option value="all">全部</option>
+            <option value="gain">涨幅</option>
+            <option value="loss">跌幅</option>
+            <option value="large">大单</option>
+          </select>
+        </div>
+
+        <div class="anomaly-list">
+          <RouterLink
+            v-for="item in visibleAnomalies"
+            :key="item.id"
+            class="anomaly-row"
+            :to="`/trade/${item.symbol}`"
+          >
+            <div class="anomaly-left">
+              <div class="anomaly-symbol">{{ displayAnomalySymbol(item.symbol) }}</div>
+              <div class="anomaly-time">{{ formatAnomalyTime(item.time) }}</div>
             </div>
-          </div>
-          <div class="watch-price-block">
-            <strong>{{ item.lastPrice }}</strong>
-            <span :class="getTrendClass(item.priceChangePercent24h)">{{ formatPercent(item.priceChangePercent24h) }}</span>
-          </div>
-        </RouterLink>
+            <div :class="['anomaly-label', item.direction]">{{ item.label }}</div>
+            <div :class="['anomaly-value', item.direction]">{{ item.value }}</div>
+          </RouterLink>
+        </div>
+
+        <div v-if="!visibleAnomalies.length" class="empty-state anomaly-empty">
+          暂无市场异动
+        </div>
 
         <!-- 交易风险提示 -->
         <div class="risk-box">
@@ -155,8 +174,6 @@
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 // Vue Router 导航组件
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-// 币种图标组件
-import CoinIcon from '../components/common/CoinIcon.vue';
 // 盘口深度组件
 import DepthPanel from '../components/trade/DepthPanel.vue';
 // K 线图组件
@@ -175,6 +192,7 @@ import { useModeStore } from '../stores/mode';
 import { useOrderStore } from '../stores/orders';
 // 持仓状态管理
 import { usePositionStore } from '../stores/positions';
+import { marketApi } from '../api/services';
 // 数值格式化与涨跌颜色工具函数
 import { formatCompactVolume, formatPercent, getTrendClass } from '../utils/format';
 // 交易对格式转换
@@ -301,19 +319,110 @@ const klineTradeMarkers = computed<KlineTradeMarker[]>(() =>
     .sort((a, b) => a.time - b.time),
 );
 
-// 相关品种行情：股票代币只显示股票代币，加密货币只显示加密货币
-const relatedTickers = computed(() => {
-  const pool = isStockToken.value ? marketStore.stockTickers : marketStore.tickers;
-  const source = pool.filter(
-    (item) =>
-      item.symbol !== currentSymbol.value &&
-      (item.assetClass === 'stock') === isStockToken.value &&
-      isSymbolForExchange(item.symbol, marketStore.exchange),
-  );
-  return [...source]
+interface MarketAnomaly {
+  id: string;
+  symbol: string;
+  time: number;
+  type: 'large' | 'gain' | 'loss';
+  direction: 'up' | 'down';
+  label: string;
+  value: string;
+  magnitude: number;
+}
+
+const anomalyOnlyCurrent = ref(false);
+const anomalyFilter = ref<'all' | 'large' | 'gain' | 'loss'>('all');
+const marketAnomalies = ref<MarketAnomaly[]>([]);
+let anomalyTimer: ReturnType<typeof setInterval> | null = null;
+
+const visibleAnomalies = computed(() =>
+  marketAnomalies.value.filter((item) => {
+    if (anomalyOnlyCurrent.value && item.symbol !== currentSymbol.value) return false;
+    return anomalyFilter.value === 'all' || item.type === anomalyFilter.value;
+  }),
+);
+
+function displayAnomalySymbol(symbol: string): string {
+  return symbol.replace('-USDT-SWAP', '/USDT').replace('-USDT', '/USDT').replace('-USD', '/USD');
+}
+
+function formatAnomalyTime(value: number): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '--';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+async function refreshMarketAnomalies(): Promise<void> {
+  const pool = marketStore.tickers
+    .filter(
+      (item) =>
+        isSymbolForExchange(item.symbol, marketStore.exchange) &&
+        (item.assetClass === 'stock') === isStockToken.value,
+    )
     .sort((a, b) => Number(b.volume24h || 0) - Number(a.volume24h || 0))
-    .slice(0, 4);
-});
+    .slice(0, 8)
+    .map((item) => item.symbol);
+  if (!pool.includes(currentSymbol.value)) pool.unshift(currentSymbol.value);
+
+  const results = await Promise.all(
+    pool.slice(0, 9).map(async (symbol): Promise<MarketAnomaly | null> => {
+      try {
+        const response = await marketApi.getKlines(symbol, '5m', marketStore.exchange, 2);
+        const list = response.list || [];
+        if (list.length < 2) return null;
+        // K 线接口通常按时间倒序返回：list[0] 为最新一根。
+        const latest = list[0];
+        const previous = list[1];
+        const last = Number(latest.close);
+        const prev = Number(previous.close);
+        if (!Number.isFinite(last) || !Number.isFinite(prev) || prev <= 0) return null;
+        const change = ((last - prev) / prev) * 100;
+        if (Math.abs(change) < 0.25) return null;
+        return {
+          id: `${symbol}:5m`,
+          symbol,
+          time: Number(latest.openTime) || Date.now(),
+          type: change >= 0 ? 'gain' : 'loss',
+          direction: change >= 0 ? 'up' : 'down',
+          label: change >= 0 ? '5 分钟涨幅' : '5 分钟跌幅',
+          value: `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`,
+          magnitude: Math.abs(change),
+        };
+      } catch {
+        return null;
+      }
+    }),
+  );
+
+  const anomalies = results.filter((item): item is MarketAnomaly => item !== null);
+  const trades = marketStore.recentTrades.slice(0, 30);
+  const large = trades
+    .map((trade) => ({
+      trade,
+      notional: Number(trade.price) * Number(trade.qty),
+    }))
+    .filter((entry) => Number.isFinite(entry.notional) && entry.notional >= 5000)
+    .sort((a, b) => b.notional - a.notional)[0];
+  if (large) {
+    const isBuy = String(large.trade.side).toLowerCase() === 'buy';
+    anomalies.push({
+      id: `${currentSymbol.value}:large:${large.trade.ts}`,
+      symbol: currentSymbol.value,
+      time: Number(large.trade.ts) || Date.now(),
+      type: 'large',
+      direction: isBuy ? 'up' : 'down',
+      label: isBuy ? '大单买入' : '大单卖出',
+      value: formatCompactVolume(large.notional),
+      magnitude: Math.min(10, large.notional / 10000),
+    });
+  }
+
+  marketAnomalies.value = anomalies
+    .sort((a, b) => b.magnitude - a.magnitude)
+    .slice(0, 12);
+}
+
 // 最近成交（取最新 15 条）
 const visibleTrades = computed(() => marketStore.recentTrades.slice(0, 15));
 // 格式化成交时间
@@ -345,6 +454,7 @@ async function loadTradePageData() {
     marketStore.fetchRecentTrades(currentSymbol.value),
     refreshAccountData(),
   ]);
+  void refreshMarketAnomalies();
   initWs();
 }
 
@@ -432,6 +542,10 @@ onMounted(() => {
     if (document.hidden) return;
     void refreshAccountData();
   }, 5000);
+  anomalyTimer = setInterval(() => {
+    if (document.hidden) return;
+    void refreshMarketAnomalies();
+  }, 60_000);
 });
 
 // 页面卸载时断开 WebSocket 并停止轮询
@@ -439,6 +553,10 @@ onBeforeUnmount(() => {
   if (accountRefreshTimer) {
     clearInterval(accountRefreshTimer);
     accountRefreshTimer = null;
+  }
+  if (anomalyTimer) {
+    clearInterval(anomalyTimer);
+    anomalyTimer = null;
   }
   marketStore.disconnectWs();
 });
@@ -551,6 +669,100 @@ onBeforeUnmount(() => {
   display: grid;
   justify-items: end;
   gap: 5px;
+}
+
+.anomaly-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.anomaly-current {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.anomaly-current input {
+  width: 15px;
+  height: 15px;
+  accent-color: #bbff27;
+}
+
+.anomaly-select {
+  min-width: 72px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--bg-soft);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.anomaly-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.anomaly-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-color);
+  color: inherit;
+  text-decoration: none;
+}
+
+.anomaly-row:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.anomaly-symbol {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.anomaly-time {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.anomaly-label {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.anomaly-value {
+  min-width: 74px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.up {
+  color: var(--color-up);
+}
+
+.down {
+  color: var(--color-down);
+}
+
+.anomaly-empty {
+  padding: 24px 0;
 }
 
 /* 风险提示框 */

@@ -113,3 +113,10 @@ K线技术指标选择
 - 指标参数、颜色和开关持久化到 localStorage，应用后动态重建 lightweight-charts LineSeries
 - 补充中英日韩 indicator.* 文案
 - 验证：vue-tsc --noEmit 通过；vite build 通过；Edge 实测打开弹窗、启用 EMA/BOLL/超级趋势并应用，无运行时异常
+
+2026.11.26
+交易页市场热度改为市场异动
+- TradePage.vue 将「市场热度」替换为「市场异动」，支持当前币对筛选和全部/涨幅/跌幅/大单筛选
+- 拉取成交量靠前品种的 5 分钟 K 线计算涨跌幅，并从当前品种近期成交中识别大单
+- 异动列表展示时间、品种、类型和数值，60 秒刷新一次，点击可跳转对应交易对
+- 验证：vue-tsc --noEmit 通过；vite build 通过；Edge 实测拉取到 BTC/USDT 大单及 TRUMP/BIGTIME 等 5 分钟跌幅，无运行时异常
