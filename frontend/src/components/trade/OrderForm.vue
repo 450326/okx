@@ -326,7 +326,7 @@ async function applyMaxQty() {
   if (!orderStore.preview?.maxQty) await refreshPreview();
   const max = Number(orderStore.preview?.maxQty);
   if (!Number.isFinite(max) || max <= 0) return;
-  form.qty = trimDecimal(String(max), qtyPrecision.value);
+  form.qty = trimDecimal(floorDecimal(String(max), qtyPrecision.value), qtyPrecision.value);
 }
 
 // 自动化试算的防抖计时器
@@ -427,7 +427,10 @@ function applyQtyPreset(preset: number) {
     return;
   }
   const next = (maxQty * preset) / 100;
-  form.qty = next.toFixed(8).replace(/0+$/, '').replace(/\.$/, '');
+  form.qty = trimDecimal(
+    floorDecimal(String(next), qtyPrecision.value),
+    qtyPrecision.value,
+  );
 }
 
 // 执行试算并展开面板
