@@ -130,14 +130,6 @@
         <div v-if="!visibleAnomalies.length" class="empty-state anomaly-empty">
           暂无市场异动
         </div>
-
-        <!-- 交易风险提示 -->
-        <div class="risk-box">
-          <div class="risk-title">交易风险提示</div>
-          <div class="risk-copy">
-            下单前确认杠杆、止盈止损与 API 权限；高波动时优先使用限价单并关注强平价变化。
-          </div>
-        </div>
       </section>
     </section>
 
@@ -354,19 +346,30 @@ function formatAnomalyTime(value: number): string {
 }
 
 async function refreshMarketAnomalies(): Promise<void> {
-  const pool = marketStore.tickers
-    .filter(
-      (item) =>
-        isSymbolForExchange(item.symbol, marketStore.exchange) &&
-        (item.assetClass === 'stock') === isStockToken.value,
-    )
-    .sort((a, b) => Number(b.volume24h || 0) - Number(a.volume24h || 0))
-    .slice(0, 8)
+  // 加密合约和股票代币合并，按成交额排序；股票代币单独保留一部分名额，
+  // 避免高成交量的 BTC/ETH 把股票代币完全挤出异动列表。
+  const allTickers = [...marketStore.tickers, ...marketStore.stockTickers];
+  const seen = new Set<string>();
+  const marketPool = allTickers
+    .filter((item) => {
+      if (seen.has(item.symbol)) return false;
+      if (!isSymbolForExchange(item.symbol, marketStore.exchange)) return false;
+      seen.add(item.symbol);
+      return true;
+    })
+    .sort((a, b) => Number(b.volume24h || 0) - Number(a.volume24h || 0));
+  const cryptoPool = marketPool
+    .filter((item) => item.assetClass !== 'stock')
+    .slice(0, 14)
     .map((item) => item.symbol);
-  if (!pool.includes(currentSymbol.value)) pool.unshift(currentSymbol.value);
+  const stockPool = marketPool
+    .filter((item) => item.assetClass === 'stock')
+    .slice(0, 6)
+    .map((item) => item.symbol);
+  const pool = [...new Set([...cryptoPool, ...stockPool, currentSymbol.value])].slice(0, 21);
 
   const results = await Promise.all(
-    pool.slice(0, 9).map(async (symbol): Promise<MarketAnomaly | null> => {
+    pool.map(async (symbol): Promise<MarketAnomaly | null> => {
       try {
         const response = await marketApi.getKlines(symbol, '5m', marketStore.exchange, 2);
         const list = response.list || [];
@@ -396,31 +399,43 @@ async function refreshMarketAnomalies(): Promise<void> {
   );
 
   const anomalies = results.filter((item): item is MarketAnomaly => item !== null);
-  const trades = marketStore.recentTrades.slice(0, 30);
-  const large = trades
-    .map((trade) => ({
-      trade,
-      notional: Number(trade.price) * Number(trade.qty),
-    }))
-    .filter((entry) => Number.isFinite(entry.notional) && entry.notional >= 5000)
-    .sort((a, b) => b.notional - a.notional)[0];
-  if (large) {
-    const isBuy = String(large.trade.side).toLowerCase() === 'buy';
-    anomalies.push({
-      id: `${currentSymbol.value}:large:${large.trade.ts}`,
-      symbol: currentSymbol.value,
-      time: Number(large.trade.ts) || Date.now(),
-      type: 'large',
-      direction: isBuy ? 'up' : 'down',
-      label: isBuy ? '大单买入' : '大单卖出',
-      value: formatCompactVolume(large.notional),
-      magnitude: Math.min(10, large.notional / 10000),
-    });
-  }
+
+  // 大单不只盯当前币对：对成交额靠前的品种额外查一次近期成交。
+  const largeSymbols = [...new Set([...pool.slice(0, 6), currentSymbol.value])];
+  const largeResults = await Promise.all(
+    largeSymbols.map(async (symbol): Promise<MarketAnomaly | null> => {
+      try {
+        const response = await marketApi.getTrades(symbol, marketStore.exchange);
+        const trades = response.list || [];
+        const large = trades
+          .map((trade) => ({
+            trade,
+            notional: Number(trade.price) * Number(trade.qty),
+          }))
+          .filter((entry) => Number.isFinite(entry.notional) && entry.notional >= 5000)
+          .sort((a, b) => b.notional - a.notional)[0];
+        if (!large) return null;
+        const isBuy = String(large.trade.side).toLowerCase() === 'buy';
+        return {
+          id: `${symbol}:large:${large.trade.ts}`,
+          symbol,
+          time: Number(large.trade.ts) || Date.now(),
+          type: 'large',
+          direction: isBuy ? 'up' : 'down',
+          label: isBuy ? '大单买入' : '大单卖出',
+          value: formatCompactVolume(large.notional),
+          magnitude: Math.min(10, large.notional / 10000),
+        };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  anomalies.push(...largeResults.filter((item): item is MarketAnomaly => item !== null));
 
   marketAnomalies.value = anomalies
     .sort((a, b) => b.magnitude - a.magnitude)
-    .slice(0, 12);
+    .slice(0, 14);
 }
 
 // 最近成交（取最新 15 条）

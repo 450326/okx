@@ -433,6 +433,7 @@ function buildWarnings(
   payload: OrderPayload,
 ): Array<{ level: RiskLevel; text: string }> {
   const warnings: Array<{ level: RiskLevel; text: string }> = [];
+  warnings.push({ level: 'warning', text: $t('orderConfirm.warnGeneral') });
   const notional = Number(preview.estimatedNotional);
   const available = Number(preview.availableBalance);
   const distance = liquidationDistance(
