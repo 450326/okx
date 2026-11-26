@@ -63,7 +63,7 @@
 
       <div class="account-mode-footer">
         <div class="account-mode-current">
-          <span>{{ $t('accountMode.currentTradeMode') }}</span>
+          <span>{{ $t('accountMode.currentMode') }}</span>
           <strong>{{ currentMode }}</strong>
         </div>
         <RouterLink class="account-mode-settings" to="/settings" @click="$emit('close')">

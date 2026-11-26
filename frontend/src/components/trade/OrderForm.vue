@@ -128,14 +128,14 @@
       <span class="account-mode-entry-icon">◈</span>
       <span class="account-mode-entry-copy">
         <span class="account-mode-entry-label">{{ $t('accountMode.title') }}</span>
-        <span class="account-mode-entry-value">{{ currentTradeModeLabel }}</span>
+        <span class="account-mode-entry-value">{{ accountModeLabel }}</span>
       </span>
       <span class="account-mode-entry-arrow">›</span>
     </button>
 
     <AccountModeModal
       :open="accountModeOpen"
-      :current-mode="currentTradeModeLabel"
+      :current-mode="accountModeLabel"
       @close="accountModeOpen = false"
     />
 
@@ -193,9 +193,8 @@ const marketStore = useMarketStore();
 const qtyPresets = [25, 50, 75, 100];
 const dangerMode = ref(false);
 const accountModeOpen = ref(false);
-const currentTradeModeLabel = computed(() =>
-  modeStore.mode === 'live' ? $t('accountMode.live') : $t('accountMode.simulation'),
-);
+// 模拟盘和实盘共用同一套合约账户模式说明，不展示具体交易模式。
+const accountModeLabel = computed(() => $t('accountMode.futuresTitle'));
 const normalLeverageOptions = [1, 5, 10, 20, 50];
 const highLeverageOptions = [100, 500, 1000, 2000];
 const leverageOptions = computed(() =>
