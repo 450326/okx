@@ -124,6 +124,21 @@
 
     <div v-if="localMessage || orderStore.error" class="status-text order-msg">{{ localMessage || orderStore.error }}</div>
 
+    <button class="account-mode-entry" type="button" @click="accountModeOpen = true">
+      <span class="account-mode-entry-icon">◈</span>
+      <span class="account-mode-entry-copy">
+        <span class="account-mode-entry-label">{{ $t('accountMode.title') }}</span>
+        <span class="account-mode-entry-value">{{ currentTradeModeLabel }}</span>
+      </span>
+      <span class="account-mode-entry-arrow">›</span>
+    </button>
+
+    <AccountModeModal
+      :open="accountModeOpen"
+      :current-mode="currentTradeModeLabel"
+      @close="accountModeOpen = false"
+    />
+
     <OrderConfirmModal
       :open="confirmOpen"
       :payload="pendingPayload"
@@ -151,6 +166,7 @@ import { useMarketStore } from '../../stores/market';
 import type { OrderPayload, OrderPreviewPayload, OrderPreviewResult } from '../../api/types';
 import { formatOrderId } from '../../utils/format';
 import OrderConfirmModal from './OrderConfirmModal.vue';
+import AccountModeModal from './AccountModeModal.vue';
 import {
   liquidationDistance,
   riskLevelFromDistance,
@@ -176,6 +192,10 @@ const marketStore = useMarketStore();
 // 快捷数量百分比预设值
 const qtyPresets = [25, 50, 75, 100];
 const dangerMode = ref(false);
+const accountModeOpen = ref(false);
+const currentTradeModeLabel = computed(() =>
+  modeStore.mode === 'live' ? $t('accountMode.live') : $t('accountMode.simulation'),
+);
 const normalLeverageOptions = [1, 5, 10, 20, 50];
 const highLeverageOptions = [100, 500, 1000, 2000];
 const leverageOptions = computed(() =>
@@ -665,6 +685,52 @@ onMounted(() => {
   color: #ff8a8a;
   font-size: 11px;
   line-height: 1.5;
+}
+
+.account-mode-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 11px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-mode-entry:hover {
+  border-color: rgba(187, 255, 39, 0.35);
+}
+
+.account-mode-entry-icon {
+  color: #bbff27;
+  font-size: 18px;
+}
+
+.account-mode-entry-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.account-mode-entry-label {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.account-mode-entry-value {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.account-mode-entry-arrow {
+  color: var(--text-secondary);
+  font-size: 20px;
 }
 
 .max-preset {
