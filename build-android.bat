@@ -29,7 +29,7 @@ echo [OK] Capacitor sync complete.
 echo.
 echo [3/4] Building Android APK (Release)...
 cd frontend\android
-call .\gradlew assembleRelease
+call .\gradlew assembleRelease
 if %ERRORLEVEL% NEQ 0 (
     echo [ERROR] Android build failed!
     cd ..\..

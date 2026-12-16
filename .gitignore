@@ -4,6 +4,7 @@ build
 *.log
 *.tsbuildinfo
 .DS_Store
+._*
 .env
 .env.local
 .env.*.local
@@ -18,6 +19,9 @@ backend/prisma/dev.db
 # Capacitor / Android
 android/
 frontend/android/
+frontend/ios/App/build/
+frontend/ios/DerivedData/
+frontend/ios/App/Pods/
 *.apk
 *.aab
 local.properties
