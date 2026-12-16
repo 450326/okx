@@ -57,7 +57,7 @@
 - 中文 / English / 日本語 / 한국어
 - 深色 / 浅色主题、计价货币切换
 - Windows 一键启动/停止脚本
-- Electron 桌面壳、Capacitor Android 构建脚手架
+- Electron 桌面壳、Capacitor Android / iOS 构建
 
 ## 截图
 
@@ -81,7 +81,7 @@
 | 后端 | NestJS 11、TypeScript、Axios、ws、Socket.IO |
 | 数据 | SQLite（`node:sqlite`）+ 金额最小单位；`prisma/schema.prisma` 仅为表结构参考，不参与构建与运行 |
 | 桌面 | Electron、electron-builder、electron-updater |
-| 移动端 | Capacitor Android |
+| 移动端 | Capacitor Android、iOS |
 | 测试 | `ts-node` 纯引擎自测（37 项，含预测盘交易） |
 
 ## 目录结构
@@ -241,6 +241,24 @@ Electron 主进程优先启动这个内置运行时，而不是 `spawn('node')`�
 - 关闭窗口只收起到托盘，后端继续运行；真正退出走托盘菜单「退出」
 - 界面右上角有同状态胶囊（`后端运行中`），点一下即可暂停或启动；后端不可用时全屏覆盖层提供「启动后端」按钮并显示失败原因，不会静默失败
 - 后端日志写入 `<userData>/logs/backend.log`，托盘菜单可直接打开
+
+### iOS 模拟器构建（macOS）
+
+需要 macOS、Xcode、Node.js 和 pnpm。首次构建先安装前端依赖，然后在仓库根目录运行：
+
+```bash
+pnpm --dir frontend install
+./build-ios.sh
+```
+
+脚本会构建前端、同步 Capacitor iOS 工程，并用 Xcode 编译 iOS 模拟器版本。也可以直接打开工程：
+
+```bash
+pnpm --dir frontend run cap:ios:sync
+pnpm --dir frontend run cap:ios:open
+```
+
+工程位于 `frontend/ios/App/App.xcodeproj`。在 Xcode 中可选择模拟器运行；若要在真机上运行或归档发布，需要在 Signing & Capabilities 中选择 Apple 开发团队并配置签名。iOS 真机需通过服务地址设置连接后端，不能使用 `localhost` 指向开发电脑。
 
 ### 手动启动（需要系统 Node + pnpm）
 

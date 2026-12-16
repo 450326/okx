@@ -163,3 +163,9 @@ K线技术指标选择
 - 账户模式弹窗底部从「当前交易模式」改为「当前模式：合约模式」，不再暴露模拟盘字样
 - 补充中英日韩 accountMode.currentMode 文案
 - 验证：vue-tsc --noEmit、vite build 通过；Edge 实测入口和弹窗文本均不含「模拟盘」
+
+2026.12.17
+iOS 构建工程接入
+- frontend 新增 Capacitor iOS 平台工程，依赖锁定到与现有 Capacitor 运行时兼容的 8.5.3
+- 新增 iOS 同步/打开脚本入口、根目录模拟器构建脚本，并补充 README 构建步骤和忽略 Xcode 产物
+- 验证：Capacitor iOS 工程生成及 cap sync ios 成功；Vite 构建因 Rollup 原生二进制签名校验失败未完成，Xcode 编译在资源目录处理阶段中断
