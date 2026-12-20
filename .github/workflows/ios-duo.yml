@@ -57,8 +57,9 @@ jobs:
             -derivedDataPath "$PWD/frontend/ios/DerivedData" \
             -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build
       - name: Install and launch
-        timeout-minutes: 4
+        timeout-minutes: 8
         run: |
+          xcrun simctl bootstatus "$DUO_UDID"
           for attempt in {1..20}; do
             if xcrun simctl install "$DUO_UDID" frontend/ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app; then
               break
@@ -67,14 +68,19 @@ jobs:
           done
           xcrun simctl launch "$DUO_UDID" com.okx.trading
       - name: Capture Duo display
-        timeout-minutes: 2
+        timeout-minutes: 4
         run: |
           sleep 15
-          xcrun simctl io "$DUO_UDID" screenshot Duo.png
-          sips -g pixelWidth -g pixelHeight Duo.png
+          # CoreSimulator exposes two display ports on Duo. The inactive one may be off.
+          for display in 3 1; do
+            if xcrun simctl io "$DUO_UDID" screenshot --display="$display" "Duo-$display.png"; then
+              sips -g pixelWidth -g pixelHeight "Duo-$display.png"
+            fi
+          done
+          test -s Duo-3.png || test -s Duo-1.png
       - uses: actions/upload-artifact@v6
         with:
           name: Duo-preview
-          path: Duo.png
+          path: Duo-*.png
           if-no-files-found: error
           retention-days: 7
