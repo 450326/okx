@@ -38,24 +38,40 @@ jobs:
             frontend/ios/App/output/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
-      - name: Run the app on an iPhone Duo simulator
+      - name: Boot iPhone Duo
+        timeout-minutes: 3
         run: |
-          xcodebuild -quiet -project frontend/ios/App/App.xcodeproj -scheme App \
-            -configuration Debug -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$PWD/frontend/ios/DerivedData" \
-            -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build
           # Duo uses a separate runtime, even with the same iOS version number.
           xcrun simctl list devices available
           device=$(xcrun simctl list devices available -j | jq -er '
             [.devices | to_entries[] | .key as $runtime | .value[]
               | select(.name == "iPhone Duo") | {runtime: $runtime, udid}]
             | sort_by(.runtime) | last.udid')
-          echo "Booting iPhone Duo $device"
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" frontend/ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app
-          xcrun simctl launch "$device" com.okx.trading
-          sleep 10
-          xcrun simctl io "$device" screenshot Duo.png
+          echo "DUO_UDID=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+      - name: Compile simulator app
+        timeout-minutes: 6
+        run: |
+          xcodebuild -quiet -project frontend/ios/App/App.xcodeproj -scheme App \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$PWD/frontend/ios/DerivedData" \
+            -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build
+      - name: Install and launch
+        timeout-minutes: 4
+        run: |
+          for attempt in {1..20}; do
+            if xcrun simctl install "$DUO_UDID" frontend/ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app; then
+              break
+            fi
+            sleep 5
+          done
+          xcrun simctl launch "$DUO_UDID" com.okx.trading
+      - name: Capture Duo display
+        timeout-minutes: 2
+        run: |
+          sleep 15
+          xcrun simctl io "$DUO_UDID" screenshot Duo.png
+          sips -g pixelWidth -g pixelHeight Duo.png
       - uses: actions/upload-artifact@v6
         with:
           name: Duo-preview
