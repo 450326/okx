@@ -44,7 +44,13 @@ jobs:
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$PWD/frontend/ios/DerivedData" \
             -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build
-          device=$(xcrun simctl create Duo com.apple.CoreSimulator.SimDeviceType.iPhone-Duo com.apple.CoreSimulator.SimRuntime.iOS-27-2)
+          # Duo uses a separate runtime, even with the same iOS version number.
+          xcrun simctl list devices available
+          device=$(xcrun simctl list devices available -j | jq -er '
+            [.devices | to_entries[] | .key as $runtime | .value[]
+              | select(.name == "iPhone Duo") | {runtime: $runtime, udid}]
+            | sort_by(.runtime) | last.udid')
+          echo "Booting iPhone Duo $device"
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" frontend/ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch "$device" com.okx.trading

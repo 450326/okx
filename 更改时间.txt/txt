@@ -184,3 +184,8 @@ iPhone Duo 全屏构建
 - build-ios.sh 新增 duo 模式，构建前检查当前 SDK，打包前通过 vtool 核对主程序实际链接的 iOS SDK。Duo 包和原有兼容包分开保存
 - .github/workflows/ios-duo.yml 在独立分支运行 Xcode 27.2，生成未签名 IPA、校验值并启动 iPhone Duo 模拟器截图。README.md 补充构建命令
 - 本地 bash 语法检查通过，vtool 识别旧包为 26.5，duo 模式按预期拒绝该 SDK，等待云端验证
+
+2026.12.20
+iPhone Duo 模拟器验证
+- .github/workflows/ios-duo.yml 改为从已安装的设备列表选择 iPhone Duo，避免用普通 iOS 27.2 运行时创建折叠屏设备导致 Incompatible device
+- 首次构建的真机 IPA 已下载，SHA-256 匹配。解包确认 arm64、iOS SDK 27.2、启动界面、viewport-fit 和安全区样式均符合预期。模拟器首次创建失败，调整后重新验证
