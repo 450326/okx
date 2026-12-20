@@ -766,7 +766,7 @@ function initChart() {
       mouseWheel: true,
       pressedMouseMove: true,
       horzTouchDrag: true,
-      vertTouchDrag: true,
+      vertTouchDrag: false,
     },
     handleScale: {
       axisPressedMouseMove: true,
@@ -797,8 +797,7 @@ function initChart() {
         return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${h}:${m}${s}`;
       },
     },
-    width: container.clientWidth,
-    height: 460,
+    autoSize: true,
   });
 
   candleSeries = chart.addSeries(CandlestickSeries, {
@@ -870,12 +869,6 @@ function updateChartData() {
   updatePositionLines();
 }
 
-function handleResize() {
-  if (chart && chartContainer.value) {
-    chart.applyOptions({ width: chartContainer.value.clientWidth });
-  }
-}
-
 function applyTimeScaleOptions() {
   if (chart) {
     chart.applyOptions({
@@ -913,22 +906,13 @@ watch(() => props.position, () => {
   nextTick(updatePositionLines);
 });
 
-let resizeObserver: ResizeObserver | null = null;
-
 onMounted(() => {
   nextTick(() => {
     initChart();
   });
-  if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(() => handleResize());
-    if (chartContainer.value) {
-      resizeObserver.observe(chartContainer.value);
-    }
-  }
 });
 
 onBeforeUnmount(() => {
-  if (resizeObserver) resizeObserver.disconnect();
   if (chart) {
     chart.remove();
     chart = null;
@@ -945,7 +929,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .kline-card {
-  padding: 22px;
+  min-width: 0;
+  padding: clamp(10px, 2vw, 22px);
 }
 
 .kline-header {
@@ -995,9 +980,10 @@ onBeforeUnmount(() => {
 
 .chart-container {
   width: 100%;
-  min-height: 460px;
+  height: clamp(220px, 52vh, 460px);
+  height: clamp(220px, 52dvh, 460px);
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
 }
 

@@ -968,8 +968,8 @@ watch(
 }
 
 .hero-symbol-line {
-  display: grid;
-  grid-auto-flow: column;
+  display: flex;
+  flex-wrap: wrap;
   justify-content: start;
   align-items: end;
   gap: 8px;
@@ -1273,6 +1273,7 @@ watch(
 }
 
 .hero-balance {
+  overflow-wrap: anywhere;
   margin-top: 8px;
   font-size: clamp(32px, 4vw, 48px);
 }
@@ -1610,7 +1611,7 @@ watch(
   }
 
   .hero-balance {
-    font-size: 42px;
+    font-size: clamp(28px, 9vw, 42px);
   }
 
   .hero-actions {
@@ -1643,10 +1644,56 @@ watch(
 
   .bottom-dock {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     margin-top: 28px;
     padding: 14px 12px 4px;
     border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+}
+
+/* 展开时让资产和行情并排，表格保留整行宽度。 */
+@media (min-width: 650px) and (max-width: 1180px) {
+  .home-page {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .home-content,
+  .support-grid {
+    display: contents;
+  }
+
+  .home-toolbar, .positions-panel, .stock-panel,
+  .recent-orders, .account-summary, .bottom-dock {
+    grid-column: 1 / -1;
+  }
+
+  .hero-card, .hero-market-card, .equity-curve-card,
+  .market-panel, .positions-panel, .stock-panel {
+    margin-top: 0;
+  }
+
+  .hero-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .hero-card, .hero-market-card {
+    grid-row: 2;
+  }
+
+  .equity-curve-card, .market-panel {
+    grid-row: 3;
+  }
+
+  .hero-market-card, .market-panel {
+    grid-column: 2;
+  }
+
+  .hero-balance {
+    font-size: 30px;
   }
 }
 </style>

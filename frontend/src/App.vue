@@ -29,6 +29,8 @@ const showGlobalHeader = computed(() => route.name !== 'login');
 <style scoped>
 .app-shell {
   min-height: 100vh;
+  min-height: 100dvh;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   display: flex;
   flex-direction: column;
 }
@@ -40,8 +42,8 @@ const showGlobalHeader = computed(() => route.name !== 'login');
   gap: 12px;
   padding: 10px 24px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  background: var(--bg-body);
-  z-index: 100;
+  background: var(--bg-primary);
+  z-index: 10;
 }
 
 .header-left {

@@ -1,0 +1,58 @@
+name: iPhone Duo
+
+on:
+  push:
+    branches: ['codex/ios-duo-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare build tools
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          npm install --prefix "$RUNNER_TEMP/tools" pnpm@11.25.0
+          echo "$RUNNER_TEMP/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Build for iPhone Duo
+        run: |
+          pnpm --dir frontend install --frozen-lockfile
+          bash build-ios.sh duo
+          cd frontend/ios/App/output
+          shasum -a 256 App-Duo-unsigned.ipa | tee SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: OKX-iPhone-Duo
+          path: |
+            frontend/ios/App/output/App-Duo-unsigned.ipa
+            frontend/ios/App/output/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+      - name: Run the app on an iPhone Duo simulator
+        run: |
+          xcodebuild -quiet -project frontend/ios/App/App.xcodeproj -scheme App \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$PWD/frontend/ios/DerivedData" \
+            -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build
+          device=$(xcrun simctl create Duo com.apple.CoreSimulator.SimDeviceType.iPhone-Duo com.apple.CoreSimulator.SimRuntime.iOS-27-2)
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" frontend/ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$device" com.okx.trading
+          sleep 10
+          xcrun simctl io "$device" screenshot Duo.png
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Duo-preview
+          path: Duo.png
+          if-no-files-found: error
+          retention-days: 7

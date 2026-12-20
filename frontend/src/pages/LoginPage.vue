@@ -311,13 +311,10 @@ async function handleGuestLogin() {
 
 <style scoped>
 .login-page {
-  position: fixed;
-  inset: 0;
+  position: relative;
+  flex: 1 0 auto;
   display: flex;
-  align-items: center;
-  justify-content: center;
   background: var(--bg-primary);
-  overflow: hidden;
 }
 
 .login-bg {
@@ -333,14 +330,16 @@ async function handleGuestLogin() {
   position: relative;
   width: 100%;
   max-width: 420px;
-  padding: 24px;
+  min-width: 0;
+  margin: auto;
+  padding: clamp(12px, 4vw, 24px);
 }
 
 .login-card {
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: 24px;
-  padding: 40px 36px 32px;
+  padding: clamp(18px, 5vmin, 36px);
   animation: fadeUp 0.5s ease both;
 }
 
@@ -431,7 +430,7 @@ async function handleGuestLogin() {
   border-radius: 14px;
   background: var(--bg-soft);
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 500;
   outline: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -603,6 +602,7 @@ async function handleGuestLogin() {
 
 .login-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -618,5 +618,14 @@ async function handleGuestLogin() {
 .footer-dot {
   color: var(--text-secondary);
   opacity: 0.3;
+}
+@media (max-height: 660px) {
+  .login-header, .login-logo {
+    margin-bottom: 12px;
+  }
+
+  .login-footer {
+    margin-top: 12px;
+  }
 }
 </style>

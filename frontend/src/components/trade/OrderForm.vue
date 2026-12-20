@@ -780,7 +780,7 @@ onMounted(() => {
 
 .field-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -802,18 +802,19 @@ onMounted(() => {
 
 .qty-input-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
 }
 
 .qty-input-row input {
-  flex: 1;
+  flex: 1 1 110px;
 }
 
 .qty-presets {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  flex-shrink: 0;
 }
 
 .preset-btn {
@@ -835,12 +836,13 @@ onMounted(() => {
 
 .preview-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   margin-bottom: 10px;
 }
 
 .preview-item {
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 2px;

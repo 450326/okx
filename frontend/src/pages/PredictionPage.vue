@@ -1041,6 +1041,7 @@ onBeforeUnmount(() => {
 
   .sort-tabs {
     width: 100%;
+    flex-wrap: wrap;
   }
 
   .refresh-btn {

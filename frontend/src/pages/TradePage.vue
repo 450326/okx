@@ -804,6 +804,7 @@ onBeforeUnmount(() => {
 /* 交易所切换条 */
 .exchange-switcher {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -812,6 +813,7 @@ onBeforeUnmount(() => {
 
 .exchange-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -848,6 +850,7 @@ onBeforeUnmount(() => {
 
 .exchange-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
@@ -873,12 +876,13 @@ onBeforeUnmount(() => {
 
 /* 中屏自适应 */
 @media (max-width: 1200px) {
-  .kline-order-grid {
-    grid-template-columns: 1fr;
+  .kline-order-grid,
+  .trade-panel-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   }
-  .trade-panel-grid,
+
   .trade-summary-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   }
 }
 

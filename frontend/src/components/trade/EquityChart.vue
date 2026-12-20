@@ -80,6 +80,7 @@ const isLive = computed(() => props.mode === 'live');
 const currencyStore = useCurrencyStore();
 
 let chart: IChartApi | null = null;
+let themeObserver: MutationObserver | null = null;
 let lineSeries: ISeriesApi<'Line'> | null = null;
 // 快速切换周期/模式时丢弃过期响应
 let requestSeq = 0;
@@ -141,8 +142,7 @@ function initChart() {
   const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
 
   chart = createChart(chartContainer.value, {
-    width: chartContainer.value.clientWidth,
-    height: 320,
+    autoSize: true,
     layout: {
       background: { type: ColorType.Solid, color: 'transparent' },
       textColor: isDark ? '#787c87' : '#8a8d96',
@@ -185,7 +185,7 @@ function initChart() {
     },
   });
 
-  const themeObserver = new MutationObserver(() => {
+  themeObserver = new MutationObserver(() => {
     if (chart) {
       const dark = document.documentElement.getAttribute('data-theme') !== 'light';
       chart.applyOptions({
@@ -198,8 +198,6 @@ function initChart() {
     }
   });
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-
-  window.addEventListener('resize', handleResize);
 }
 
 function updateChart() {
@@ -225,18 +223,13 @@ function updateChart() {
   if (chart) chart.timeScale().fitContent();
 }
 
-function handleResize() {
-  if (chart && chartContainer.value) {
-    chart.applyOptions({ width: chartContainer.value.clientWidth });
-  }
-}
-
 onMounted(() => {
   initChart();
   void fetchData();
 });
 
 onUnmounted(() => {
+  themeObserver?.disconnect();
   if (chart) {
     chart.remove();
     chart = null;
@@ -284,6 +277,7 @@ watch(() => [currencyStore.quote, currencyStore.rate], () => {
 
 .equity-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   background: var(--bg-soft);
   padding: 3px;
@@ -339,12 +333,13 @@ watch(() => [currencyStore.quote, currencyStore.rate], () => {
 .equity-chart-area {
   position: relative;
   width: 100%;
-  height: 320px;
+  height: clamp(180px, 38vh, 320px);
+  height: clamp(180px, 38dvh, 320px);
 }
 
 .chart-container {
   width: 100%;
-  height: 320px;
+  height: 100%;
   border-radius: 12px;
   overflow: hidden;
 }

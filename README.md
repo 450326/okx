@@ -242,23 +242,28 @@ Electron 主进程优先启动这个内置运行时，而不是 `spawn('node')`�
 - 界面右上角有同状态胶囊（`后端运行中`），点一下即可暂停或启动；后端不可用时全屏覆盖层提供「启动后端」按钮并显示失败原因，不会静默失败
 - 后端日志写入 `<userData>/logs/backend.log`，托盘菜单可直接打开
 
-### iOS 模拟器构建（macOS）
+### iOS 本地构建（macOS）
 
-需要 macOS、Xcode、Node.js 和 pnpm。首次构建先安装前端依赖，然后在仓库根目录运行：
-
-```bash
-pnpm --dir frontend install
-./build-ios.sh
-```
-
-脚本会构建前端、同步 Capacitor iOS 工程，并用 Xcode 编译 iOS 模拟器版本。也可以直接打开工程：
+用 macOS 版 Node.js、pnpm 和完整的 Xcode，在本地磁盘安装依赖。跨系统共享项目时，请在 Mac 上重新安装依赖，避免复用其他平台的 `node_modules`。
 
 ```bash
-pnpm --dir frontend run cap:ios:sync
-pnpm --dir frontend run cap:ios:open
+pnpm --dir frontend install --frozen-lockfile
+./build-ios.sh all
 ```
 
-工程位于 `frontend/ios/App/App.xcodeproj`。在 Xcode 中可选择模拟器运行；若要在真机上运行或归档发布，需要在 Signing & Capabilities 中选择 Apple 开发团队并配置签名。iOS 真机需通过服务地址设置连接后端，不能使用 `localhost` 指向开发电脑。
+脚本先构建前端再同步 Capacitor，可按目标选择命令。
+
+| 命令 | 产物 |
+| --- | --- |
+| `./build-ios.sh` | 模拟器应用 `frontend/ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app` |
+| `./build-ios.sh device` | 未签名真机包 `frontend/ios/App/output/App-unsigned.ipa` |
+| `./build-ios.sh duo` | 使用 iOS 27.1 或更高版本 SDK 构建并检查链接版本，生成 `frontend/ios/App/output/App-Duo-unsigned.ipa` |
+| `./build-ios.sh all` | 两种产物 |
+
+未签名 IPA 无法直接安装到 iPhone。需要签名时，用 Xcode 打开 `frontend/ios/App/App.xcodeproj`，在 Signing & Capabilities 中设置团队、证书和可用的 Bundle ID，再运行或归档。也可用 `pnpm --dir frontend run cap:ios:open` 打开工程。
+
+- iPhone Duo 使用 iOS 26.5 SDK 构建时运行在系统兼容窗口内。图表、表单和导航按可用空间重新排版。内外屏边到边显示需要用 iOS 27.1 或更高版本的 SDK 重新构建，详见 [Apple 的 iPhone Duo 适配说明](https://developer.apple.com/cn/iphone-duo/prepare/)。
+- 应用只包含客户端。真机上在登录页进入「服务地址设置」，填写手机可访问的后端 HTTPS 地址并测试连接。`localhost` 指向手机。后端的 `CORS_ORIGINS` 需要包含 `capacitor://localhost`，如有其他客户端请保留已有来源。
 
 ### 手动启动（需要系统 Node + pnpm）
 

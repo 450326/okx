@@ -89,17 +89,18 @@ function useDefault(): void {
 
 <style scoped>
 .server-page {
-  min-height: 100vh;
+  flex: 1 0 auto;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: var(--bg-page);
+  padding: clamp(12px, 4vw, 24px);
+  background: var(--bg-primary);
 }
 
 .server-card {
   width: min(100%, 560px);
-  padding: 24px;
+  padding: clamp(12px, 4vw, 24px);
 }
 
 .server-hint {

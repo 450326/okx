@@ -50,12 +50,10 @@ body,
   color: var(--text-primary);
 }
 
-body {
-  min-height: 100vh;
-}
-
+body,
 #app {
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 a {
@@ -71,7 +69,21 @@ select {
 
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+}
+
+.page > *,
+.card,
+.field,
+input,
+select {
+  min-width: 0;
+}
+
+/* 表格单独滚动，不要让横向溢出改变整个页面和图表的宽度。 */
+.card:has(> table) {
+  overflow-x: auto;
 }
 
 .card {
@@ -319,3 +331,24 @@ html {
   pointer-events: none;
 }
 
+
+/* 遮罩铺满窗口，面板和操作按钮留在安全区内。 */
+html:root body :is(.modal-mask, .account-mode-backdrop, .indicator-backdrop,
+    .order-confirm-mask, .margin-modal-backdrop, .prediction-modal-mask) {
+  padding: max(12px, var(--safe-top)) max(12px, var(--safe-right))
+    max(12px, var(--safe-bottom)) max(12px, var(--safe-left));
+}
+
+html:root body .prediction-modal-mask {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+html:root body :is(.modal-panel, .order-confirm, .margin-modal, .prediction-modal) {
+  max-height: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+html:root body :is(.account-mode-sheet, .indicator-modal) {
+  max-height: min(100%, 760px);
+}

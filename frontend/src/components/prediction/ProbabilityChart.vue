@@ -28,7 +28,6 @@ const props = defineProps<{
 const chartContainer = ref<HTMLElement | null>(null);
 let chart: IChartApi | null = null;
 let areaSeries: ISeriesApi<'Area'> | null = null;
-let resizeObserver: ResizeObserver | null = null;
 
 function isDarkTheme(): boolean {
   return document.documentElement.getAttribute('data-theme') !== 'light';
@@ -68,8 +67,8 @@ function initChart() {
   const container = chartContainer.value;
 
   chart = createChart(container, {
-    width: container.clientWidth,
-    height: 320,
+    autoSize: true,
+    handleScroll: { vertTouchDrag: false },
     layout: {
       background: { type: ColorType.Solid, color: 'transparent' },
       textColor: dark ? '#8b93a6' : '#657089',
@@ -106,12 +105,6 @@ function initChart() {
   updateData();
 }
 
-function handleResize() {
-  if (chart && chartContainer.value) {
-    chart.applyOptions({ width: chartContainer.value.clientWidth });
-  }
-}
-
 watch(
   () => props.points,
   () => {
@@ -122,14 +115,9 @@ watch(
 
 onMounted(() => {
   void nextTick(initChart);
-  if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(() => handleResize());
-    if (chartContainer.value) resizeObserver.observe(chartContainer.value);
-  }
 });
 
 onBeforeUnmount(() => {
-  if (resizeObserver) resizeObserver.disconnect();
   if (chart) {
     chart.remove();
     chart = null;
@@ -142,12 +130,13 @@ onBeforeUnmount(() => {
 .probability-chart {
   position: relative;
   width: 100%;
-  min-height: 320px;
+  height: clamp(180px, 38vh, 320px);
+  height: clamp(180px, 38dvh, 320px);
 }
 
 .chart-container {
   width: 100%;
-  min-height: 320px;
+  height: 100%;
 }
 
 .chart-overlay {

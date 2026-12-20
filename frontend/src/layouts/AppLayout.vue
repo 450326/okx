@@ -83,8 +83,8 @@
         </div>
       </header>
 
-      <!-- 手机端非首页的导航；首页使用底部 dock -->
-      <nav v-if="route.name !== 'home'" class="mobile-nav">
+      <!-- 窄屏首页已有底部导航 -->
+      <nav class="mobile-nav" :class="{ 'home-nav': route.name === 'home' }">
         <RouterLink v-for="item in navItems" :key="item.to" :to="item.to" class="mobile-nav-item">
           {{ $t(item.labelKey) }}
         </RouterLink>
@@ -246,7 +246,8 @@ async function handleLogout() {
 <style scoped>
 .shell {
   display: flex;
-  min-height: 100vh;
+  flex: 1;
+  min-width: 0;
 }
 
 .sidebar {
@@ -323,6 +324,12 @@ async function handleLogout() {
 .topbar-stats {
   display: flex;
   gap: 20px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.topbar-stats > div {
+  flex: none;
 }
 
 .stat-label {
@@ -380,9 +387,10 @@ async function handleLogout() {
   top: 44px;
   right: 0;
   z-index: 45;
-  width: min(92vw, 380px);
+  width: min(380px, calc(100vw - var(--safe-left) - var(--safe-right) - 44px));
   max-height: 480px;
-  overflow: hidden;
+  max-height: min(480px, 65dvh);
+  overflow-y: auto;
   padding: 0;
 }
 
@@ -479,12 +487,12 @@ async function handleLogout() {
 
 .notification-toast {
   position: fixed;
-  top: 76px;
-  right: 20px;
+  top: calc(var(--safe-top) + 76px);
+  right: calc(var(--safe-right) + 16px);
   z-index: 95;
   display: flex;
   gap: 10px;
-  width: min(92vw, 420px);
+  width: min(420px, calc(100vw - var(--safe-left) - var(--safe-right) - 32px));
   padding: 14px;
   border: 1px solid var(--border-color);
   border-left: 4px solid #f5a623;
@@ -581,7 +589,7 @@ async function handleLogout() {
   display: none;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 980px) {
   .shell {
     display: block;
   }
@@ -597,12 +605,10 @@ async function handleLogout() {
 
   .topbar {
     padding: 10px 12px;
-    overflow-x: auto;
   }
 
   .topbar-stats {
     gap: 14px;
-    min-width: max-content;
   }
 
   .stat-label {
@@ -641,6 +647,12 @@ async function handleLogout() {
     border-color: rgba(187, 255, 39, 0.36);
     background: rgba(187, 255, 39, 0.12);
     color: #bbff27;
+  }
+}
+
+@media (max-width: 760px) {
+  .mobile-nav.home-nav {
+    display: none;
   }
 }
 </style>

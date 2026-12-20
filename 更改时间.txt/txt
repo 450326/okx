@@ -169,3 +169,18 @@ iOS 构建工程接入
 - frontend 新增 Capacitor iOS 平台工程，依赖锁定到与现有 Capacitor 运行时兼容的 8.5.3
 - 新增 iOS 同步/打开脚本入口、根目录模拟器构建脚本，并补充 README 构建步骤和忽略 Xcode 产物
 - 验证：Capacitor iOS 工程生成及 cap sync ios 成功；Vite 构建因 Rollup 原生二进制签名校验失败未完成，Xcode 编译在资源目录处理阶段中断
+
+2026.12.20
+iOS 本地构建与 iPhone Duo 兼容窗口适配
+- build-ios.sh 支持模拟器、未签名真机 IPA 和一次构建两种产物，README.md 补充构建、签名、SDK 兼容范围与后端地址配置
+- frontend/ios/App/App/Info.plist 增加局域网连接用途说明。frontend/src/App.vue、styles/global.css、layouts/AppLayout.vue 为导航、页面和弹窗预留安全区，宽表格和账户数据可独立滚动
+- frontend/src/pages 下的 LoginPage.vue、ServerSettingsPage.vue、SettingsPage.vue、PredictionPage.vue 支持短窗口滚动与窄屏换行。HomePage.vue、TradePage.vue、SpotPage.vue 和 components/trade/OrderForm.vue 根据可用宽度调整卡片与下单区排列
+- frontend/src/components 下的 trade/KlineChart.vue、trade/EquityChart.vue、prediction/ProbabilityChart.vue 随容器调整图表宽高，允许触屏纵向滚动
+- 验证通过 vue-tsc、Vite、Capacitor 同步及 Xcode 26.5 真机 Release 与模拟器 Debug 构建，校验两个压缩包及其前端资源。iPhone 17e 模拟器成功打开登录页，离线 WebKit 检查 11 个页面的 6 种尺寸，未发现整页横向溢出
+- 仅本地构建，未签名。未验证真实后端、Duo 真机或 iOS 27.1 SDK 全屏效果
+
+2026.12.20
+iPhone Duo 全屏构建
+- build-ios.sh 新增 duo 模式，构建前检查当前 SDK，打包前通过 vtool 核对主程序实际链接的 iOS SDK。Duo 包和原有兼容包分开保存
+- .github/workflows/ios-duo.yml 在独立分支运行 Xcode 27.2，生成未签名 IPA、校验值并启动 iPhone Duo 模拟器截图。README.md 补充构建命令
+- 本地 bash 语法检查通过，vtool 识别旧包为 26.5，duo 模式按预期拒绝该 SDK，等待云端验证

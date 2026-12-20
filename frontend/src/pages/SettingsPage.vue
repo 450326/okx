@@ -408,6 +408,8 @@ function handleOpenApiBinding() {
 
 .settings-row {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: space-between;
   align-items: center;
   padding: 10px 0;
@@ -424,6 +426,7 @@ function handleOpenApiBinding() {
 }
 
 .settings-value {
+  overflow-wrap: anywhere;
   font-size: 14px;
   color: var(--text-primary);
   font-weight: 600;
@@ -431,6 +434,8 @@ function handleOpenApiBinding() {
 
 .settings-actions-row {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   gap: 8px;
 }

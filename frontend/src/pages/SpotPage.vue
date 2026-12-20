@@ -441,6 +441,7 @@ onUnmounted(() => {
 
 .exchange-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 3px;
   border-radius: 9px;
@@ -599,11 +600,11 @@ onUnmounted(() => {
 
 @media (max-width: 980px) {
   .spot-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   }
 
   .spot-toolbar {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>
