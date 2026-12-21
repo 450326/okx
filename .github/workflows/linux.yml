@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -55,3 +55,24 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+
+  release:
+    needs: build
+    if: success()
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: okx-linux-*
+          path: linux-dist
+      - name: Append Linux packages to v1.1.0 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          find linux-dist -maxdepth 3 -type f -print
+          gh release upload v1.1.0 \
+            linux-dist/okx-linux-x64/* \
+            linux-dist/okx-linux-arm64/* \
+            --clobber

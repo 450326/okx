@@ -259,3 +259,7 @@ iPhone Duo 全屏包验证完成
 2026.12.21
 - desktop/linux/build.sh 将 view.o 打包为 libokxview.a 并静态链接，修复 ARM64 GTK 对象先于 libc 导致 __stack_chk_guard 未定义；desktop/linux/main.rs 用 c_void 修正 FFI 类型，view.c 同步托盘式服务开关图标与 starting 状态禁用
 - 根据用户本地 ARM64 构建验证结果纳入 Linux 分支
+
+2026.12.21
+- GitHub Actions 50834070265 在 be79241 上完成 Linux x64 / arm64 双架构构建、WebKitGTK 测试、DEB 安装测试和产物校验；修正用户本地 ARM64 打包修复后通过
+- .github/workflows/linux.yml 增加 release job，下载双架构产物后用 gh release upload 追加到 v1.1.0，权限改为 contents: write；Linux 安装包不包含 Windows 安装包或签名私钥
