@@ -1,6 +1,7 @@
 // Executed only in a fresh, hidden --smoke-test WebView.
 (async () => {
   const bridge = window.desktopBackend;
+  const host = location.protocol === 'okx:' ? window.webkit.messageHandlers.okx : chrome.webview;
   const health = async () => {
     const response = await fetch('http://127.0.0.1:3000/api/v1/health');
     const { data } = await response.json();
@@ -18,7 +19,7 @@
   if ((await bridge.getStatus()).state !== 'running') throw Error('status');
   await health();
   if (!document.querySelector('.login-page') || document.querySelector('.backend-gate')) throw Error('login');
-  chrome.webview.postMessage('healthy');
+  host.postMessage('healthy');
   if ((await bridge.pause()).state !== 'paused') throw Error('pause');
   await new Promise(resolve => setTimeout(resolve, 25));
   if (!document.querySelector('.backend-gate')) throw Error('pause gate');
@@ -28,5 +29,5 @@
     await ready;
     await health();
   }
-  chrome.webview.postMessage('verified');
-})().catch(() => chrome.webview.postMessage('failed'));
+  host.postMessage('verified');
+})().catch(() => (window.webkit?.messageHandlers?.okx || chrome.webview).postMessage('failed'));

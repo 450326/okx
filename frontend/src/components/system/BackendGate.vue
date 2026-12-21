@@ -13,7 +13,7 @@
       >
         {{ buttonLabel }}
       </button>
-      <p class="backend-gate-foot">{{ i18n.t('desktop.trayHint') }}</p>
+      <p class="backend-gate-foot">{{ i18n.t(linux ? 'desktop.linuxHint' : 'desktop.trayHint') }}</p>
     </div>
   </div>
 </template>
@@ -23,6 +23,7 @@ import { computed, onMounted } from 'vue';
 import { useDesktopBackendStore } from '../../stores/desktop-backend';
 import { useI18nStore } from '../../i18n/store';
 
+const linux = location.protocol === 'okx:';
 const store = useDesktopBackendStore();
 const i18n = useI18nStore();
 
@@ -40,7 +41,7 @@ const title = computed(() => {
 });
 
 const hint = computed(() => {
-  if (store.state === 'error') return i18n.t('desktop.errorHint');
+  if (store.state === 'error') return i18n.t(linux ? 'desktop.linuxError' : 'desktop.errorHint');
   if (store.state === 'starting') return i18n.t('desktop.startingHint');
   return i18n.t('desktop.pausedHint');
 });

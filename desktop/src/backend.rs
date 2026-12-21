@@ -1,13 +1,15 @@
 use std::{
     fs::{self, OpenOptions},
     io::{self, BufRead, BufReader, Write},
-    os::windows::{io::AsRawHandle, process::CommandExt},
     path::PathBuf,
     process::{Child, Command, Stdio},
     sync::mpsc::{self, Receiver},
     thread,
     time::{Duration, Instant},
 };
+#[cfg(windows)]
+use std::os::windows::{io::AsRawHandle, process::CommandExt};
+#[cfg(windows)]
 use windows::Win32::{
     Foundation::{CloseHandle, HANDLE},
     System::{JobObjects::*, Threading::CREATE_NO_WINDOW},
@@ -16,6 +18,7 @@ use windows::Win32::{
 pub struct Backend {
     pub home: PathBuf,
     dir: PathBuf,
+    #[cfg(windows)]
     job: HANDLE,
     child: Option<Child>,
     ready: Option<Receiver<()>>,
@@ -28,10 +31,12 @@ impl Backend {
     pub fn new(dir: PathBuf, home: PathBuf) -> io::Result<Self> {
         fs::create_dir_all(home.join("logs"))?;
         // Closing the job on shell failure also stops the trading service.
+        #[cfg(windows)]
         let job = unsafe { CreateJobObjectW(None, None)? };
         let mut this = Self {
             home,
             dir,
+            #[cfg(windows)]
             job,
             child: None,
             ready: None,
@@ -39,15 +44,18 @@ impl Backend {
             state: "stopped",
             message: String::new(),
         };
-        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        unsafe {
-            SetInformationJobObject(
-                job,
-                JobObjectExtendedLimitInformation,
-                (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
-                std::mem::size_of_val(&info) as u32,
-            )?;
+        #[cfg(windows)]
+        {
+            let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            unsafe {
+                SetInformationJobObject(
+                    job,
+                    JobObjectExtendedLimitInformation,
+                    (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+                    std::mem::size_of_val(&info) as u32,
+                )?;
+            }
         }
         this.start();
         Ok(this)
@@ -58,7 +66,13 @@ impl Backend {
             .create(true)
             .append(true)
             .open(self.home.join("logs/backend.log"))?;
-        let mut child = Command::new(self.dir.join("node.exe"))
+        let node = if cfg!(windows) { "node.exe" } else { "node" };
+        let mut command = Command::new(self.dir.join(node));
+        #[cfg(windows)]
+        command.creation_flags(CREATE_NO_WINDOW.0);
+        #[cfg(target_os = "linux")]
+        crate::stop_on_parent_exit(&mut command);
+        let mut child = command
             .arg(self.dir.join("backend.cjs"))
             .current_dir(&self.home)
             .env("OKX_DESKTOP_HOME", &self.home)
@@ -67,11 +81,11 @@ impl Backend {
             .env_remove("NODE_PATH")
             .env_remove("GH_TOKEN")
             .env_remove("GITHUB_TOKEN")
-            .creation_flags(CREATE_NO_WINDOW.0)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(log.try_clone()?)
             .spawn()?;
+        #[cfg(windows)]
         if let Err(error) =
             unsafe { AssignProcessToJobObject(self.job, HANDLE(child.as_raw_handle())) }
         {
@@ -143,6 +157,7 @@ impl Backend {
 impl Drop for Backend {
     fn drop(&mut self) {
         self.pause();
+        #[cfg(windows)]
         unsafe {
             let _ = CloseHandle(self.job);
         }

@@ -10,7 +10,7 @@ function prepare(stage) {
   const dist = path.join(root, 'frontend/dist');
   fs.mkdirSync(assets, { recursive: true });
   if (fs.realpathSync(assets) !== path.resolve(assets)) throw new Error('Unexpected staging symlink');
-  nodeRuntime(stage);
+  if (process.platform === 'win32') nodeRuntime(stage);
   fs.copyFileSync(path.join(dist, 'index.html'), path.join(frontend, 'index.html'));
   for (const file of fs.readdirSync(assets)) {
     if (/\.(js|css)$/.test(file)) fs.unlinkSync(path.join(assets, file));
