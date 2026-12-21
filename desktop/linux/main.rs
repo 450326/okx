@@ -4,7 +4,7 @@ mod backend;
 use backend::Backend;
 use std::{
     env,
-    ffi::{c_char, c_int, CStr, CString},
+    ffi::{c_char, c_int, c_void, CStr, CString},
     fs::{self, File},
     io,
     os::unix::{ffi::OsStrExt, process::CommandExt},
@@ -13,7 +13,7 @@ use std::{
 };
 
 extern "C" {
-    fn okx_window(service: *mut Backend, dir: *const c_char, home: *const c_char,
+    fn okx_window(service: *mut c_void, dir: *const c_char, home: *const c_char,
                   probe: *const c_char, conflict: bool) -> c_int;
     fn okx_watch_parent(pid: u32) -> c_int;
     fn umask(mask: u32) -> u32;
@@ -78,7 +78,7 @@ fn run(home: &Path, test: bool, conflict: bool) -> Result<(), Box<dyn std::error
     let mut service = Backend::new(dir.to_owned(), home.to_owned())?;
     let probe = CString::new(include_str!("../src/probe.js"))?;
     let result = unsafe {
-        okx_window(&mut service, c_path(dir)?.as_ptr(), c_path(home)?.as_ptr(),
+        okx_window(std::ptr::from_mut(&mut service).cast(), c_path(dir)?.as_ptr(), c_path(home)?.as_ptr(),
                    if test { probe.as_ptr() } else { std::ptr::null() }, conflict)
     };
     if result != 0 {

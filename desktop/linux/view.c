@@ -20,6 +20,7 @@ int okx_watch_parent(unsigned parent) {
 
 typedef struct {
     WebKitWebView *view;
+    GtkWidget *toggle;
     void *service;
     const char *dir, *probe, *state;
     bool ready, conflict, testing, passed;
@@ -72,6 +73,14 @@ static void evaluate(Desktop *app, const char *script) {
 static void update(Desktop *app, const char *command) {
     const char *state = okx_command(app->service, command);
     if (!state) return;
+    if (g_strcmp0(app->state, state) != 0) {
+        bool running = g_str_equal(state, "running");
+        GtkWidget *image = gtk_image_new_from_icon_name(
+            running ? "media-playback-pause-symbolic" : "media-playback-start-symbolic",
+            GTK_ICON_SIZE_BUTTON);
+        gtk_button_set_image(GTK_BUTTON(app->toggle), image);
+        gtk_widget_set_sensitive(app->toggle, !g_str_equal(state, "starting"));
+    }
     app->state = state;
     if (app->testing) g_print("%s -> %s\n", command, state);
     g_autofree char *script = g_strdup_printf(
@@ -159,6 +168,8 @@ int okx_window(void *service, const char *dir, const char *home, const char *pro
     gtk_header_bar_set_title(GTK_HEADER_BAR(bar), "OKX Trading");
     gtk_header_bar_set_show_close_button(GTK_HEADER_BAR(bar), TRUE);
     GtkWidget *toggle = gtk_button_new_from_icon_name("media-playback-pause-symbolic", GTK_ICON_SIZE_BUTTON);
+    app.toggle = toggle;
+    gtk_widget_set_sensitive(toggle, FALSE);
     gtk_widget_set_tooltip_text(toggle, "暂停或启动本地服务 / Pause or start local service");
     g_signal_connect(toggle, "clicked", G_CALLBACK(service_button), &app);
     gtk_header_bar_pack_start(GTK_HEADER_BAR(bar), toggle);
