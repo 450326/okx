@@ -4,6 +4,18 @@
 
 > ⚠️ 本项目定位为模拟交易/行情演示，**不构成投资建议**。实盘交易需自行承担风险，请先在 OKX 模拟环境验证。
 
+## v1.1.0 下载
+
+| 平台 | 安装包 | 安装要求 | 文件校验 |
+| --- | --- | --- | --- |
+| Android | [通用 APK · 292.5 KiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Android-universal.apk) | 已签名，Android 7.0 起，系统 WebView 需要 Chromium 80 或更高版本 | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Android-universal.apk.sha256) |
+| iPhone | [未签名 IPA · 875 KiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-iOS-unsigned.ipa) | iOS 15.0 起，需先[自行签名](#iphone-自签安装)，请在签名前校验文件 | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-iOS-unsigned.ipa.sha256) |
+| Windows x64 | [安装程序 · 23.6 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-Setup-1.1.0.exe) | 自带后端，升级前请阅读[账户和旧版数据](#账户和旧版数据) | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-Setup-1.1.0.exe.sha256) |
+
+手机端需要能从手机访问的 HTTPS 后端。首次使用请按 [Android 配置说明](#android-通用-apk) 或 [iPhone 安装说明](#iphone-自签安装) 设置服务地址和后端允许的来源。Windows 桌面版内置的服务只接受本机连接。
+
+[查看三端发布说明与各安装包对应的源码](https://github.com/450326/okx/releases/tag/v1.1.0)
+
 ![首页](docs/screenshots/home.png)
 
 ## 功能概览
@@ -61,6 +73,11 @@
 
 ## 截图
 
+### 移动端模拟器预览
+
+- Android 12 · [首次设置](docs/screenshots/android-first-run.png) · [手机](docs/screenshots/android-login.png) · [窄屏](docs/screenshots/android-small.png) · [折叠屏尺寸](docs/screenshots/android-foldable.png) · [平板尺寸](docs/screenshots/android-tablet.png)
+- iOS 27.2 · [iPhone 18 Pro Max](docs/screenshots/iPhone-18-Pro-Max.png) · [iPhone Duo 外屏](docs/screenshots/iPhone-Duo-outer.png)
+
 ### 股票代币独立板块
 
 ![首页股票代币](docs/screenshots/home.png)
@@ -100,12 +117,14 @@
 │   └── scripts/
 │       └── simulation-selftest.ts
 ├── frontend/                # Vue 3 前端
+│   ├── ios/                 # iPhone 客户端和 Xcode 工程
 │   ├── src/pages/           # 首页、行情、交易、持仓、资产、订单、设置
 │   ├── src/components/      # 图表、下单面板、币种图标等
 │   └── src/stores/          # 行情、订单、持仓、资产、模式
+├── mobile/android-app/      # Android 客户端和资源
 ├── desktop/                 # Rust 桌面程序与 Windows 打包
 ├── docs/screenshots/        # README 截图
-├── scripts/                 # 一键启动/停止 PowerShell 脚本
+├── scripts/                 # Android 打包与 Windows 启停脚本
 ├── start-dev.bat            # Windows 一键启动
 ├── stop-dev.bat             # Windows 一键停止
 ├── *_设计.md                # 产品、接口、数据库、模块设计文档
