@@ -9,6 +9,7 @@
     "start": "pnpm run build:app && node scripts/build.js --run",
     "test:smoke": "node scripts/smoke.js",
     "pack": "pnpm run build:app && node scripts/build.js --pack",
+    "dist:linux": "pnpm run build:app && bash linux/build.sh",
     "dist:win": "pnpm run build:app && node scripts/build.js",
     "dist": "pnpm run dist:win",
     "version:bump": "node scripts/bump.js",
@@ -16,7 +17,6 @@
     "build:app": "pnpm --dir ../backend run build && pnpm --dir ../frontend run build"
   },
   "devDependencies": {
-    "@esbuild/win32-x64": "0.25.12",
     "esbuild": "0.25.12"
   }
 }

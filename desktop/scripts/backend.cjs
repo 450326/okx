@@ -27,7 +27,7 @@ Object.assign(process.env, {
   OKX_DATA_DIR: data,
   HOST: '127.0.0.1',
   PORT: '3000',
-  CORS_ORIGINS: 'https://okx.localhost',
+  CORS_ORIGINS: process.platform === 'linux' ? 'okx://localhost' : 'https://okx.localhost',
   ACCOUNT_ENCRYPTION_KEY: process.env.ACCOUNT_ENCRYPTION_KEY || secrets.accountEncryptionKey,
   AUTH_JWT_SECRET: process.env.AUTH_JWT_SECRET || secrets.authJwtSecret,
 });

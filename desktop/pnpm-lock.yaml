@@ -8,9 +8,6 @@ importers:
 
   .:
     devDependencies:
-      '@esbuild/win32-x64':
-        specifier: 0.25.12
-        version: 0.25.12
       esbuild:
         specifier: 0.25.12
         version: 0.25.12

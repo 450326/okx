@@ -5,7 +5,17 @@ interface WebView {
   addEventListener(name: 'message', handler: (event: MessageEvent<DesktopBackendStatus>) => void): void;
 }
 
-const webview = location.origin === 'https://okx.localhost'
+// WebKitGTK exposes only the local app's message handler.
+const linux = location.protocol === 'okx:' && location.host === 'localhost'
+  ? (window as Window & { webkit?: { messageHandlers?: { okx?: Pick<WebView, 'postMessage'> } } })
+    .webkit?.messageHandlers?.okx
+  : undefined;
+
+const webview: WebView | undefined = linux ? {
+  postMessage: message => linux.postMessage(message),
+  addEventListener: (_, listener) => window.addEventListener('okx-backend', event =>
+    listener(event as MessageEvent<DesktopBackendStatus>)),
+} : location.origin === 'https://okx.localhost'
   ? (window as Window & { chrome?: { webview?: WebView } }).chrome?.webview
   : undefined;
 
@@ -24,7 +34,7 @@ if (webview) {
       };
       const timeout = setTimeout(() => {
         listeners.delete(receive);
-        reject(new Error('WebView2 timeout'));
+        reject(new Error('Desktop service timeout'));
       }, 5000);
       listeners.add(receive);
       webview!.postMessage(command);
