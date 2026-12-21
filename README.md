@@ -210,6 +210,15 @@ pnpm --dir desktop run test:smoke
 - `desktop/release/` 下生成 `OKX-Trading-Setup-<版本>.exe` 和 `.sha256`，`windows-x64/` 是免安装目录。运行 `test:smoke` 前请退出已启动的桌面版，确保 3000 端口空闲。测试使用独立临时目录和隐藏窗口，检查登录页、健康接口、暂停、重启、退出与端口冲突。
 - `desktop\publish.bat` 将补丁版本号加一并重新构建。仅在设置 `GH_TOKEN` 时向 GitHub 发布安装包和校验文件。普通构建不会发布。
 
+### iPhone 自签安装
+
+`./build-ios.sh iphone` 生成一个适用于常规 iPhone、Pro Max 和 iPhone Duo 的 arm64 真机包。构建会核对主程序和 Info.plist 中的最低系统版本（iOS 15.0）、Duo 所需的 SDK 版本（至少 27.1）和前端入口。1.1.0（2）使用 iOS 27.3 SDK。每台设备仍需运行 Apple 为该机型提供的系统版本。
+
+1. 用 SHA-256 核对 `frontend/ios/App/output/OKX-Trading-1.1.0-iOS-unsigned.ipa` 和同名 `.sha256` 文件。校验针对重签前的文件。
+2. 在 Windows 上可使用 [Sideloadly](https://sideloadly.io/) 将 IPA 安装到自己的设备。连接并信任 iPhone，在软件中选择设备、载入 IPA，用自己的 Apple 账户签名并安装。让签名工具同时签名内嵌的 Capacitor 和 Cordova 框架。无需上传 App Store。
+3. 若系统要求，在「设置 → 通用 → VPN 与设备管理」中信任自己的开发者身份。iOS 16 及以上如有提示，在「设置 → 隐私与安全性」中启用[开发者模式](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)。[免费个人团队](https://developer.apple.com/help/account/basics/about-your-developer-account)的描述文件有效期为 7 天，到期前需重新签名。
+4. 在登录页打开「服务地址设置」，输入手机可访问的后端 HTTPS 地址并测试。后端 `CORS_ORIGINS` 要包含 `capacitor://localhost`。手机上的 `localhost` 指向手机本身。Windows 桌面版内置服务只监听本机，不能直接用作手机后端。
+
 ### iOS 本地构建（macOS）
 
 用 macOS 版 Node.js、pnpm 和完整的 Xcode，在本地磁盘安装依赖。跨系统共享项目时，请在 Mac 上重新安装依赖，避免复用其他平台的 `node_modules`。
@@ -225,13 +234,13 @@ pnpm --dir frontend install --frozen-lockfile
 | --- | --- |
 | `./build-ios.sh` | 模拟器应用 `frontend/ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app` |
 | `./build-ios.sh device` | 未签名真机包 `frontend/ios/App/output/App-unsigned.ipa` |
+| `./build-ios.sh iphone` | 通用 arm64 真机包及 SHA-256，输出到 `frontend/ios/App/output/` |
 | `./build-ios.sh duo` | 使用 iOS 27.1 或更高版本 SDK 构建并检查链接版本，生成 `frontend/ios/App/output/App-Duo-unsigned.ipa` |
 | `./build-ios.sh all` | 两种产物 |
 
 未签名 IPA 无法直接安装到 iPhone。需要签名时，用 Xcode 打开 `frontend/ios/App/App.xcodeproj`，在 Signing & Capabilities 中设置团队、证书和可用的 Bundle ID，再运行或归档。也可用 `pnpm --dir frontend run cap:ios:open` 打开工程。
 
 - iPhone Duo 使用 iOS 26.5 SDK 构建时运行在系统兼容窗口内。图表、表单和导航按可用空间重新排版。内外屏边到边显示需要用 iOS 27.1 或更高版本的 SDK 重新构建，详见 [Apple 的 iPhone Duo 适配说明](https://developer.apple.com/cn/iphone-duo/prepare/)。
-- 应用只包含客户端。真机上在登录页进入「服务地址设置」，填写手机可访问的后端 HTTPS 地址并测试连接。`localhost` 指向手机。后端的 `CORS_ORIGINS` 需要包含 `capacitor://localhost`，如有其他客户端请保留已有来源。
 
 ### 手动启动（需要系统 Node + pnpm）
 
