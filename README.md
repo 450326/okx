@@ -9,10 +9,12 @@
 | Android | [通用 APK · 292.5 KiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Android-universal.apk) | 已签名，Android 7.0 起，系统 WebView 需要 Chromium 80 或更高版本 | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Android-universal.apk.sha256) |
 | iPhone | [未签名 IPA · 875 KiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-iOS-unsigned.ipa) | iOS 15.0 起，需先[自行签名](#iphone-自签安装)，请在签名前校验文件 | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-iOS-unsigned.ipa.sha256) |
 | Windows x64 | [安装程序 · 23.6 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-Setup-1.1.0.exe) | 自带后端，升级前请阅读[账户和旧版数据](#账户和旧版数据) | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-Setup-1.1.0.exe.sha256) |
+| Linux x64 | [DEB · 30.1 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.deb) · [RPM · 29.9 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.rpm) · [tar.xz · 30.0 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.tar.xz) | Ubuntu 22.04+ / Debian 12+（glibc 2.35+），GTK3 + WebKitGTK 4.1；[安装说明](#linux-桌面版rust--gtk3--webkitgtk-41) | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.sha256) |
+| Linux arm64 | [DEB · 28.9 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.deb) · [RPM · 28.7 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.rpm) · [tar.xz · 28.9 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.tar.xz) | Ubuntu 22.04+ / Debian 12+ arm64（glibc 2.35+），GTK3 + WebKitGTK 4.1 | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.sha256) |
 
-手机端需要能从手机访问的 HTTPS 后端。首次使用请按 [Android 配置说明](#android-通用-apk) 或 [iPhone 安装说明](#iphone-自签安装) 设置服务地址和后端允许的来源。Windows 桌面版内置的服务只接受本机连接。
+手机端需要能从手机访问的 HTTPS 后端。首次使用请按 [Android 配置说明](#android-通用-apk) 或 [iPhone 安装说明](#iphone-自签安装) 设置服务地址和后端允许的来源。Windows 与 Linux 桌面版内置的服务只接受本机连接。
 
-[查看三端发布说明与各安装包对应的源码](https://github.com/450326/okx/releases/tag/v1.1.0)
+[查看全平台发布说明与各安装包对应的源码](https://github.com/450326/okx/releases/tag/v1.1.0)
 
 ![首页](docs/screenshots/home.png)
 
@@ -226,6 +228,49 @@ pnpm --dir desktop run test:smoke
 - `desktop/scripts/prepare-runtime.js` 从 Nest 编译产物打包后端，保留装饰器元数据。安装器只收录指定文件，不打包开发机的 `.env`、用户数据或依赖目录。
 - `desktop/release/` 下生成 `OKX-Trading-Setup-<版本>.exe` 和 `.sha256`，`windows-x64/` 是免安装目录。运行 `test:smoke` 前请退出已启动的桌面版，确保 3000 端口空闲。测试使用独立临时目录和隐藏窗口，检查登录页、健康接口、暂停、重启、退出与端口冲突。
 - `desktop\publish.bat` 将补丁版本号加一并重新构建。仅在设置 `GH_TOKEN` 时向 GitHub 发布安装包和校验文件。普通构建不会发布。
+
+### Linux 桌面版（Rust + GTK3 + WebKitGTK 4.1）
+
+Linux 使用 Rust 桌面壳和系统 WebKitGTK，内置 Node.js 24.24.0 与编译后的 NestJS 交易后端，不依赖用户安装系统 Node。由 GitHub Actions 在 Ubuntu 22.04 x64 和 Ubuntu 22.04 ARM 上构建、运行 WebKitGTK 测试，并实际安装 DEB 后再次验证。
+
+- x64：`OKX-Trading-1.1.0-Linux-x64.deb` / `.rpm` / `.tar.xz` 与 `.sha256`
+- arm64：`OKX-Trading-1.1.0-Linux-arm64.deb` / `.rpm` / `.tar.xz` 与 `.sha256`
+- 系统要求：glibc 2.35+，GTK3，WebKitGTK 4.1（`libwebkit2gtk-4.1-0`）。已测试环境为 Ubuntu 22.04；未在真实 ARM 设备或各个桌面发行版上逐一验证。
+
+Ubuntu / Debian 安装：
+
+```bash
+sudo apt install ./OKX-Trading-1.1.0-Linux-x64.deb
+okx-trading
+```
+
+Fedora / RHEL 系安装：
+
+```bash
+sudo dnf install ./OKX-Trading-1.1.0-Linux-x64.rpm
+okx-trading
+```
+
+便携包：
+
+```bash
+tar -xJf OKX-Trading-1.1.0-Linux-x64.tar.xz
+./okx-trading/okx-trading
+```
+
+数据默认写入 `$XDG_DATA_HOME/okx-trading`（未设置时为 `~/.local/share/okx-trading`），不依赖 Windows 路径。旧版 Windows 数据不会自动迁移。
+
+本地构建（Ubuntu 22.04 或兼容环境）：
+
+```bash
+pnpm --dir frontend install --frozen-lockfile --ignore-scripts
+pnpm --dir backend install --frozen-lockfile --ignore-scripts
+pnpm --dir desktop install --frozen-lockfile --ignore-scripts
+pnpm --dir desktop run build:app
+bash desktop/linux/build.sh --test
+```
+
+云端构建工作流见 `.github/workflows/linux.yml`，成功运行记录：[GitHub Actions 50838035308](https://github.com/450326/okx/actions/runs/50838035308)。Linux 构建产物由工作流追加到 v1.1.0 发布页。
 
 ### Android 通用 APK
 
