@@ -93,7 +93,7 @@ export class CapabilityService {
           futuresOrderHistory: disabled('实盘历史订单读取开发中'),
           futuresTrade:
             state === 'live_trading'
-              ? okx()
+              ? liveRead('未找到已激活的 OKX API 账户')
               : disabled('实盘只读模式，禁止下单'),
           spotHoldings: overlayEnabled
             ? sim()
@@ -146,6 +146,16 @@ export class CapabilityService {
       );
     }
     return state;
+  }
+
+  /** 旧页面在其他标签页切换模式后，不能把原请求发送到另一份账本。 */
+  assertTrade(mode?: string, authorization?: string, overlay?: string): CapabilityState {
+    const capability = this.assert('futuresTrade', authorization, overlay);
+    const expected = capability.source === 'okx' ? 'live' : 'simulation';
+    if (mode !== undefined && mode !== expected) {
+      throw new BusinessError(ERROR_CODES.CAPABILITY_DISABLED, '交易模式已变更，请刷新后重新确认');
+    }
+    return capability;
   }
 
   isOverlayRequested(authorization?: string, overlayHeader?: string): boolean {

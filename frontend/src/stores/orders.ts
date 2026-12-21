@@ -3,6 +3,7 @@ import { ref } from 'vue';
 // 导入 Pinia 状态管理
 import { defineStore } from 'pinia';
 // 导入订单 API
+import { ApiError } from '../api/http';
 import { orderApi } from '../api/services';
 // 导入订单相关类型
 import type {
@@ -25,6 +26,7 @@ export const useOrderStore = defineStore('orders', () => {
   const loading = ref(false);
   // 提交中状态
   const submitting = ref(false);
+  const rejected = ref(false);
   // 错误信息
   const error = ref('');
   // 快速切换品种/交易所时丢弃过期响应
@@ -102,9 +104,14 @@ export const useOrderStore = defineStore('orders', () => {
   async function cancelOrder(orderId: string, mode: TradeMode, symbol?: string) {
     error.value = '';
     try {
-      await orderApi.cancel(orderId, mode, symbol);
-      openOrders.value = openOrders.value.filter((item) => item.orderId !== orderId);
-      return true;
+      const result = await orderApi.cancel(orderId, mode, symbol);
+      if (mode === 'simulation' || ['filled', 'cancelled'].includes(result.status)) {
+        openOrders.value = openOrders.value.filter((item) => item.orderId !== orderId);
+      } else {
+        const order = openOrders.value.find((item) => item.orderId === orderId);
+        if (order) order.status = result.status;
+      }
+      return result.status || (mode === 'live' ? 'cancel_pending' : 'cancelled');
     } catch (err) {
       error.value = (err as any)?.message || '撤单失败';
       return false;
@@ -117,10 +124,12 @@ export const useOrderStore = defineStore('orders', () => {
     error.value = '';
 
     try {
+      rejected.value = false;
       const result = await orderApi.create(payload);
       return result;
     } catch (err) {
       const msg = (err as any)?.message;
+      rejected.value = err instanceof ApiError && err.reason === 'live_order_rejected';
       error.value = msg || '下单失败';
       return null;
     } finally {
@@ -135,6 +144,7 @@ export const useOrderStore = defineStore('orders', () => {
     historyOrders,
     loading,
     submitting,
+    rejected,
     error,
     fetchOpenOrders,
     fetchHistory,

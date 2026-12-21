@@ -13,15 +13,12 @@
     "cap:android:build": "pnpm run build && pnpm exec cap sync && pnpm exec cap build android",
     "cap:android:apk": "pnpm run build && pnpm exec cap sync && cd android && .\\gradlew assembleRelease",
     "cap:ios:open": "pnpm exec cap open ios",
-    "cap:ios:sync": "pnpm run build && pnpm exec cap sync ios",
-    "cap:electron:init": "pnpm exec cap add @capacitor-community/electron",
-    "cap:electron:build": "pnpm run build && pnpm exec cap sync && pnpm exec cap open @capacitor-community/electron"
+    "cap:ios:sync": "pnpm run build && pnpm exec cap sync ios"
   },
   "dependencies": {
     "@capacitor/android": "^8.4.1",
     "@capacitor/cli": "^8.4.1",
     "@capacitor/core": "^8.4.1",
-    "@capacitor/electron": "^2.5.0",
     "@capacitor/ios": "^8.5.3",
     "axios": "^1.8.4",
     "lightweight-charts": "^5.2.0",

@@ -15,7 +15,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     assetsInlineLimit: 4096,
-    cssCodeSplit: false,
+    cssCodeSplit: true,
     sourcemap: false,
   },
 });

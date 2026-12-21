@@ -278,6 +278,7 @@ export interface RecentTradeListResponse {
 
 // 持仓条目
 export interface PositionItem {
+  source?: string;
   id: string;                 // 持仓 ID
   symbol: string;             // 交易对
   side: 'long' | 'short';    // 持仓方向

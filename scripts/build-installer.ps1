@@ -1,89 +1,37 @@
 ﻿param(
-  [switch]$Check
+  [switch]$Check,
+  [switch]$Publish
 )
-
 $ErrorActionPreference = 'Stop'
-
 $root = Split-Path -Parent $PSScriptRoot
-Set-Location $root
-
+Set-Location -LiteralPath $root
 . (Join-Path $PSScriptRoot 'pnpm-env.ps1')
+$pnpmEnv = Initialize-PnpmEnv
+$env:Path = "$(Split-Path -Parent $pnpmEnv.Exe);$env:Path"
+$hasToken = -not [string]::IsNullOrWhiteSpace($env:GH_TOKEN)
 
-function Write-Step([string]$message) {
-  Write-Host ""
-  Write-Host "==> $message" -ForegroundColor Cyan
+Write-Host "node: $($pnpmEnv.NodePath)"
+Write-Host "pnpm: $($pnpmEnv.Exe)"
+Write-Host "root: $root"
+if ($Publish) {
+  if ($hasToken) { Write-Host 'GH_TOKEN 已设置，构建通过后将发布到 GitHub Releases' }
+  else { Write-Host 'GH_TOKEN 未设置，仅本地构建' }
 }
-
-function Fail([string]$message) {
-  Write-Host ""
-  Write-Host "[ERROR] $message" -ForegroundColor Red
-  Write-Host ""
-  Read-Host "按 Enter 退出"
-  exit 1
+if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+  throw '请安装 Windows x64 Rust 工具链，并将 cargo 添加到 PATH。详见 README.md'
 }
+cargo --version
+if ($Check) { return }
 
-try {
-  $pnpmEnv = Initialize-PnpmEnv
-} catch {
-  Fail $_.Exception.Message
+foreach ($project in @('frontend', 'backend', 'desktop')) {
+  $dir = Join-Path $root $project
+  Write-Host "准备 $project 依赖"
+  if ((Invoke-Pnpm $pnpmEnv @('--dir', $dir, 'install', '--frozen-lockfile', '--ignore-scripts')) -ne 0) {
+    throw "$project 依赖安装失败"
+  }
 }
-
-$frontendDir = Join-Path $root 'frontend'
-$backendDir = Join-Path $root 'backend'
-$desktopDir = Join-Path $root 'desktop'
-
-if ($Check) {
-  Write-Host "node: $($pnpmEnv.NodePath)"
-  Write-Host "pnpm: $($pnpmEnv.Exe) $($pnpmEnv.Prefix -join ' ')"
-  Write-Host "root: $root"
-  exit 0
+$task = if ($Publish) { 'publish' } else { 'dist:win' }
+if ((Invoke-Pnpm $pnpmEnv @('--dir', (Join-Path $root 'desktop'), 'run', $task)) -ne 0) {
+  throw '桌面构建失败'
 }
-
-Write-Host "========================================" -ForegroundColor Green
-Write-Host " OKX Trading - Windows 安装程序构建（pnpm）" -ForegroundColor Green
-Write-Host "========================================" -ForegroundColor Green
-Write-Host "node: $($pnpmEnv.NodePath)" -ForegroundColor DarkGray
-Write-Host "pnpm: $($pnpmEnv.Exe) $($pnpmEnv.Prefix -join ' ')" -ForegroundColor DarkGray
-
-Write-Step "安装前端依赖（pnpm）"
-if ((Invoke-Pnpm $pnpmEnv @('--dir', $frontendDir, 'install', '--ignore-scripts')) -ne 0) {
-  Fail "前端依赖安装失败"
-}
-
-Write-Step "构建前端（pnpm）"
-if ((Invoke-Pnpm $pnpmEnv @('--dir', $frontendDir, 'run', 'build')) -ne 0) {
-  Fail "前端构建失败"
-}
-
-Write-Step "安装后端依赖（pnpm）"
-if ((Invoke-Pnpm $pnpmEnv @('--dir', $backendDir, 'install', '--ignore-scripts')) -ne 0) {
-  Fail "后端依赖安装失败"
-}
-
-Write-Step "构建后端（pnpm）"
-if ((Invoke-Pnpm $pnpmEnv @('--dir', $backendDir, 'run', 'build')) -ne 0) {
-  Fail "后端构建失败"
-}
-
-Write-Step "安装 Electron 打包依赖（pnpm）"
-if ((Invoke-Pnpm $pnpmEnv @('--dir', $desktopDir, 'install', '--ignore-scripts')) -ne 0) {
-  Fail "Electron 依赖安装失败"
-}
-
-Write-Step "准备内置 Node 运行时"
-if ((Invoke-Pnpm $pnpmEnv @('--dir', $desktopDir, 'run', 'prepare-runtime')) -ne 0) {
-  Fail "内置 Node 运行时准备失败"
-}
-
-Write-Step "构建 Windows 安装程序（electron-builder）"
-if ((Invoke-Pnpm $pnpmEnv @('--dir', $desktopDir, 'exec', 'electron-builder', '--win')) -ne 0) {
-  Fail "安装程序构建失败"
-}
-
-Write-Host ""
-Write-Host "========================================" -ForegroundColor Green
-Write-Host " 构建完成" -ForegroundColor Green
-Write-Host " 安装程序位于: desktop\release\OKX Trading Setup *.exe" -ForegroundColor Green
-Write-Host "========================================" -ForegroundColor Green
-Write-Host ""
-pause
+Write-Host '安装程序位于 desktop\release\OKX-Trading-Setup-*.exe'

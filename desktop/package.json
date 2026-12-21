@@ -1,84 +1,22 @@
 {
   "name": "okx-trading-desktop",
-  "version": "1.0.0",
-  "description": "OKX Trading Desktop Application",
-  "main": "main.js",
-  "author": "Kaser22",
+  "version": "1.1.0",
+  "description": "OKX Trading for Windows (Rust + WebView2)",
+  "private": true,
   "license": "MIT",
   "scripts": {
-    "start": "electron .",
     "prepare-runtime": "node scripts/prepare-runtime.js",
-    "pack": "node scripts/prepare-runtime.js && pnpm exec electron-builder --dir",
-    "dist": "node scripts/prepare-runtime.js && pnpm exec electron-builder",
-    "dist:win": "node scripts/prepare-runtime.js && pnpm exec electron-builder --win",
-    "version:bump": "node -e \"const p=require('./package.json');const m=p.version.split('.').map(Number);m[2]++;p.version=m.join('.');require('fs').writeFileSync('./package.json',JSON.stringify(p,null,2)+'\\n');console.log('Version bumped to '+p.version);\"",
-    "publish": "pnpm run version:bump && pnpm --dir ../frontend run build && pnpm --dir ../backend run build && node scripts/prepare-runtime.js && pnpm exec electron-builder --win --x64 -p always"
-  },
-  "build": {
-    "appId": "com.okx.trading.desktop",
-    "productName": "OKX Trading",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "main.js",
-      "preload.js",
-      "splash.html",
-      "update.html",
-      "assets/**",
-      "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": "runtime",
-        "to": "node",
-        "filter": ["node.exe", "node"]
-      },
-      {
-        "from": "../frontend/dist",
-        "to": "frontend",
-        "filter": ["**/*"]
-      },
-      {
-        "from": "../backend",
-        "to": "backend",
-        "filter": [
-          "dist/**",
-          "node_modules/**",
-          "package.json"
-        ]
-      }
-    ],
-    "publish": {
-      "provider": "github",
-      "owner": "450326",
-      "repo": "okx",
-      "releaseType": "release"
-    },
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": ["x64"]
-        }
-      ],
-      "icon": null
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "OKX Trading"
-    },
-    "asar": false
+    "start": "pnpm run build:app && node scripts/build.js --run",
+    "test:smoke": "node scripts/smoke.js",
+    "pack": "pnpm run build:app && node scripts/build.js --pack",
+    "dist:win": "pnpm run build:app && node scripts/build.js",
+    "dist": "pnpm run dist:win",
+    "version:bump": "node scripts/bump.js",
+    "publish": "pnpm run version:bump && pnpm run dist:win && node scripts/publish.js",
+    "build:app": "pnpm --dir ../backend run build && pnpm --dir ../frontend run build"
   },
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^25.1.8"
-  },
-  "dependencies": {
-    "electron-updater": "^6.3.9"
+    "@esbuild/win32-x64": "0.25.12",
+    "esbuild": "0.25.12"
   }
 }

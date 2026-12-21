@@ -49,7 +49,7 @@
 - 手续费、保证金冻结/释放、已实现/未实现盈亏
 - 资金流水、权益曲线、模拟账户重置
 - 现货交易：OKX / Coinbase 现货行情，市价买入/卖出，持仓按最新价计入账户权益
-- 数据持久化到 `backend/data/simulation.json`
+- 模拟账本按用户保存在 SQLite 数据库 `backend/data/app.db`
 
 ### 界面与工程
 
@@ -57,7 +57,7 @@
 - 中文 / English / 日本語 / 한국어
 - 深色 / 浅色主题、计价货币切换
 - Windows 一键启动/停止脚本
-- Electron 桌面壳、Capacitor Android / iOS 构建
+- Rust + WebView2 桌面壳、Capacitor Android / iOS 构建
 
 ## 截图
 
@@ -80,7 +80,7 @@
 | 前端 | Vue 3、Vite、Pinia、Vue Router、lightweight-charts、Socket.IO |
 | 后端 | NestJS 11、TypeScript、Axios、ws、Socket.IO |
 | 数据 | SQLite（`node:sqlite`）+ 金额最小单位；`prisma/schema.prisma` 仅为表结构参考，不参与构建与运行 |
-| 桌面 | Electron、electron-builder、electron-updater |
+| 桌面 | Rust、Win32、WebView2、NSIS |
 | 移动端 | Capacitor Android、iOS |
 | 测试 | `ts-node` 纯引擎自测（37 项，含预测盘交易） |
 
@@ -103,7 +103,7 @@
 │   ├── src/pages/           # 首页、行情、交易、持仓、资产、订单、设置
 │   ├── src/components/      # 图表、下单面板、币种图标等
 │   └── src/stores/          # 行情、订单、持仓、资产、模式
-├── desktop/                 # Electron 桌面打包
+├── desktop/                 # Rust 桌面程序与 Windows 打包
 ├── docs/screenshots/        # README 截图
 ├── scripts/                 # 一键启动/停止 PowerShell 脚本
 ├── start-dev.bat            # Windows 一键启动
@@ -161,6 +161,8 @@ frontend/pnpm-lock.yaml
 pnpm install:all
 ```
 
+若迁移工作目录后 `vue-tsc` 找不到 `@volar/typescript`，在根目录运行 `pnpm --dir frontend install --frozen-lockfile --ignore-scripts` 重建依赖链接，再执行 `pnpm --dir frontend exec vue-tsc --noEmit`。
+
 根目录脚本：
 
 ```bash
@@ -170,77 +172,43 @@ pnpm dev:frontend   # 前端 Vite
 pnpm start:backend  # 后端生产模式（dist）
 ```
 
-### 桌面安装包（无需用户安装 Node）
+### Windows 桌面版（Rust + WebView2）
 
-安装包会内置 Node 运行时，最终用户机器不需要安装 Node。
+Windows x64 安装包自带 Node.js 24.24.0 和编译后的 NestJS 交易后端。Rust 管理窗口、托盘、后端进程和退出清理，Vue 页面由系统 WebView2 显示。缺少 WebView2 时，安装器会提示打开 [Microsoft 下载页](https://developer.microsoft.com/microsoft-edge/webview2/)，安装 Evergreen Runtime 后重新执行安装包。
 
-构建机要求：
+- 关闭窗口会收起到托盘，后端仍在运行。托盘菜单可显示窗口、暂停、启动、重启后端、打开日志或退出程序。
+- 桌面端默认访问 `127.0.0.1:3000`。如果端口被其他进程使用，页面会显示错误。退出旧进程后点「启动后端」。
+- 托盘「查看新版」打开 [GitHub Releases](https://github.com/450326/okx/releases/latest)。退出应用后手动运行新版安装包。旧版 Electron 的自动下载、安装和更新元数据已停用。
+- 首屏按需加载登录页。交易、行情、图表等模块随路由加载，窗口和后端并行启动。页面会等待服务就绪后再校验本地会话。
 
-```text
-Node 22.13+ / 23.4+ / 24+（后端使用 node:sqlite）+ pnpm
-```
+#### 账户和旧版数据
 
-构建步骤：
+新版安装在 `%LOCALAPPDATA%\Programs\OKX Trading Rust`。应用数据独立于安装目录，卸载时保留。文件都在 `%APPDATA%\OKX Trading` 下。
+
+| 路径 | 用途 |
+| --- | --- |
+| `runtime-secrets.json` | 本机密钥，仅首次启动且没有旧数据时生成。继续支持环境变量 `ACCOUNT_ENCRYPTION_KEY` 和 `AUTH_JWT_SECRET` |
+| `data\` | 账户、模拟账本、交易记录和 SQLite 数据 |
+| `logs\backend.log` | 后端启动和运行日志 |
+| `WebView2\` | 登录会话和网页缓存 |
+
+从 Electron 迁移时，请先从托盘退出旧版，备份原来的密钥和完整的 `<旧安装目录>\resources\backend\data`。**旧版业务数据不会自动搬迁**。需要保留原账户时，在第一次启动新版之前，把旧版的整个 `data` 文件夹复制到 `%APPDATA%\OKX Trading\data`，并确保上级目录中的 `runtime-secrets.json` 与它配套。若旧版配置过环境变量密钥，需保留原值。不要覆盖已经使用中的新版数据目录。首次启动后需要重新登录，核对交易模式和账户再操作。
+
+#### 构建与验证
+
+构建机需要 Windows x64、Node.js 22.13+ 或 24+、pnpm、[Rust](https://www.rust-lang.org/tools/install) 和适配的 Windows 链接工具。可用 x64 MSVC 工具链配 Visual Studio C++ Build Tools，或 x64 GNU 工具链配 MinGW-w64 binutils。首次构建需要联网获取依赖、官方 Node 压缩包及 NSIS 3.11。
 
 ```bat
+desktop\build-installer.bat -Check
 desktop\build-installer.bat
+pnpm --dir desktop run test:smoke
 ```
 
-`build-installer.bat` 只是入口，实际执行 `scripts\build-installer.ps1`：自动定位 Node/pnpm，依次安装前后端与 desktop 依赖（`pnpm install --ignore-scripts`）、构建前端、构建后端、准备内置 Node 运行时，最后运行 `electron-builder`。构建过程不依赖 Prisma：后端用的是 `node:sqlite`，建表在启动时由各 repository 的 `CREATE TABLE IF NOT EXISTS` 完成。
-
-发布新版本（自动 bump 版本并上传 GitHub Releases，需要 `GH_TOKEN`）：
-
-```bat
-desktop\publish.bat
-```
-
-实际执行 `scripts\publish-desktop.ps1`，未设置 `GH_TOKEN` 时只做本地构建。
-
-`electron-builder` 前会执行：
-
-```text
-desktop/scripts/prepare-runtime.js
-```
-
-该脚本把当前构建机的 Node 可执行文件复制到：
-
-```text
-desktop/runtime/node.exe
-```
-
-安装后位于：
-
-```text
-resources/node/node.exe
-```
-
-Electron 主进程优先启动这个内置运行时，而不是 `spawn('node')`；如果安装包缺少它，会直接显示明确错误，不会依赖用户 PATH。
-
-`desktop/runtime/` 是构建产物，已加入 `.gitignore`。
-
-#### 安装包与密钥（.env 不会被分发）
-
-安装包**不包含** `backend/.env`：`extraResources` 只打包 `dist/`、`node_modules/` 和 `package.json`，`prepare-runtime.js` 还会在构建前检查配置，一旦有人把 `.env` 加回 filter 就直接失败。
-
-桌面端首次启动时为每台机器生成独立密钥，保存在用户数据目录：
-
-```text
-<userData>/runtime-secrets.json
-```
-
-后端进程会收到由它注入的 `ACCOUNT_ENCRYPTION_KEY`（64 位 hex）和 `AUTH_JWT_SECRET`；也可以用同名环境变量覆盖，便于统一管理。升级安装包时该文件保留，因此已加密的交易所 API Key 不会失效。
-
-不要在 `backend/.env` 里保存生产密钥后再打包：该文件只用于本地开发。如果旧版本安装包曾经携带固定密钥，请视为已泄露并轮换对应的交易所 API Key。
-
-#### 托盘与后端启停
-
-主进程常驻系统托盘，后端生命周期由它管理，而不是跟着窗口走：
-
-- 托盘图标颜色即状态：绿色=后端运行中，灰色=已暂停，红色=启动失败；悬停提示同步显示状态
-- 托盘菜单：显示主窗口 / 暂停后端（或启动后端）/ 重启后端 / 打开后端日志 / 退出
-- 关闭窗口只收起到托盘，后端继续运行；真正退出走托盘菜单「退出」
-- 界面右上角有同状态胶囊（`后端运行中`），点一下即可暂停或启动；后端不可用时全屏覆盖层提供「启动后端」按钮并显示失败原因，不会静默失败
-- 后端日志写入 `<userData>/logs/backend.log`，托盘菜单可直接打开
+- `scripts/build-installer.ps1` 按各目录锁文件安装依赖并调用 `dist:win`。已有依赖时也可执行 `pnpm run build:desktop`。只构建免安装目录可执行 `pnpm --dir desktop run pack`。
+- `desktop/scripts/download.js` 校验 Node 和 NSIS 压缩包的 SHA-256。缓存默认在 `desktop/target/downloads`，可用 `OKX_DESKTOP_CACHE` 指定。可用 `MAKENSIS` 指定本机的 `makensis.exe`。
+- `desktop/scripts/prepare-runtime.js` 从 Nest 编译产物打包后端，保留装饰器元数据。安装器只收录指定文件，不打包开发机的 `.env`、用户数据或依赖目录。
+- `desktop/release/` 下生成 `OKX-Trading-Setup-<版本>.exe` 和 `.sha256`，`windows-x64/` 是免安装目录。运行 `test:smoke` 前请退出已启动的桌面版，确保 3000 端口空闲。测试使用独立临时目录和隐藏窗口，检查登录页、健康接口、暂停、重启、退出与端口冲突。
+- `desktop\publish.bat` 将补丁版本号加一并重新构建。仅在设置 `GH_TOKEN` 时向 GitHub 发布安装包和校验文件。普通构建不会发布。
 
 ### iOS 本地构建（macOS）
 
@@ -307,8 +275,10 @@ Axios、行情 WebSocket、通知 WebSocket 和账户 WebSocket 都使用同一�
 
 | 请求类型 | 超时 | 重试 | 缓存 |
 |---|---|---|---|
-| 交易/账户写操作 | 8s | 不重试 | 无 |
-| 账户/持仓/委托读 | 10s | 1 次 | 3s |
+| 实盘下单、试算、平仓、撤单和追加保证金 | 75s | 不重试 | 无 |
+| 其他交易/账户写操作 | 8s | 不重试 | 无 |
+| 实盘持仓、当前委托、订单列表与单笔同步 | 15s | 不重试 | 无 |
+| 其他账户/持仓/委托读 | 10s | 1 次 | 3s |
 | 单品种行情 | 10s | 1 次 | 1s |
 | 全量行情 / 聚合上游 | 30s | 1 次 | 30~60s，stale-while-revalidate |
 
@@ -385,7 +355,7 @@ POST /api/v1/prediction/positions/:id/close
 
 ## 交易模式状态机
 
-交易模式由服务端持久化到 `backend/data/account-mode.json`，前端刷新、换标签页或重启服务后都以服务端为准。
+交易模式由服务端按用户持久化到 `backend/data/account-mode-<用户ID>.json`（演示账户沿用 `account-mode.json`），前端刷新、换标签页或重启服务后都以服务端为准。
 
 ```text
 simulation → live_readonly → live_trading
@@ -408,13 +378,13 @@ PUT /api/v1/account/mode { "mode": "simulation" | "live" | "live_readonly" | "li
 
 ### 能力矩阵
 
-所有业务接口以服务端模式为准，忽略前端传入的 `mode`，不再用空数组表示“不支持”。
+交易权限由服务端模式决定。合约试算、下单、撤单、快捷平仓及追加保证金请求中的 `mode` 若与服务端当前模式不符，服务端会拒绝该操作。
 
 | 能力 | simulation | live_readonly / live_trading |
 |---|---|---|
 | 行情 / K 线 / 深度 | 允许 | 允许 |
 | 合约持仓 / 当前委托 | 模拟 | 读取 OKX |
-| 合约下单 / 平仓 / 撤单 | 允许 | `live_readonly` 拒绝；`live_trading` 允许 |
+| 合约下单 / 平仓 / 撤单 / 逐仓追加保证金 | 允许 | `live_readonly` 拒绝；`live_trading` 允许 |
 | 现货持仓 / 成交 | 模拟 | 默认隐藏（返回 `4201`） |
 | 预测持仓 / 成交 | 模拟 | 默认隐藏（返回 `4201`） |
 | 现货买卖 / 预测买卖 | 允许 | 禁止（返回 `4201`） |
@@ -448,7 +418,7 @@ PUT /api/v1/account/mode { "mode": "simulation" | "live" | "live_readonly" | "li
 - `CORS_ORIGINS`（逗号分隔）是唯一白名单来源；未配置时只有非生产环境放行本地前端（`http://localhost:5173` / `http://127.0.0.1:5173`，以及 4173 预览端口），生产环境默认不放行任何跨域来源
 - 未命中白名单的请求直接返回 `403`（`code=4030`），而不是只让浏览器忽略响应头——避免跨站请求「读不到响应但副作用已经发生」
 - 无 `Origin` 的请求（curl、服务端调用、同源）始终放行；不再使用 `Access-Control-Allow-Origin: *`
-- 桌面端以 `file://` 加载页面，其 `Origin` 是字符串 `null`，由主进程通过 `CORS_ORIGINS=null` 显式放行；同时桌面端后端只监听 `127.0.0.1`，不对局域网暴露
+- 桌面端使用 WebView2 虚拟主机，HTTP 接口仅允许 `https://okx.localhost` 跨域访问，后端只监听 `127.0.0.1`。
 - 响应不带 cookie 凭据（`credentials: false`）：接口认证依赖 `Authorization` 头，token 不会被浏览器自动携带
 - 注销会自增 `token_version` 并撤销全部 refresh token，已签发 access token 立即失效
 - 登录限流：同 IP + 邮箱 10 分钟内失败 5 次，锁定 15 分钟（返回 429）
@@ -505,13 +475,15 @@ PUT /api/v1/account/mode { "mode": "simulation" | "live" | "live_readonly" | "li
 - 杠杆设置失败时直接拒绝下单，不按错误的本地保证金估算继续提交
 - 前端为每个订单生成 `clientOrderId`，网络异常重试时复用
 - 服务端将 `clientOrderId` 映射持久化到 `backend/data/app.db` 的 `live_orders` 表（与模拟账本同一 SQLite，WAL），主键 `(user_id, client_order_id)`；旧的 `data/live-orders.json` 会在首次启动时导入并归档为 `.migrated-<timestamp>`
-- 相同 `clientOrderId` + 相同参数重复提交只返回第一次结果，不重复下单
-- 相同 `clientOrderId` + 不同参数返回 `4111`
-- 下单结果未知时标记 `unknown`，不会自动重复提交
-- `GET /api/v1/orders/live` 查看本地实盘订单
-- `GET /api/v1/orders/live/:clientOrderId` 向 OKX 同步状态并返回 `mismatch` 差异标记
+- 发单前服务端以用户和 `clientOrderId` 为唯一键登记订单，只有登记成功的请求可设置杠杆和发单。重复请求返回已有状态，参数或绑定账户不同则返回 `4111`。
+- 超时、回执丢失或编号冲突时，服务端只向 OKX 查单。尚未确认时保留 `submitting` 或 `unknown`，返回 `4113`。请在持仓页同步原订单，避免换编号重发。明确拒单返回 `4112`。
+- 撤单受理后显示 `cancel_pending`。查询确认撤销或成交后，平台状态分别更新为 `cancelled` 或 `filled`。参见 [OKX 下单和撤单接口](https://www.okx.com/docs-v5/en/#order-book-trading-trade-post-place-order)。
+- `GET /api/v1/orders/live` 按当前用户和激活账户展示全部未结束订单和最近 1000 条已结束订单。旧版未记录绑定账户的订单按用户显示。数据库保留更早的映射以防重复提交，需按实际用量安排备份和容量管理。
+- `GET /api/v1/orders/live/:clientOrderId` 查询 OKX 并回填交易所订单号、平台状态和交易所状态。未能查到结果时保留原记录。
+- 快捷平仓调用 `POST /api/v1/positions/:id/close`，需传 `mode: "live"`、`symbol`、`side`、`qty` 和 `clientOrderId`。使用持仓列表最新返回的 ID。服务端核对仓位后提交市价平仓，净持仓使用 `reduceOnly`。
+- 逐仓追加调用 `POST /api/v1/positions/:id/margin`，需传 `mode: "live"` 和正数 `amount`（USDT）。该操作没有客户订单号，如遇超时请先在 OKX 核对金额。参见 [OKX 追加保证金接口](https://www.okx.com/docs-v5/en/#trading-account-rest-api-increase-decrease-margin)。
 
-实盘暂不支持同时设置止盈止损，也不支持实盘现货；`live_readonly` 下所有写操作由前后端双重拒绝。
+实盘暂不支持附带或修改止盈止损，也不支持实盘现货。`live_readonly` 下前后端均禁止交易写入。
 
 ### 模拟账本持久化
 
@@ -686,6 +658,9 @@ pnpm --dir backend run migrate:simulation
 pnpm --dir backend run test:simulation
 pnpm --dir backend run docs:check
 
+# 实盘交易逻辑离线回归，使用模拟 OKX 接口与隔离的 SQLite 数据库
+pnpm --dir backend run test:live
+
 # 后端类型检查 + 构建
 pnpm --dir backend exec tsc --noEmit
 pnpm --dir backend run build
@@ -697,7 +672,7 @@ pnpm --dir frontend run build
 
 ## 当前限制
 
-- 当前是**单演示账户**，没有 JWT 登录、用户隔离和多用户并发控制
+- 已支持 JWT 登录和按用户隔离。订单状态依赖 REST 查询，尚未实现交易所私有订单推送与断线后的自动对账。
 - 运行时使用 SQLite（`node:sqlite`）；`prisma/schema.prisma` 只是结构参考，不参与构建与运行
 - 实盘 API 已接入查询、下单、撤单和订单同步，实际能力取决于账户权限
 - 股票代币只有 OKX 提供；Binance/Coinbase 当前没有

@@ -1,3 +1,4 @@
+import { DATA_DIR } from '../../common/data-dir';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -7,12 +8,12 @@ import { requireNodeSqlite } from '../../common/node-runtime';
 // 旧版 Node 上给出可读提示，而不是裸的 "Cannot find module 'node:sqlite'"
 const { DatabaseSync } = requireNodeSqlite();
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
-const DB_FILE = path.resolve(__dirname, '../../../data/app.db');
+const DB_FILE = path.join(DATA_DIR, 'app.db');
 
 @Injectable()
 export class GuestCleanupService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(GuestCleanupService.name);
-  private readonly dataDir = path.resolve(__dirname, '../../../data');
+  private readonly dataDir = DATA_DIR;
   private readonly db = new DatabaseSync(DB_FILE);
   private timer: NodeJS.Timeout | null = null;
 

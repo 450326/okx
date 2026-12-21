@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { DATA_DIR } from '../../common/data-dir';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { requireNodeSqlite } from '../../common/node-runtime';
@@ -8,6 +9,7 @@ const { DatabaseSync } = requireNodeSqlite();
 
 export interface LiveOrderRecord {
   userId: string;
+  accountId?: string;
   clientOrderId: string;
   requestHash: string;
   instId: string;
@@ -26,7 +28,7 @@ export interface LiveOrderRecord {
   updatedAt: string;
 }
 
-const MAX_ORDERS = 1000;
+const HISTORY_LIMIT = 1000;
 const LEGACY_FILE = 'live-orders.json';
 
 /**
@@ -44,15 +46,19 @@ export class LiveOrderStore {
   private readonly db: any;
   private readonly filePath: string;
 
-  constructor() {
-    this.filePath = path.resolve(__dirname, '../../../data/app.db');
+  constructor(@Optional() @Inject('LIVE_ORDER_DB_PATH') dbPath?: string) {
+    this.filePath = dbPath ?? path.join(DATA_DIR, 'app.db');
     const dir = path.dirname(this.filePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     this.db = new DatabaseSync(this.filePath);
     this.db.exec('PRAGMA journal_mode = WAL');
     this.db.exec('PRAGMA busy_timeout = 5000');
     this.migrate();
-    this.importLegacyJson();
+    if (!dbPath) this.importLegacyJson();
+  }
+
+  onModuleDestroy(): void {
+    this.db.close();
   }
 
   get(clientOrderId: string, userId: string): LiveOrderRecord | undefined {
@@ -73,40 +79,34 @@ export class LiveOrderStore {
     return row ? this.mapRow(row) : undefined;
   }
 
-  list(userId: string): LiveOrderRecord[] {
+  list(userId: string, accountId?: string): LiveOrderRecord[] {
     const rows = this.db
       .prepare(
         `SELECT * FROM live_orders
-          WHERE user_id = ?
-          ORDER BY created_at DESC, updated_at DESC`,
+          WHERE user_id = :userId AND (:accountId IS NULL OR account_id IS NULL OR account_id = :accountId)
+            AND (local_status NOT IN ('filled', 'cancelled', 'rejected')
+            OR rowid IN (
+              SELECT rowid FROM live_orders WHERE user_id = :userId
+                AND (:accountId IS NULL OR account_id IS NULL OR account_id = :accountId)
+                AND local_status IN ('filled', 'cancelled', 'rejected')
+              ORDER BY created_at DESC, rowid DESC LIMIT :historyLimit
+            )
+          ) ORDER BY created_at DESC, rowid DESC`,
       )
-      .all(userId);
+      .all({ userId, accountId: accountId ?? null, historyLimit: HISTORY_LIMIT });
     return (rows as any[]).map((row) => this.mapRow(row));
   }
 
-  save(record: LiveOrderRecord): LiveOrderRecord {
-    this.db
+  /** 只有插入成功的请求可以执行交易所写操作，跨进程也由同一个主键仲裁。 */
+  reserve(record: LiveOrderRecord): boolean {
+    const result = this.db
       .prepare(
         `INSERT INTO live_orders (
            user_id, client_order_id, request_hash, inst_id, side, action, order_type,
            margin_mode, qty, price, leverage, exchange_order_id, local_status,
-           exchange_status, error_message, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(user_id, client_order_id) DO UPDATE SET
-           request_hash = excluded.request_hash,
-           inst_id = excluded.inst_id,
-           side = excluded.side,
-           action = excluded.action,
-           order_type = excluded.order_type,
-           margin_mode = excluded.margin_mode,
-           qty = excluded.qty,
-           price = excluded.price,
-           leverage = excluded.leverage,
-           exchange_order_id = excluded.exchange_order_id,
-           local_status = excluded.local_status,
-           exchange_status = excluded.exchange_status,
-           error_message = excluded.error_message,
-           updated_at = excluded.updated_at`,
+           exchange_status, error_message, created_at, updated_at, account_id
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, client_order_id) DO NOTHING`,
       )
       .run(
         record.userId,
@@ -126,15 +126,37 @@ export class LiveOrderStore {
         record.errorMessage ?? null,
         record.createdAt,
         record.updatedAt,
+        record.accountId ?? null,
       );
-    this.trim();
-    return record;
+    return result.changes === 1;
+  }
+
+  /** 迟到的下单回执、未成交快照不能覆盖已经确认的成交或撤单。 */
+  saveStatus(record: LiveOrderRecord): LiveOrderRecord {
+    this.db.prepare(`
+      UPDATE live_orders
+         SET exchange_order_id = COALESCE(exchange_order_id, :ordId),
+             local_status = :status, exchange_status = :exchangeStatus,
+             error_message = :error, updated_at = :updatedAt
+       WHERE user_id = :userId AND client_order_id = :clientOrderId AND request_hash = :hash
+         AND (exchange_order_id IS NULL OR exchange_order_id = :ordId)
+         AND (local_status NOT IN ('filled', 'cancelled', 'rejected') OR :status = 'filled')
+         AND (local_status != 'cancel_pending' OR :status IN ('filled', 'cancelled', 'cancel_pending'))
+         AND (local_status != 'partially_filled' OR :status NOT IN ('pending', 'unknown'))
+         AND (:status != 'unknown' OR local_status = 'submitting')
+    `).run({
+      ordId: record.exchangeOrderId, status: record.localStatus, exchangeStatus: record.exchangeStatus,
+      error: record.errorMessage, updatedAt: new Date().toISOString(),
+      userId: record.userId, clientOrderId: record.clientOrderId, hash: record.requestHash,
+    });
+    return this.get(record.clientOrderId, record.userId)!;
   }
 
   private migrate(): void {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS live_orders (
         user_id TEXT NOT NULL,
+        account_id TEXT,
         client_order_id TEXT NOT NULL,
         request_hash TEXT NOT NULL,
         inst_id TEXT NOT NULL,
@@ -158,17 +180,10 @@ export class LiveOrderStore {
       CREATE INDEX IF NOT EXISTS idx_live_orders_exchange
         ON live_orders(user_id, exchange_order_id);
     `);
-  }
-
-  /** 与旧实现一致：全表只保留最近 MAX_ORDERS 条（按写入顺序） */
-  private trim(): void {
-    this.db
-      .prepare(
-        `DELETE FROM live_orders WHERE rowid NOT IN (
-           SELECT rowid FROM live_orders ORDER BY rowid DESC LIMIT ?
-         )`,
-      )
-      .run(MAX_ORDERS);
+    const columns = this.db.prepare('PRAGMA table_info(live_orders)').all();
+    if (!columns.some((column: { name: string }) => column.name === 'account_id')) {
+      this.db.exec('ALTER TABLE live_orders ADD COLUMN account_id TEXT');
+    }
   }
 
   /**
@@ -195,7 +210,7 @@ export class LiveOrderStore {
             continue;
           }
           const now = new Date().toISOString();
-          this.save({
+          const inserted = this.reserve({
             ...order,
             userId: order.userId || 'u_demo',
             requestHash: order.requestHash || '',
@@ -205,7 +220,8 @@ export class LiveOrderStore {
             createdAt: order.createdAt,
             updatedAt: order.updatedAt || now,
           });
-          imported += 1;
+          if (inserted) imported += 1;
+          else skipped += 1;
         }
         this.db.exec('COMMIT');
       } catch (error) {
@@ -226,6 +242,7 @@ export class LiveOrderStore {
   private mapRow(row: any): LiveOrderRecord {
     return {
       userId: row.user_id,
+      accountId: row.account_id ?? undefined,
       clientOrderId: row.client_order_id,
       requestHash: row.request_hash,
       instId: row.inst_id,

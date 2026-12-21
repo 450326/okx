@@ -21,7 +21,7 @@ const DEV_CORS_ORIGINS = [
 
 /**
  * CORS 白名单：
- * - CORS_ORIGINS 显式配置优先（逗号分隔，桌面端会传 `null` 对应 file:// 页面）
+ * - CORS_ORIGINS 显式配置优先（逗号分隔，桌面端只允许本地 WebView2 的虚拟主机）
  * - 未配置时，仅开发环境放行本地前端；生产环境默认不放行任何跨域来源
  */
 function resolveCorsOrigins(): Set<string> {
@@ -88,6 +88,10 @@ async function bootstrap() {
     await app.listen(port, host);
   } else {
     await app.listen(port);
+  }
+  if (process.env.OKX_DESKTOP === '1') {
+    // 仅在这个子进程成功绑定端口后通知桌面壳，不能把占用端口的其他应用当作后端。
+    process.stdout.write('OKX_DESKTOP_READY\n');
   }
   logger.log(`HTTP 服务已启动：${host || '0.0.0.0'}:${port}`);
 }

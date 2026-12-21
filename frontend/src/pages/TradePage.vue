@@ -275,7 +275,7 @@ const currentPosition = computed(
 );
 
 // 交易区下方只展示当前交易对的持仓和委托
-const currentPositions = computed(() => (currentPosition.value ? [currentPosition.value] : []));
+const currentPositions = computed(() => livePositions.value.filter((p) => p.symbol === currentSymbol.value));
 const currentOpenOrders = computed(() =>
   orderStore.openOrders.filter((order) => order.symbol === currentSymbol.value),
 );

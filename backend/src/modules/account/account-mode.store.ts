@@ -1,3 +1,4 @@
+import { DATA_DIR } from '../../common/data-dir';
 import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -34,7 +35,7 @@ export class AccountModeStore {
   private readonly states = new Map<string, StoredAccountMode>();
 
   constructor(private readonly context: RequestContextService) {
-    this.dataDir = path.resolve(__dirname, '../../../data');
+    this.dataDir = DATA_DIR;
     this.get(this.context.userId());
   }
 

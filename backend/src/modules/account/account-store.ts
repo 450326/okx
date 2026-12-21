@@ -1,3 +1,4 @@
+import { DATA_DIR } from '../../common/data-dir';
 import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -51,7 +52,7 @@ export class AccountStore {
     private readonly context: RequestContextService,
     private readonly cryptoService: AccountCryptoService,
   ) {
-    this.filePath = path.resolve(__dirname, '../../../data/accounts.json');
+    this.filePath = path.join(DATA_DIR, 'accounts.json');
     this.load();
   }
 

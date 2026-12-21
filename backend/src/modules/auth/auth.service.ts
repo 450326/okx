@@ -1,3 +1,4 @@
+import { DATA_DIR } from '../../common/data-dir';
 import {
   ConflictException,
   ForbiddenException,
@@ -49,7 +50,7 @@ export class AuthService {
     private readonly email: EmailService,
     private readonly throttle: LoginThrottleService,
   ) {
-    const secretPath = path.resolve(__dirname, '../../../data/auth-secret.key');
+    const secretPath = path.join(DATA_DIR, 'auth-secret.key');
     const dir = path.dirname(secretPath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     if (process.env.AUTH_JWT_SECRET) {

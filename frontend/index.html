@@ -15,9 +15,7 @@
         position: fixed; inset: 0;
         display: flex; align-items: center; justify-content: center;
         background: #0f1116; z-index: 9999;
-        transition: opacity 0.3s;
       }
-      #app-loading.fade-out { opacity: 0; pointer-events: none; }
       .load-spinner {
         width: 36px; height: 36px;
         border: 3px solid rgba(255,255,255,0.08);
@@ -32,17 +30,5 @@
     <div id="app-loading"><div class="load-spinner"></div></div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
-    <script>
-      window.addEventListener('load', () => {
-        setTimeout(() => {
-          const el = document.getElementById('app-loading');
-          if (el) el.classList.add('fade-out');
-        }, 400);
-        setTimeout(() => {
-          const el = document.getElementById('app-loading');
-          if (el) el.remove();
-        }, 800);
-      });
-    </script>
   </body>
 </html>

@@ -22,6 +22,7 @@ export const useCurrencyStore = defineStore('currency', () => {
     localStorage.setItem('preferred_quote', c);
     if (c === 'CNY') {
       rate.value = cachedRate ?? CNY_FALLBACK;
+      void fetchRate();
     } else {
       rate.value = 1;
     }

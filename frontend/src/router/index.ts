@@ -1,64 +1,41 @@
-// 引入 Vue Router 创建函数和 History 模式
-import { createRouter, createWebHistory } from 'vue-router';
-// 引入登录页面组件
-import LoginPage from '../pages/LoginPage.vue';
-// 引入应用布局组件
-import AppLayout from '../layouts/AppLayout.vue';
-// 引入首页组件
-import HomePage from '../pages/HomePage.vue';
-// 引入行情页面组件
-import MarketsPage from '../pages/MarketsPage.vue';
-// 引入预测市场页面组件
-import PredictionPage from '../pages/PredictionPage.vue';
-// 引入预测市场详情页面组件
-import PredictionDetailPage from '../pages/PredictionDetailPage.vue';
-// 引入交易页面组件
-import TradePage from '../pages/TradePage.vue';
-// 引入现货页面组件
-import SpotPage from '../pages/SpotPage.vue';
-// 引入持仓页面组件
-import PositionsPage from '../pages/PositionsPage.vue';
-// 引入资产页面组件
-import AssetsPage from '../pages/AssetsPage.vue';
-// 引入设置页面组件
-import SettingsPage from '../pages/SettingsPage.vue';
-import ServerSettingsPage from '../pages/ServerSettingsPage.vue';
-// 引入历史委托页面组件
-import OrdersHistoryPage from '../pages/OrdersHistoryPage.vue';
+import { watch } from 'vue';
+import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router';
+import { useDesktopBackendStore } from '../stores/desktop-backend';
+
 // 引入认证状态 Store
 import { useAuthStore } from '../stores/auth';
 
 // 创建路由实例
 const router = createRouter({
-  // 使用 HTML5 History 模式
-  history: createWebHistory(),
+  // 桌面端静态资源映射没有服务器回退，刷新时保留当前路由。
+  history: window.desktopBackend ? createWebHashHistory() : createWebHistory(),
   // 路由配置表
   routes: [
     {
       path: '/login',      // 登录页路由
       name: 'login',        // 路由名称
-      component: LoginPage, // 登录页组件
+      component: () => import('../pages/LoginPage.vue'), // 登录页组件
     },
     {
       path: '/server-settings',
       name: 'server-settings',
-      component: ServerSettingsPage,
+      component: () => import('../pages/ServerSettingsPage.vue'),
     },
     {
       path: '/',            // 根路径，使用应用布局
-      component: AppLayout,  // 布局组件
+      component: () => import('../layouts/AppLayout.vue'),  // 布局组件
       meta: { requiresAuth: true },  // 元信息：需要登录
       children: [
-        { path: '', name: 'home', component: HomePage },                    // 首页
-        { path: 'markets', name: 'markets', component: MarketsPage },       // 行情页
-        { path: 'prediction', name: 'prediction', component: PredictionPage },  // 预测市场页
-        { path: 'prediction/:slug', name: 'prediction-detail', component: PredictionDetailPage, props: true },  // 预测市场详情
-        { path: 'trade/:symbol?', name: 'trade', component: TradePage, props: true },  // 交易页（可选交易对参数）
-        { path: 'spot/:symbol?', name: 'spot', component: SpotPage, props: true },  // 现货页（可选交易对参数）
-        { path: 'positions', name: 'positions', component: PositionsPage }, // 持仓页
-        { path: 'assets', name: 'assets', component: AssetsPage },          // 资产页
-        { path: 'settings', name: 'settings', component: SettingsPage },    // 设置页
-        { path: 'orders/history', name: 'orders-history', component: OrdersHistoryPage },  // 历史委托页
+        { path: '', name: 'home', component: () => import('../pages/HomePage.vue') },                    // 首页
+        { path: 'markets', name: 'markets', component: () => import('../pages/MarketsPage.vue') },       // 行情页
+        { path: 'prediction', name: 'prediction', component: () => import('../pages/PredictionPage.vue') },  // 预测市场页
+        { path: 'prediction/:slug', name: 'prediction-detail', component: () => import('../pages/PredictionDetailPage.vue'), props: true },  // 预测市场详情
+        { path: 'trade/:symbol?', name: 'trade', component: () => import('../pages/TradePage.vue'), props: true },  // 交易页（可选交易对参数）
+        { path: 'spot/:symbol?', name: 'spot', component: () => import('../pages/SpotPage.vue'), props: true },  // 现货页（可选交易对参数）
+        { path: 'positions', name: 'positions', component: () => import('../pages/PositionsPage.vue') }, // 持仓页
+        { path: 'assets', name: 'assets', component: () => import('../pages/AssetsPage.vue') },          // 资产页
+        { path: 'settings', name: 'settings', component: () => import('../pages/SettingsPage.vue') },    // 设置页
+        { path: 'orders/history', name: 'orders-history', component: () => import('../pages/OrdersHistoryPage.vue') },  // 历史委托页
       ],
     },
   ],
@@ -79,6 +56,19 @@ router.beforeEach(async (to) => {
   // 没有令牌：带上回跳地址去登录页，由用户自己选择账号或游客登录
   if (!token) {
     return { name: 'login', query: { redirect: to.fullPath } };
+  }
+
+  // WebView 和服务并行启动。等待本机服务就绪，避免把启动中的请求失败当成登录过期。
+  const desktop = useDesktopBackendStore();
+  if (desktop.available && !desktop.isRunning) {
+    await new Promise<void>((resolve) => {
+      const stop = watch(() => desktop.isRunning, (running) => {
+        if (running) {
+          stop();
+          resolve();
+        }
+      });
+    });
   }
 
   // 有令牌但内存里还没有用户信息（例如刷新页面），补拉一次

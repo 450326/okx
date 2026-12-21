@@ -1,3 +1,4 @@
+import { notifyReady } from './desktop';
 // 引入 Vue 应用创建函数
 import { createApp } from 'vue';
 // 引入 Pinia 状态管理库
@@ -33,3 +34,10 @@ useI18nStore(pinia).initLocale();
 useCurrencyStore(pinia).initQuote();
 // 挂载应用
 app.mount('#app');
+// 组件挂载即撤下遮罩，桌面端后端故障时也要让恢复按钮可见。
+const loading = document.getElementById('app-loading');
+if (window.desktopBackend) {
+  loading?.remove();
+  void router.isReady().then(notifyReady);
+}
+else void router.isReady().finally(() => loading?.remove());

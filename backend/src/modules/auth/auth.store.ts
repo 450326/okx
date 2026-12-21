@@ -1,3 +1,4 @@
+import { DATA_DIR } from '../../common/data-dir';
 import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -61,7 +62,7 @@ export class AuthStore {
   private readonly filePath: string;
 
   constructor() {
-    this.filePath = path.resolve(__dirname, '../../../data/app.db');
+    this.filePath = path.join(DATA_DIR, 'app.db');
     const dir = path.dirname(this.filePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     this.db = new DatabaseSync(this.filePath);

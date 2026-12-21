@@ -42,7 +42,7 @@ import { ApiExceptionFilter } from './common/api-exception.filter';
 @Module({
   imports: [
     // 全局环境变量配置
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: process.env.OKX_DESKTOP === '1' }),
     HealthModule,
     AuthModule,
     AccountEventModule,

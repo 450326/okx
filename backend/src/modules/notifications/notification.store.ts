@@ -1,3 +1,4 @@
+import { DATA_DIR } from '../../common/data-dir';
 import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -39,7 +40,7 @@ export class NotificationStore {
   private readonly dataDir: string;
 
   constructor() {
-    this.dataDir = path.resolve(__dirname, '../../../data');
+    this.dataDir = DATA_DIR;
   }
 
   list(userId: string, limit = 50): AppNotification[] {

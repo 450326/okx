@@ -88,7 +88,7 @@ export class OkxApiService {
       instId: string;
       tdMode: string;
       side: 'buy' | 'sell';
-      posSide?: 'long' | 'short';
+      posSide?: 'long' | 'short' | 'net';
       ordType: 'market' | 'limit';
       sz: string;
       px?: string;
@@ -97,6 +97,16 @@ export class OkxApiService {
     },
   ) {
     return this.request(account, 'POST', '/api/v5/trade/order', body);
+  }
+
+  async addPositionMargin(
+    account: OkxAccount,
+    body: { instId: string; posSide: 'long' | 'short' | 'net'; amt: string },
+  ) {
+    return this.request(account, 'POST', '/api/v5/account/position/margin-balance', {
+      ...body,
+      type: 'add',
+    });
   }
 
   async cancelOrder(account: OkxAccount, body: { instId: string; ordId?: string; clOrdId?: string }) {

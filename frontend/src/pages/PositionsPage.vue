@@ -210,6 +210,8 @@
         </tbody>
       </table>
       <div v-if="!livePositions.length" class="empty-state">{{ $t('positions.noData') }}</div>
+      <div v-if="errorMessage" class="status-text error-text" role="alert">{{ errorMessage }}</div>
+      <div v-if="tradeNotice" class="status-text" role="status">{{ tradeNotice }}</div>
       <div v-if="positionStore.error" class="status-text error-text">{{ positionStore.error }}</div>
     </section>
     <section v-else class="card">
@@ -286,7 +288,6 @@
       </table>
       <div v-if="!orderStore.openOrders.length" class="empty-state">{{ $t('positions.noOrders') }}</div>
       <div v-if="orderStore.error" class="status-text error-text">{{ orderStore.error }}</div>
-      <div v-if="errorMessage" class="status-text error-text">{{ errorMessage }}</div>
     </section>
     <section v-else class="card">
       <h2 class="section-title">{{ $t('positions.openOrders') }}</h2>
@@ -316,7 +317,8 @@
             <td>{{ formatOrderStatus(item.localStatus) }}</td>
             <td>{{ item.exchangeStatus ? formatOrderStatus(item.exchangeStatus) : '--' }}</td>
             <td>
-              <span v-if="item.mismatch" class="error-text">不一致</span>
+              <span v-if="['unknown', 'submitting', 'cancel_pending'].includes(item.localStatus)" class="status-text">{{ formatOrderStatus(item.localStatus) }}</span>
+              <span v-else-if="item.mismatch" class="error-text">不一致</span>
               <span v-else class="status-text">一致</span>
               <button class="ghost-btn small" type="button" @click="syncLiveOrder(item.clientOrderId)">同步</button>
             </td>
@@ -329,6 +331,7 @@
     <div v-if="marginModal" class="margin-modal-backdrop" @click.self="closeMarginModal">
       <div class="margin-modal card">
         <h3 class="section-title">{{ $t('positions.addMargin') }}</h3>
+        <p v-if="modeStore.mode === 'live'" class="status-text error-text">{{ $t('orderConfirm.warnLive') }} · USDT</p>
         <p class="status-text">
           {{ marginModal.symbol }} · {{ $t('positions.currentMargin') }} {{ formatCurrency(marginModal.margin) }}
         </p>
@@ -362,6 +365,7 @@ import { usePredictionStore } from '../stores/prediction';
 import { useSpotStore } from '../stores/spot';
 import { useAssetStore } from '../stores/assets';
 import CoinIcon from '../components/common/CoinIcon.vue';
+import { ApiError } from '../api/http';
 import { positionApi, orderApi, riskApi } from '../api/services';
 import type { LiveOrderStatusItem, OrderItem, PositionItem, PredictionPositionRecord, RiskEventItem } from '../api/types';
 import {
@@ -389,6 +393,7 @@ const closingId = ref('');
 const closingPredictionId = ref('');
 const cancellingId = ref('');
 const errorMessage = ref('');
+const tradeNotice = ref('');
 const predictionError = ref('');
 const liveOrderStatus = ref<LiveOrderStatusItem[]>([]);
 const riskEvents = ref<RiskEventItem[]>([]);
@@ -511,7 +516,8 @@ async function loadPageData() {
   if (modeStore.mode === 'live' && canOpenOrders.value) {
     try {
       liveOrderStatus.value = (await orderApi.getLiveOrders()).list;
-    } catch {
+    } catch (error) {
+      errorMessage.value = (error as Error).message;
       liveOrderStatus.value = [];
     }
   }
@@ -533,32 +539,47 @@ function closeMarginModal(): void {
 }
 
 async function submitMargin(): Promise<void> {
-  if (!marginModal.value) return;
+  if (!marginModal.value || marginSubmitting.value) return;
+  if ((marginModal.value.source === 'okx') !== (modeStore.mode === 'live') || !canFuturesTrade.value) {
+    marginError.value = $t('positions.refreshBeforeTrade');
+    return;
+  }
   const amount = Number(marginAmount.value);
   if (!Number.isFinite(amount) || amount <= 0) {
     marginError.value = $t('positions.marginAmountInvalid');
     return;
   }
+  errorMessage.value = '';
   marginSubmitting.value = true;
   marginError.value = '';
   try {
-    const updated = await positionApi.addMargin(marginModal.value.id, String(amount));
-    const index = positionStore.positions.findIndex((p) => p.id === updated.id);
-    if (index >= 0) positionStore.positions[index] = updated;
+    await positionApi.addMargin(marginModal.value.id, String(amount), modeStore.mode);
+    await Promise.all([positionStore.fetchPositions(modeStore.mode), assetStore.fetchAssets(modeStore.mode)]);
     marginModal.value = null;
     marginAmount.value = '';
   } catch (error) {
-    marginError.value = (error as Error).message || $t('positions.marginAmountInvalid');
+    if (modeStore.mode === 'live' && error instanceof ApiError && (!error.status || error.status >= 500 || error.reason === 'live_order_unknown')) {
+      // OKX 追加保证金没有客户订单号，网络中断时不能直接重试。
+      marginModal.value = null;
+      errorMessage.value = $t('positions.verifyMargin');
+      await positionStore.fetchPositions(modeStore.mode);
+    } else {
+      marginError.value = (error as Error).message || $t('positions.marginAmountInvalid');
+    }
   } finally {
     marginSubmitting.value = false;
   }
 }
 
-async function handleClose(item: PositionItem) {  if (closingId.value) return;
+async function handleClose(item: PositionItem) {
+  if (closingId.value) return;
   closingId.value = item.id;
   errorMessage.value = '';
   try {
-    await positionApi.closePosition(item.id, { symbol: item.symbol });
+    tradeNotice.value = '';
+    const result = await positionStore.closePosition(item, modeStore.mode);
+    if (!result) return;
+    if (modeStore.mode === 'live') tradeNotice.value = formatOrderStatus(result.status);
     await loadPageData();
   } catch (error) {
     errorMessage.value = (error as Error).message || '平仓失败';
@@ -586,6 +607,9 @@ async function syncLiveOrder(clientOrderId: string) {
     const updated = await orderApi.syncLiveOrder(clientOrderId);
     const index = liveOrderStatus.value.findIndex((item) => item.clientOrderId === clientOrderId);
     if (index >= 0) liveOrderStatus.value[index] = updated;
+    tradeNotice.value = formatOrderStatus(updated.status);
+    errorMessage.value = '';
+    await Promise.all([orderStore.fetchOpenOrders(modeStore.mode), positionStore.fetchPositions(modeStore.mode)]);
   } catch (error) {
     errorMessage.value = (error as Error).message || '同步实盘订单失败';
   }
@@ -595,9 +619,16 @@ async function handleCancel(item: OrderItem) {
   if (cancellingId.value) return;
   cancellingId.value = item.orderId;
   errorMessage.value = '';
-  const success = await orderStore.cancelOrder(item.orderId, modeStore.mode, item.symbol);
-  if (success) {
-    await loadPageData();
+  tradeNotice.value = '';
+  const status = await orderStore.cancelOrder(item.orderId, modeStore.mode, item.symbol);
+  if (status) {
+    if (modeStore.mode === 'live') tradeNotice.value = formatOrderStatus(status);
+    if (status === 'cancel_pending') {
+      const row = liveOrderStatus.value.find((row) => row.exchangeOrderId === item.orderId);
+      if (row) row.localStatus = status;
+    } else {
+      await loadPageData();
+    }
   } else {
     errorMessage.value = orderStore.error || '撤单失败';
   }
@@ -605,8 +636,11 @@ async function handleCancel(item: OrderItem) {
 }
 
 watch(
-  () => modeStore.mode,
+  () => modeStore.state,
   () => {
+    tradeNotice.value = '';
+    errorMessage.value = '';
+    marginModal.value = null;
     void loadPageData();
   },
   { immediate: true },

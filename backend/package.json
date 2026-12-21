@@ -10,6 +10,7 @@
     "start:prod": "node dist/main.js",
     "start:dev": "nest start --watch",
     "build": "nest build",
+    "test:live": "ts-node scripts/live-trading-selftest.ts",
     "test:simulation": "ts-node --transpile-only scripts/simulation-selftest.ts",
     "posttest:simulation": "node scripts/verify-docs.mjs --write",
     "docs:sync": "node scripts/verify-docs.mjs --write",

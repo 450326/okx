@@ -247,8 +247,13 @@ export const positionApi = {
     return get<PositionListResponse>('/positions', { mode, symbol });
   },
   // 平仓（qty 不传表示全部平仓）
-  closePosition(id: string, payload: { symbol?: string; qty?: string } = {}) {
-    return post<{ orderId: string; status: string }, { symbol?: string; qty?: string }>(`/positions/${id}/close`, payload);
+  closePosition(id: string, payload: {
+    mode: TradeMode; symbol: string; qty?: string; side?: 'long' | 'short';
+    clientOrderId?: string; leverage?: number;
+  }) {
+    return post<{ orderId: string; status: string }, typeof payload>(
+      `/positions/${encodeURIComponent(id)}/close`, payload,
+    );
   },
   // 设置止盈止损
   updateRisk(id: string, payload: { takeProfitPrice?: string | null; stopLossPrice?: string | null }) {
@@ -258,8 +263,10 @@ export const positionApi = {
     );
   },
   // 逐仓追加保证金
-  addMargin(id: string, amount: string) {
-    return post<PositionItem, { amount: string }>(`/positions/${id}/margin`, { amount });
+  addMargin(id: string, amount: string, mode: TradeMode) {
+    return post<PositionItem | { id: string; status: 'accepted'; source: 'okx' }>(
+      `/positions/${encodeURIComponent(id)}/margin`, { amount, mode },
+    );
   },
 };
 

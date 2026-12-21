@@ -210,3 +210,22 @@ Duo 云端验证顺序
 iPhone Duo 全屏包验证完成
 - .github/workflows/ios-duo.yml 对应 GitHub Actions 运行 50605816111 全部通过。build-ios.sh duo 生成 arm64 未签名真机包，主程序链接 iOS 27.2 SDK，下载后 SHA-256 与构建结果一致
 - iOS 27.2 的 iPhone Duo 模拟器已安装并启动应用。外屏 1398×2034 截图显示登录页，右侧状态栏没有遮挡表单。内屏截图为黑屏，未完成展开切换和真机验证
+
+2026.12.21
+实盘交易与订单状态修复
+- backend/src/modules/account/live-order.store.ts、live-trading.service.ts 在发单前以用户与客户订单号原子登记，超时或重复编号只查单，补回交易所订单号和终态。新订单记录绑定账户，保留历史幂等映射，列表按用户和账户展示未结束订单及最近 1000 条已结束订单
+- backend/src/modules/account/capability.service.ts、live-account.service.ts、live-position.ts、okx-api.service.ts 和 orders、positions 控制器校验模式与持仓，快捷平仓使用实际保证金模式及张数，净持仓只减仓。实盘逐仓追加走 OKX，实盘修改止盈止损明确拒绝，不写模拟账本
+- frontend/src/api、stores、utils、i18n/locales.ts 及 HomePage.vue、TradePage.vue、PositionsPage.vue、PositionsSummary.vue、OrderForm.vue 统一实盘平仓确认与订单号复用，区分提交中、待核实及撤单待确认，实盘订单和持仓查询不使用过期缓存
+- 按 frontend/pnpm-lock.yaml 重建前端依赖链接，修复 vue-tsc 找不到 Volar 的问题。README.md 同步认证、账本、订单幂等、超时、实盘操作与测试说明
+- backend/package.json 新增 test:live，backend/scripts/live-trading-selftest.ts 使用模拟 OKX 接口和独立 SQLite 验证并发、异常回执、模式切换、仓位操作、旧表升级和重启。14 项回归、37 项模拟盘自测、前端状态离线检查、前后端类型检查及构建、docs:check 和 git diff --check 均通过。Vite 提示主包超过 500 kB，未连接 OKX 或使用真实资金
+
+2026.12.21
+- desktop/Cargo.toml、Cargo.lock、src/*.rs 和 src/probe.js 将 Windows x64 桌面壳迁到 Rust、Win32 和系统 WebView2，替换原 Electron 入口、预加载、启动页与更新页。窗口和 NestJS 并行启动，保留托盘、单实例、日志、后端启停及退出清理，更新改为从托盘打开 GitHub Releases 手动安装
+- desktop/package.json、pnpm-lock.yaml、scripts、installer.nsi、scripts/build-installer.ps1、scripts/publish-desktop.ps1 及 .gitignore 改用 Cargo、esbuild 和 NSIS。固定下载并校验 Node.js 24.24.0 与 NSIS，打包编译后的后端和静态页面，排除开发依赖、用户数据和 .env。普通构建生成本地安装包与 SHA-256，发布脚本单独维护三个版本号
+- backend/src/common/data-dir.ts、app.module.ts、main.ts 和 account、auth、notifications、simulation 存储模块统一可写目录，独立部署沿用 backend/data。桌面端使用用户目录和配套密钥，只监听 127.0.0.1，端口绑定成功后通知 Rust。README.md 说明 WebView2、构建、手动更新和旧版数据迁移，未操作真实账户或旧安装目录
+- frontend/src/desktop.ts、main.ts、router/index.ts、config/api.ts、api/http.ts、stores、AppLayout.vue、HomePage.vue、index.html、vite.config.ts 及前端依赖清单增加 WebView2 通道、桌面 hash 路由与就绪等待，按需加载路由、图表和样式，撤掉固定等待，交易模式获取失败时提供重试
+- Windows 本机生产构建通过，主 JS 从 720842 降至 291980 字节，Vite 体积警告消失。Edge 全新上下文各 5 次登录页可见时间中位数从 713 降至 77 毫秒。对照 GitHub v1.0.0 的 199762647 字节，v1.1.0 安装包为 24712015 字节。解包后 56 个应用文件逐个哈希一致，5 次独立临时目录隐藏启动到登录页与健康检查通过为 1385、536、537、572、539 毫秒
+- desktop/scripts/smoke.js 验证暂停、恢复、重启、退出释放端口和冲突拒绝。另验证临时游客登录、模拟盘状态、会话重启恢复、来源限制及损坏密钥不覆盖。14 项模拟接口实盘回归、37 项模拟盘测试、docs:check、rustfmt、脚本语法、临时副本版本同步和 git diff --check 通过。未执行实盘下单、系统安装卸载或对外发布
+
+2026.12.21
+- 发布 v1.1.0 前清理 desktop/Cargo.toml 末尾多余空行，不改变编译配置。核对 desktop/release 安装包与 SHA-256 校验文件一致，暂存清单未包含密钥、用户数据或安装包，后端 docs:check 通过。

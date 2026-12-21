@@ -3,6 +3,9 @@ import { $t } from './i18n';
 
 const ORDER_STATUS_KEYS: Record<string, string> = {
   pending: 'orderStatus.pending',
+  submitting: 'orderStatus.submitting',
+  unknown: 'orderStatus.unknown',
+  cancel_pending: 'orderStatus.cancel_pending',
   filled: 'orderStatus.filled',
   cancelled: 'orderStatus.cancelled',
   canceled: 'orderStatus.cancelled',

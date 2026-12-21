@@ -1,9 +1,10 @@
+import { DATA_DIR } from '../../common/data-dir';
 import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
-const KEY_FILE = path.resolve(__dirname, '../../../data/account-encryption.key');
+const KEY_FILE = path.join(DATA_DIR, 'account-encryption.key');
 
 /**
  * 交易所 API 密钥加密。

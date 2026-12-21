@@ -27,6 +27,9 @@ function resolveGetPolicy(url: string, params?: Record<string, unknown>): Reques
   if (url === '/health') {
     return { timeout: 8000, retries: 1, cacheMs: 0, staleWhileRevalidate: false, staleIfError: false, label: '健康检查' };
   }
+  if (url.startsWith('/orders/live') || (params?.mode === 'live' && (url === '/positions' || url === '/orders/open'))) {
+    return { timeout: 15000, retries: 0, cacheMs: 0, staleWhileRevalidate: false, staleIfError: false, label: '实盘状态' };
+  }
   if (url.startsWith('/account') || url.startsWith('/positions') || url.startsWith('/orders')) {
     return { timeout: 10000, retries: 1, cacheMs: 3000, staleWhileRevalidate: false, staleIfError: true, label: '账户/持仓' };
   }
@@ -250,7 +253,8 @@ http.interceptors.response.use(
       config._retry = true;
       return refreshAccessToken().then((token) => {
         if (!token) {
-          if (location.pathname !== '/login') location.href = '/login';
+          if (window.desktopBackend) location.hash = '/login';
+          else if (location.pathname !== '/login') location.href = '/login';
           return Promise.reject(new Error('登录已过期，请重新登录'));
         }
         config.headers = config.headers || {};
@@ -332,15 +336,17 @@ export async function get<T>(url: string, params?: Record<string, unknown>): Pro
   return promise;
 }
 
-// 写操作固定 8 秒超时，不重试；订单幂等由 clientOrderId 负责。
-function writeConfig() {
-  return { timeout: 8000 };
+// 实盘操作可能串行请求行情、仓位、余额和订单详情，给服务端留出核对回执的时间。
+function writeConfig(url?: string, data?: unknown) {
+  const liveTrade = (data as { mode?: string } | undefined)?.mode === 'live'
+    && (url?.startsWith('/orders') || url?.startsWith('/positions/'));
+  return { timeout: liveTrade ? 75000 : 8000 };
 }
 
 // POST 请求封装
 export function post<T, D = Record<string, unknown>>(url: string, data?: D) {
   return http
-    .post<ApiEnvelope<T>, T, D>(url, data, writeConfig())
+    .post<ApiEnvelope<T>, T, D>(url, data, writeConfig(url, data))
     .then((result) => {
       invalidateWriteCache(url);
       return result;

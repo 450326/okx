@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { positionId, positionSide } from './live-position';
 import { AccountStore, StoredAccount } from './account-store';
 import { OkxApiService } from './okx-api.service';
 import { OkxInstrumentService } from './okx-instrument.service';
@@ -61,12 +62,13 @@ export class LiveAccountService {
           const markPrice = num(item.markPx) || entryPrice;
           const margin = num(item.margin) || num(item.imr);
           const upl = num(item.upl);
-          const posSide = String(item.posSide || '');
-          const side = posSide === 'short' || (posSide !== 'long' && num(item.pos) < 0) ? 'short' : 'long';
+          const side = positionSide(item);
           const takeProfitPrice = num(item.tpTriggerPx);
           const stopLossPrice = num(item.slTriggerPx);
           return {
-            id: `${item.instId}:${posSide || 'net'}`,
+            id: positionId(item),
+            marginMode: item.mgnMode,
+            margin: String(margin),
             symbol: item.instId,
             side,
             leverage: Math.max(1, Math.round(num(item.lever) || 1)),

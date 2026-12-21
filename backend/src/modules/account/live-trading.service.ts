@@ -1,8 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import * as crypto from 'crypto';
+import { AccountModeStore } from './account-mode.store';
 import { AccountStore, StoredAccount } from './account-store';
 import { OkxApiService } from './okx-api.service';
 import { OkxInstrumentService, OkxInstrument } from './okx-instrument.service';
+import { OkxPosition, positionId, positionSide } from './live-position';
 import { LiveOrderRecord, LiveOrderStore } from './live-order.store';
 import { SimulationOrderInput } from '../simulation/simulation.types';
 import { RequestContextService } from '../auth/request-context.service';
@@ -28,6 +30,8 @@ export class LiveOrderError extends BusinessError {
   }
 }
 
+type LiveOrderInput = SimulationOrderInput & { positionId?: string };
+
 const TAKER_FEE_RATE = 0.0005;
 const SLIPPAGE_RATE = 0.0002;
 
@@ -43,14 +47,13 @@ function sameNumber(a: number, b: number): boolean {
 
 @Injectable()
 export class LiveTradingService {
-  private readonly logger = new Logger(LiveTradingService.name);
-
   constructor(
     private readonly accountStore: AccountStore,
     private readonly okxApi: OkxApiService,
     private readonly instruments: OkxInstrumentService,
     private readonly orders: LiveOrderStore,
     private readonly context: RequestContextService,
+    private readonly mode: AccountModeStore,
   ) {}
 
   async preview(input: SimulationOrderInput): Promise<Record<string, unknown>> {
@@ -60,9 +63,14 @@ export class LiveTradingService {
 
   /** 试算并保留本次使用的品种快照，place() 用它和下单前的实时参数做二次比对 */
   private async buildPreview(
-    input: SimulationOrderInput,
-  ): Promise<{ payload: Record<string, unknown>; instrument: OkxInstrument }> {
-    const account = this.requireAccount();
+    input: LiveOrderInput,
+    account = this.requireAccount(),
+  ): Promise<{
+    payload: Record<string, unknown>;
+    instrument: OkxInstrument;
+    position?: OkxPosition;
+    contracts: number;
+  }> {
     const symbol = this.parseSymbol(input.symbol);
     const instrument = await this.instruments.get(symbol);
     if (instrument.state !== 'live') {
@@ -78,28 +86,31 @@ export class LiveTradingService {
     const ask = num(quote?.askPx) || last;
     if (!last) throw new LiveOrderError('OKX 行情暂不可用', LIVE_ORDER_ERROR.EXCHANGE_UNAVAILABLE);
 
-    const side = input.side === 'short' ? 'short' : 'long';
-    const action = input.action === 'close' ? 'close' : 'open';
-    const orderType = input.orderType === 'limit' ? 'limit' : 'market';
+    if (!['long', 'short'].includes(input.side) || !['open', 'close'].includes(input.action)
+      || !['market', 'limit'].includes(input.orderType)) {
+      throw new LiveOrderError('下单方向、开平仓或订单类型无效', LIVE_ORDER_ERROR.INVALID);
+    }
+    const { side, action, orderType } = input;
     const marginMode: 'cross' | 'isolated' =
       input.marginMode === 'cross' ? 'cross' : 'isolated';
     const leverage = Math.max(1, Math.round(Number(input.leverage) || 10));
-    if (leverage > instrument.maxLeverage) {
+    if (action === 'open' && leverage > instrument.maxLeverage) {
       throw new LiveOrderError(`杠杆超过 ${symbol} 最大限制 ${instrument.maxLeverage}x`, LIVE_ORDER_ERROR.INVALID);
     }
 
-    const position = action === 'close' ? await this.findPosition(symbol, side) : null;
-    const effectiveMarginMode =
-      action === 'close' && position?.marginMode ? position.marginMode : marginMode;
-    const qty =
-      input.qty === undefined || input.qty === ''
-        ? position?.qty || 0
-        : Number(input.qty);
+    const position = action === 'close'
+      ? await this.findPosition(account, { symbol, side, id: input.positionId, marginMode })
+      : undefined;
+    const effectiveMarginMode = position?.mgnMode ?? marginMode;
+    const positionQty = position
+      ? this.instruments.contractsToQty(Math.abs(num(position.pos)), instrument)
+      : 0;
+    const qty = input.qty === undefined || input.qty === '' ? positionQty : Number(input.qty);
     if (!Number.isFinite(qty) || qty <= 0) {
       throw new LiveOrderError('下单数量必须大于 0', LIVE_ORDER_ERROR.INVALID);
     }
-    if (position && side !== position.side) {
-      throw new LiveOrderError('平仓方向与 OKX 当前持仓不一致', LIVE_ORDER_ERROR.INVALID);
+    if (position && qty > positionQty && !sameNumber(qty, positionQty)) {
+      throw new LiveOrderError('平仓数量超过当前持仓，请刷新后确认', LIVE_ORDER_ERROR.INVALID);
     }
 
     const price =
@@ -116,7 +127,10 @@ export class LiveTradingService {
       throw new LiveOrderError('委托价格必须大于 0', LIVE_ORDER_ERROR.INVALID);
     }
 
-    const contracts = this.instruments.qtyToContracts(qty, instrument);
+    // 整仓平仓直接使用交易所张数，避免“张数 → 币数 → 向下取整”损失一档。
+    const contracts = position && sameNumber(qty, positionQty)
+      ? Math.abs(num(position.pos))
+      : this.instruments.qtyToContracts(qty, instrument);
     if (contracts < instrument.minSz) {
       throw new LiveOrderError(
         `数量低于 ${symbol} 最小下单量 ${instrument.minSz * instrument.ctVal}`,
@@ -130,7 +144,7 @@ export class LiveTradingService {
     const fee = notional * TAKER_FEE_RATE;
     const maxQty =
       action === 'close'
-        ? position?.qty || 0
+        ? positionQty
         : (() => {
             const baseStep = Math.max(instrument.lotSz * instrument.ctVal, 1e-12);
             const raw = balance / (price / leverage + price * TAKER_FEE_RATE);
@@ -156,10 +170,12 @@ export class LiveTradingService {
         availableBalance: String(balance),
       },
       instrument,
+      position,
+      contracts,
     };
   }
 
-  async place(input: SimulationOrderInput): Promise<Record<string, unknown>> {
+  async place(input: LiveOrderInput): Promise<Record<string, unknown>> {
     const account = this.requireAccount();
     const symbol = this.parseSymbol(input.symbol);
     const clientOrderId = String(input.clientOrderId || '').trim();
@@ -173,14 +189,9 @@ export class LiveTradingService {
     const requestHash = this.hashRequest(input, symbol);
     const userId = this.context.userId();
     const existing = this.orders.get(clientOrderId, userId);
-    if (existing) {
-      if (existing.requestHash !== requestHash) {
-        throw new LiveOrderError('clientOrderId 已用于另一笔不同参数的订单', LIVE_ORDER_ERROR.ID_CONFLICT);
-      }
-      return this.resultOf(existing);
-    }
+    if (existing) return this.replay(existing, requestHash, account);
 
-    const { payload: preview, instrument: previewInstrument } = await this.buildPreview(input);
+    const { payload: preview, instrument: previewInstrument, position, contracts } = await this.buildPreview(input, account);
     // 二次品种校验：试算到真正下单之间，交易所侧的合约参数可能已经变化
     // （ctVal/lotSz/minSz/tickSz 调整、暂停交易、最大杠杆下调）。
     // 这里强制回源一次，任何一项不一致都要求重新试算，避免按用户没看到的参数下单。
@@ -188,7 +199,6 @@ export class LiveTradingService {
     this.assertInstrumentUnchanged(symbol, previewInstrument, instrument);
 
     const qty = Number(preview.qty);
-    const contracts = this.instruments.qtyToContracts(qty, instrument);
     if (!(contracts > 0) || contracts < instrument.minSz) {
       throw new LiveOrderError(
         `数量低于 ${symbol} 最小下单量 ${instrument.minSz * instrument.ctVal}`,
@@ -196,13 +206,11 @@ export class LiveTradingService {
         clientOrderId,
       );
     }
-    const side = input.side === 'short' ? 'short' : 'long';
-    const action = input.action === 'close' ? 'close' : 'open';
-    const orderType = input.orderType === 'limit' ? 'limit' : 'market';
+    const { side, action, orderType } = input;
     const marginMode: 'cross' | 'isolated' =
       preview.marginMode === 'cross' ? 'cross' : 'isolated';
     const leverage = Number(preview.leverage) || 10;
-    if (leverage > instrument.maxLeverage) {
+    if (action === 'open' && leverage > instrument.maxLeverage) {
       throw new LiveOrderError(
         `杠杆超过 ${symbol} 最大限制 ${instrument.maxLeverage}x`,
         LIVE_ORDER_ERROR.INVALID,
@@ -218,27 +226,10 @@ export class LiveTradingService {
           ? 'sell'
           : 'buy';
 
-    // OKX 实盘杠杆是账户/品种级配置；下单前必须同步，避免本地按选择杠杆
-    // 估算保证金、交易所却按旧杠杆占用。
-    if (action === 'open') {
-      const leverageResult = await this.okxApi.setLeverage(account, {
-        instId: symbol,
-        lever: String(leverage),
-        mgnMode: marginMode,
-        posSide: side,
-      });
-      if (!leverageResult || leverageResult.code !== '0') {
-        throw new LiveOrderError(
-          leverageResult?.msg || 'OKX 设置杠杆失败，请检查账户保证金模式和持仓',
-          LIVE_ORDER_ERROR.REJECTED,
-          clientOrderId,
-        );
-      }
-    }
-
     const now = new Date().toISOString();
     const record: LiveOrderRecord = {
       userId,
+      accountId: account.id,
       clientOrderId,
       requestHash,
       instId: symbol,
@@ -256,13 +247,27 @@ export class LiveTradingService {
       createdAt: now,
       updatedAt: now,
     };
-    this.orders.save(record);
+    this.assertTradingAccount(account);
+    if (!this.orders.reserve(record)) {
+      return this.replay(this.orders.get(clientOrderId, userId)!, requestHash, account);
+    }
+
+    // 先持久化占位，再执行任何有副作用的交易所请求。
+    if (action === 'open') {
+      const leverageResult = await this.okxApi.setLeverage(account, {
+        instId: symbol, lever: String(leverage), mgnMode: marginMode, posSide: side,
+      }).catch(() => null);
+      if (leverageResult?.code !== '0') {
+        this.reject(record, leverageResult?.msg || 'OKX 设置杠杆失败，未提交订单');
+      }
+    }
 
     const payload: Parameters<OkxApiService['placeOrder']>[1] = {
       instId: symbol,
       tdMode: marginMode,
       side: orderSide,
-      posSide: side,
+      posSide: position?.posSide ?? side,
+      ...(position?.posSide === 'net' ? { reduceOnly: true } : {}),
       ordType: orderType,
       sz: this.formatNumber(contracts, instrument.lotSz),
       clOrdId: clientOrderId,
@@ -271,126 +276,120 @@ export class LiveTradingService {
       payload.px = this.formatNumber(Number(preview.price), instrument.tickSz);
     }
 
-    let response: any = null;
-    let lastError: Error | null = null;
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        response = await this.okxApi.placeOrder(account, payload);
-        if (response) break;
-        lastError = new Error('OKX 下单请求无响应');
-      } catch (error) {
-        lastError = error as Error;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+    if (!this.canStillTrade(account)) {
+      this.reject(record, '交易模式或账户已变更，未提交订单');
     }
+    // clOrdId 只在挂单中唯一。丢失回执时再次 POST 可能创建第二笔已成交订单。
+    const response = await this.okxApi.placeOrder(account, payload).catch(() => null);
+    const item = response?.data?.[0];
+    if (response?.code === '0' && item?.sCode === '0' && item.ordId) {
+      return this.resultOf(this.orders.saveStatus({
+        ...record, exchangeOrderId: item.ordId, localStatus: 'pending', exchangeStatus: 'pending',
+      }));
+    }
+    if (this.ambiguous(response) || this.isDuplicateClientOrderId(response)) {
+      const found = await this.lookup(account, symbol, { clOrdId: clientOrderId });
+      if (found) return this.resultOf(this.reconcile(record, found));
 
-    if (!response) {
-      record.localStatus = 'unknown';
-      record.errorMessage = lastError?.message || 'OKX 下单请求无响应';
-      record.updatedAt = new Date().toISOString();
-      this.orders.save(record);
+      const saved = this.orders.saveStatus({
+        ...record, localStatus: 'unknown', errorMessage: '下单结果未知，请按原订单号同步，勿重复下单',
+      });
+      return this.replay(saved, requestHash, account);
+    }
+    this.reject(record, item?.sMsg || response?.msg || 'OKX 拒单');
+  }
+
+  /** 仅在预期的成功回执校验未通过时调用。 */
+  private ambiguous(response: any): boolean {
+    const code = response?.code;
+    const itemCode = response?.data?.[0]?.sCode;
+    return !code || [code, itemCode].some((v) => ['50004', '50013', '51149'].includes(v))
+      || (code === '0' && (!itemCode || itemCode === '0'));
+  }
+
+  private reject(record: LiveOrderRecord, message: string): never {
+    this.orders.saveStatus({
+      ...record, localStatus: 'rejected', exchangeStatus: 'rejected', errorMessage: message,
+    });
+    throw new LiveOrderError(message, LIVE_ORDER_ERROR.REJECTED, record.clientOrderId);
+  }
+
+  private replay(record: LiveOrderRecord, hash: string, account: StoredAccount) {
+    if (record.requestHash !== hash || (record.accountId && record.accountId !== account.id)) {
+      throw new LiveOrderError('clientOrderId 已用于另一笔订单', LIVE_ORDER_ERROR.ID_CONFLICT);
+    }
+    if (record.localStatus === 'rejected') {
+      throw new LiveOrderError(record.errorMessage || '订单已拒绝', LIVE_ORDER_ERROR.REJECTED, record.clientOrderId);
+    }
+    if (['submitting', 'unknown'].includes(record.localStatus)) {
       throw new LiveOrderError(
-        `下单结果未知，请勿重复提交同一 clientOrderId：${record.errorMessage}`,
+        record.errorMessage || '订单正在确认，请按原订单号同步，勿重复下单',
         LIVE_ORDER_ERROR.UNKNOWN,
-        clientOrderId,
+        record.clientOrderId,
       );
     }
-
-    if (response.code !== '0') {
-      if (this.isDuplicateClientOrderId(response)) {
-        const existingOrder = await this.queryOrder(account, symbol, clientOrderId);
-        if (existingOrder) {
-          record.exchangeOrderId = existingOrder.ordId || null;
-          record.localStatus = 'pending';
-          record.exchangeStatus = this.mapExchangeStatus(existingOrder.state);
-          record.updatedAt = new Date().toISOString();
-          this.orders.save(record);
-          return this.resultOf(record);
-        }
-      }
-      record.localStatus = 'rejected';
-      record.exchangeStatus = 'rejected';
-      record.errorMessage = response.msg || 'OKX 拒单';
-      record.updatedAt = new Date().toISOString();
-      this.orders.save(record);
-      throw new LiveOrderError(record.errorMessage || 'OKX 拒单', LIVE_ORDER_ERROR.REJECTED, clientOrderId);
-    }
-
-    const item = response.data?.[0];
-    if (!item || item.sCode !== '0') {
-      if (this.isDuplicateClientOrderId(response) || String(item?.sCode) === '51016') {
-        const existingOrder = await this.queryOrder(account, symbol, clientOrderId);
-        if (existingOrder) {
-          record.exchangeOrderId = existingOrder.ordId || null;
-          record.localStatus = 'pending';
-          record.exchangeStatus = this.mapExchangeStatus(existingOrder.state);
-          record.updatedAt = new Date().toISOString();
-          this.orders.save(record);
-          return this.resultOf(record);
-        }
-      }
-      record.localStatus = 'rejected';
-      record.exchangeStatus = 'rejected';
-      record.errorMessage = item?.sMsg || 'OKX 拒单';
-      record.updatedAt = new Date().toISOString();
-      this.orders.save(record);
-      throw new LiveOrderError(record.errorMessage || 'OKX 拒单', LIVE_ORDER_ERROR.REJECTED, clientOrderId);
-    }
-
-    record.exchangeOrderId = item.ordId || null;
-    record.localStatus = 'pending';
-    record.exchangeStatus = 'pending';
-    record.updatedAt = new Date().toISOString();
-    this.orders.save(record);
     return this.resultOf(record);
   }
 
   async cancel(orderId: string, symbol?: string): Promise<Record<string, unknown>> {
     const account = this.requireAccount();
     const record = this.orders.findByExchangeOrderId(orderId, this.context.userId());
-    const instId = symbol || record?.instId;
-    if (!instId) {
-      throw new LiveOrderError('缺少交易对，无法撤单', LIVE_ORDER_ERROR.NOT_FOUND);
+    const instId = record?.instId ?? symbol;
+    if (!instId || (record && symbol && record.instId !== symbol)
+      || (record?.accountId && record.accountId !== account.id)) {
+      throw new LiveOrderError('请核对交易账户和待撤订单的交易对', LIVE_ORDER_ERROR.NOT_FOUND);
     }
-
-    const result = await this.okxApi.cancelOrder(account, {
-      instId,
-      ordId: orderId,
-      clOrdId: record?.clientOrderId,
-    });
-    if (!result || result.code !== '0') {
-      throw new LiveOrderError(result?.msg || 'OKX 撤单失败', LIVE_ORDER_ERROR.REJECTED);
+    this.assertTradingAccount(account);
+    const response = await this.okxApi.cancelOrder(account, { instId, ordId: orderId }).catch(() => null);
+    const item = response?.data?.[0];
+    const accepted = response?.code === '0' && item?.sCode === '0';
+    if (!accepted && !this.ambiguous(response)) {
+      throw new LiveOrderError(item?.sMsg || response?.msg || 'OKX 撤单失败', LIVE_ORDER_ERROR.REJECTED);
     }
-    if (record) {
-      record.localStatus = 'cancelled';
-      record.exchangeStatus = 'cancelled';
-      record.updatedAt = new Date().toISOString();
-      this.orders.save(record);
-    }
-    return { orderId, status: 'cancelled', source: 'okx' };
+    // 撤单受理并非终态。即使交易所先成交再处理撤单，也以查询结果为准。
+    const pending = record && this.orders.saveStatus({ ...record, localStatus: 'cancel_pending' });
+    const found = await this.lookup(account, instId, { ordId: orderId });
+    if (found && pending) return this.resultOf(this.reconcile(pending, found));
+    const status = found ? this.mapExchangeStatus(found.state) : null;
+    return {
+      orderId,
+      status: status === 'filled' || status === 'cancelled' ? status : pending?.localStatus ?? 'cancel_pending',
+      exchangeStatus: status,
+      source: 'okx',
+    };
   }
 
   listOrders(): Record<string, unknown>[] {
-    return this.orders.list(this.context.userId()).map((order) => this.resultOf(order));
+    const account = this.requireAccount();
+    return this.orders.list(this.context.userId(), account.id)
+      .map((order) => this.resultOf(order));
   }
 
   async sync(clientOrderId: string): Promise<Record<string, unknown>> {
     const record = this.orders.get(clientOrderId, this.context.userId());
-    if (!record) {
-      throw new LiveOrderError('实盘订单不存在', LIVE_ORDER_ERROR.NOT_FOUND, clientOrderId);
-    }
     const account = this.requireAccount();
-    const result = await this.okxApi.getOrder(account, {
-      instId: record.instId,
-      ordId: record.exchangeOrderId || undefined,
-      clOrdId: record.clientOrderId,
-    });
-    if (result?.code === '0' && result.data?.[0]) {
-      record.exchangeStatus = this.mapExchangeStatus(result.data[0].state);
-      record.updatedAt = new Date().toISOString();
-      this.orders.save(record);
+    if (!record || (record.accountId && record.accountId !== account.id)) {
+      throw new LiveOrderError('当前实盘账户没有此订单', LIVE_ORDER_ERROR.NOT_FOUND, clientOrderId);
     }
-    return this.resultOf(record);
+    const order = await this.lookup(account, record.instId,
+      record.exchangeOrderId ? { ordId: record.exchangeOrderId } : { clOrdId: clientOrderId });
+    if (!order) {
+      throw new LiveOrderError('尚未查到订单最新状态，请稍后同步', LIVE_ORDER_ERROR.UNKNOWN, clientOrderId);
+    }
+    return this.resultOf(this.reconcile(record, order));
+  }
+
+  private reconcile(record: LiveOrderRecord, order: { state: string; ordId: string }) {
+    const status = this.mapExchangeStatus(order.state);
+    const cancelling = record.localStatus === 'cancel_pending'
+      && (status === 'pending' || status === 'partially_filled');
+    return this.orders.saveStatus({
+      ...record,
+      exchangeOrderId: order.ordId,
+      localStatus: cancelling ? 'cancel_pending' : status,
+      exchangeStatus: status,
+      errorMessage: null,
+    });
   }
 
   /**
@@ -429,7 +428,7 @@ export class LiveTradingService {
       exchangeStatus: record.exchangeStatus,
       mismatch: Boolean(
         record.exchangeStatus &&
-          record.localStatus !== 'unknown' &&
+          !['unknown', 'cancel_pending'].includes(record.localStatus) &&
           record.localStatus !== record.exchangeStatus,
       ),
       symbol: record.instId,
@@ -444,6 +443,16 @@ export class LiveTradingService {
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     };
+  }
+
+  private canStillTrade(account: StoredAccount): boolean {
+    return this.mode.getState() === 'live_trading' && this.accountStore.getActiveOkx()?.id === account.id;
+  }
+
+  private assertTradingAccount(account: StoredAccount) {
+    if (!this.canStillTrade(account)) {
+      throw new LiveOrderError('交易模式或账户已变更，请刷新后重新确认', ERROR_CODES.CAPABILITY_DISABLED);
+    }
   }
 
   private requireAccount(): StoredAccount {
@@ -462,18 +471,22 @@ export class LiveTradingService {
     return code === '51016' || sCode === '51016' || /duplicat|clOrdId/i.test(text);
   }
 
-  private async queryOrder(
+  private async lookup(
     account: StoredAccount,
     instId: string,
-    clientOrderId: string,
-  ): Promise<any | null> {
+    key: { ordId: string } | { clOrdId: string },
+  ): Promise<{ state: string; ordId: string } | null> {
     try {
-      const result = await this.okxApi.getOrder(account, { instId, clOrdId: clientOrderId });
-      if (result?.code === '0' && result.data?.[0]) return result.data[0];
+      const result = await this.okxApi.getOrder(account, { instId, ...key });
+      const order = result?.data?.[0];
+      if (result?.code !== '0' || !order?.ordId || !order.state) return null;
+      if (order.instId && order.instId !== instId) return null;
+      if ('ordId' in key && order.ordId !== key.ordId) return null;
+      if ('clOrdId' in key && order.clOrdId && order.clOrdId !== key.clOrdId) return null;
+      return order;
     } catch {
-      // 查询失败时保持 unknown，交给人工/后续同步处理
+      return null;
     }
-    return null;
   }
 
   private async getAvailableBalance(account: StoredAccount): Promise<number> {
@@ -485,27 +498,52 @@ export class LiveTradingService {
     return num(usdt?.availBal ?? usdt?.eq);
   }
 
-  private async findPosition(symbol: string, side: 'long' | 'short') {
-    const account = this.requireAccount();
+  private async findPosition(
+    account: StoredAccount,
+    expected: { id?: string; symbol?: string; side?: 'long' | 'short'; marginMode?: string },
+  ): Promise<OkxPosition> {
     const result = await this.okxApi.getPositions(account, 'SWAP');
-    if (!result || result.code !== '0') {
+    if (result?.code !== '0') {
       throw new LiveOrderError(result?.msg || 'OKX 持仓读取失败', LIVE_ORDER_ERROR.EXCHANGE_UNAVAILABLE);
     }
-    const item = (result.data || []).find((pos: any) => {
-      if (pos.instId !== symbol || Math.abs(num(pos.pos)) <= 0) return false;
-      const posSide = String(pos.posSide || '');
-      return posSide ? posSide === side : (num(pos.pos) > 0 ? 'long' : 'short') === side;
-    });
-    if (!item) {
-      throw new LiveOrderError('OKX 当前没有可平仓位', LIVE_ORDER_ERROR.INVALID);
+    let matches = (result.data as OkxPosition[] || []).filter((item) =>
+      Math.abs(num(item.pos)) > 0 && item.instId.endsWith('-USDT-SWAP')
+      && ['long', 'short', 'net'].includes(item.posSide)
+      && ['isolated', 'cross'].includes(item.mgnMode)
+      && (!expected.id || positionId(item) === expected.id)
+      && (!expected.symbol || item.instId === expected.symbol)
+      && (!expected.side || positionSide(item) === expected.side),
+    );
+    if (matches.length > 1 && expected.marginMode) {
+      matches = matches.filter((item) => item.mgnMode === expected.marginMode);
     }
-    const instrument = await this.instruments.get(symbol);
-    return {
-      qty: this.instruments.contractsToQty(Math.abs(num(item.pos)), instrument),
-      side: String(item.posSide || (num(item.pos) > 0 ? 'long' : 'short')) as 'long' | 'short',
-      entryPrice: num(item.avgPx),
-      marginMode: item.mgnMode === 'cross' ? ('cross' as const) : ('isolated' as const),
-    };
+    if (matches.length !== 1) {
+      throw new LiveOrderError('无法唯一匹配 OKX 持仓，请刷新仓位后重试', LIVE_ORDER_ERROR.INVALID);
+    }
+    return matches[0];
+  }
+
+  async addMargin(id: string, amount?: string | number) {
+    const amt = String(amount ?? '').trim();
+    if (!id || !/^\d+(?:\.\d+)?$/.test(amt) || !(num(amt) > 0)) {
+      throw new LiveOrderError('请输入大于零的保证金金额', LIVE_ORDER_ERROR.INVALID);
+    }
+    const account = this.requireAccount();
+    const position = await this.findPosition(account, { id });
+    if (position.mgnMode !== 'isolated') {
+      throw new LiveOrderError('只有逐仓持仓可以追加保证金', LIVE_ORDER_ERROR.INVALID);
+    }
+    this.assertTradingAccount(account);
+    const result = await this.okxApi.addPositionMargin(account, {
+      instId: position.instId, posSide: position.posSide, amt,
+    }).catch(() => null);
+    if (result?.code === '0' && result.data?.[0]?.type === 'add') {
+      return { id, source: 'okx', status: 'accepted' };
+    }
+    if (this.ambiguous(result)) {
+      throw new LiveOrderError('追加结果未知，请先在 OKX 核对保证金，勿重复追加', LIVE_ORDER_ERROR.UNKNOWN);
+    }
+    throw new LiveOrderError(result?.msg || 'OKX 追加保证金失败', LIVE_ORDER_ERROR.REJECTED);
   }
 
   private parseSymbol(symbol: string): string {
@@ -516,12 +554,13 @@ export class LiveTradingService {
     return value;
   }
 
-  private hashRequest(input: SimulationOrderInput, symbol: string): string {
+  private hashRequest(input: LiveOrderInput, symbol: string): string {
     return crypto
       .createHash('sha256')
       .update(
         JSON.stringify({
           symbol,
+          positionId: input.positionId,
           side: input.side,
           action: input.action,
           orderType: input.orderType,

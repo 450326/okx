@@ -1,5 +1,5 @@
 const STORAGE_KEY = 'apiBaseUrl';
-const DEFAULT_API_BASE_URL = 'http://localhost:3000/api/v1';
+const DEFAULT_API_BASE_URL = window.desktopBackend ? 'http://127.0.0.1:3000/api/v1' : 'http://localhost:3000/api/v1';
 
 export function normalizeApiBaseUrl(value: string | null | undefined): string {
   let url = String(value || '').trim();
@@ -17,6 +17,7 @@ export function getApiBaseUrl(): string {
   } catch {
     // 隐私模式/localStorage 不可用时退回构建配置。
   }
+  if (window.desktopBackend) return DEFAULT_API_BASE_URL;
   return normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL);
 }
 

@@ -1,3 +1,4 @@
+import { DATA_DIR } from '../../common/data-dir';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -75,7 +76,7 @@ export class SimulationState implements OnModuleInit, OnModuleDestroy {
     private readonly accountEvents: AccountEventService,
     private readonly repository: SimulationRepository,
   ) {
-    this.dataDir = path.resolve(__dirname, '../../../data');
+    this.dataDir = DATA_DIR;
     this.getEngine(this.primaryUserId);
 
     // 启动时加载所有已有模拟账户，确保用户不在线时仍能触发强平/止盈止损通知。

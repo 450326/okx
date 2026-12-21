@@ -182,11 +182,12 @@
                <td>{{ item.entryPrice }}</td>
                <td class="time-cell">{{ formatOpenTime(item.createdAt) }}</td>
                <td :class="getTrendClass(item.unrealizedPnl)">{{ formatSignedValue(item.unrealizedPnl) }}</td>
-               <td><button class="close-btn" :disabled="closingId === item.id" @click.stop="handleClose(item)">{{ closingId === item.id ? '...' : '平仓' }}</button></td>
+               <td><button v-if="modeStore.can('futuresTrade')" class="close-btn" :disabled="closingId === item.id" @click.stop="handleClose(item)">{{ closingId === item.id ? '...' : '平仓' }}</button></td>
              </tr>
            </tbody>
          </table>
         <div v-else class="empty-state">{{ $t('home.noPositionData') }}</div>
+        <div v-if="closeMessage" class="status-text" role="status">{{ closeMessage }}</div>
       </section>
 
       <!-- 底部导航栏 -->
@@ -319,7 +320,8 @@ import { useOrderStore } from '../stores/orders';
 // 持仓状态管理
 import { usePositionStore } from '../stores/positions';
 // 资金曲线图组件
-import EquityChart from '../components/trade/EquityChart.vue';
+import { defineAsyncComponent } from 'vue';
+const EquityChart = defineAsyncComponent(() => import('../components/trade/EquityChart.vue'));
 // 币种图标组件
 import CoinIcon from '../components/common/CoinIcon.vue';
 // 国际化
@@ -327,8 +329,7 @@ import { $t } from '../utils/i18n';
 // 交易对格式转换
 import { toExchangeSymbol } from '../utils/symbol';
 // API
-import { positionApi } from '../api/services';
-import type { TickerItem } from '../api/types';
+import type { PositionItem, TickerItem } from '../api/types';
 // 数值格式化与涨跌颜色工具函数
 import { formatPercent, formatSignedValue, formatSignedCurrency, formatCurrency, formatCompactVolume, formatCompactNumber, getTrendClass, formatOrderId, formatOrderStatus } from '../utils/format';
 
@@ -438,6 +439,7 @@ function splitSymbol(symbol: string) {
 
 const router = useRouter();
 const closingId = ref('');
+const closeMessage = ref('');
 
 function formatOpenTime(iso?: string) {
   if (!iso) return '--';
@@ -484,19 +486,23 @@ function handleSearchBlur() {
   }, 120);
 }
 
-async function handleClose(item: { id: string; symbol: string }) {
+async function handleClose(item: PositionItem) {
   if (closingId.value) return;
   closingId.value = item.id;
   try {
-    await positionApi.closePosition(item.id, { symbol: item.symbol });
+    closeMessage.value = '';
+    const result = await positionStore.closePosition(item, modeStore.mode);
+    if (!result) return;
+    if (modeStore.mode === 'live') closeMessage.value = formatOrderStatus(result.status);
     await Promise.all([
       positionStore.fetchPositions(modeStore.mode),
       assetStore.fetchAssets(modeStore.mode),
     ]);
-  } catch {
-    // 首页只做快捷平仓，失败时保留列表，详细信息可在交易页查看。
+  } catch (error) {
+    closeMessage.value = (error as Error).message;
+  } finally {
+    closingId.value = '';
   }
-  closingId.value = '';
 }
 
 // 行情卡计算属性：优先当前交易所的 BTC，其次取 24H 成交量最高的品种。
@@ -529,7 +535,7 @@ async function loadPageData() {
     marketStore.fetchTickers(),
     marketStore.fetchStockMarkets(),
     positionStore.fetchPositions(modeStore.mode),
-    orderStore.fetchHistory(modeStore.mode),
+    ...(modeStore.can('futuresOrderHistory') ? [orderStore.fetchHistory(modeStore.mode)] : []),
   ]);
 }
 

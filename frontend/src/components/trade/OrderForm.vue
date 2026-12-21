@@ -164,7 +164,8 @@ import { useOrderStore } from '../../stores/orders';
 import { useMarketStore } from '../../stores/market';
 // 导入订单相关类型定义
 import type { OrderPayload, OrderPreviewPayload, OrderPreviewResult } from '../../api/types';
-import { formatOrderId } from '../../utils/format';
+import { newClientOrderId } from '../../utils/client-order-id';
+import { formatOrderId, formatOrderStatus } from '../../utils/format';
 import OrderConfirmModal from './OrderConfirmModal.vue';
 import AccountModeModal from './AccountModeModal.vue';
 import {
@@ -477,7 +478,7 @@ function buildOrderPayload(side: 'long' | 'short'): OrderPayload {
     stopLossPrice: previewPayload.stopLossPrice,
   });
   if (modeStore.mode === 'live' && (!pendingClientOrderId.value || pendingSignature.value !== signature)) {
-    pendingClientOrderId.value = `okx${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`.slice(0, 32);
+    pendingClientOrderId.value = newClientOrderId();
     pendingSignature.value = signature;
   }
   return {
@@ -535,13 +536,25 @@ function buildWarnings(
 
 async function submitOrderPayload(payload: OrderPayload): Promise<void> {
   const result = await orderStore.submitOrder(payload);
+  if (!result && payload.mode === 'live') {
+    // 关闭遮罩让错误可见。只有明确拒单才释放原编号。
+    if (orderStore.rejected) {
+      pendingClientOrderId.value = '';
+      pendingSignature.value = '';
+    }
+    localMessage.value = [orderStore.error, payload.clientOrderId].filter(Boolean).join(' · ');
+    cancelConfirm();
+    return;
+  }
   if (result) {
     pendingClientOrderId.value = '';
     pendingSignature.value = '';
     confirmOpen.value = false;
     pendingPayload.value = null;
     pendingPreview.value = null;
-    localMessage.value = `${$t('order.orderSuccess')} ${formatOrderId(result.orderId)}`;
+    localMessage.value = payload.mode === 'live'
+      ? `${formatOrderStatus(result.status)} · ${result.orderId}`
+      : `${$t('order.orderSuccess')} ${formatOrderId(result.orderId)}`;
     emit('submitted');
     if (form.action === 'open') {
       // 成交后可用余额、最大可开数量都会变化，刷新一次试算。
@@ -588,7 +601,7 @@ async function handleSubmit(side: 'long' | 'short') {
 }
 
 async function confirmOrder() {
-  if (!pendingPayload.value) return;
+  if (!pendingPayload.value || orderStore.submitting) return;
   await submitOrderPayload(pendingPayload.value);
 }
 

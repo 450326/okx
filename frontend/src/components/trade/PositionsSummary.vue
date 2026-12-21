@@ -32,11 +32,12 @@
           <td>{{ item.entryPrice }}</td>
           <td class="time-cell">{{ formatOpenTime(item.createdAt) }}</td>
           <td :class="getTrendClass(item.unrealizedPnl)">{{ formatSignedValue(item.unrealizedPnl) }}</td>
-          <td><button class="close-btn" :disabled="closingId === item.id" @click.stop="handleClose(item)">{{ closingId === item.id ? '...' : $t('summary.close') }}</button></td>
+          <td><button v-if="modeStore.can('futuresTrade')" class="close-btn" :disabled="closingId === item.id" @click.stop="handleClose(item)">{{ closingId === item.id ? '...' : $t('summary.close') }}</button></td>
         </tr>
       </tbody>
     </table>
     <div v-if="!positions.length" class="empty-state">{{ $t('summary.noPosition') }}</div>
+    <div v-if="notice" class="status-text" role="status">{{ notice }}</div>
     <div v-if="errorMessage" class="status-text summary-error">{{ errorMessage }}</div>
   </section>
 
@@ -64,7 +65,7 @@
           <td>{{ item.qty }}</td>
           <td>{{ formatOrderStatus(item.status) }}</td>
           <td>
-            <button class="close-btn" :disabled="cancellingId === item.orderId" @click="handleCancel(item)">
+            <button v-if="modeStore.can('futuresTrade')" class="close-btn" :disabled="cancellingId === item.orderId" @click="handleCancel(item)">
               {{ cancellingId === item.orderId ? '...' : $t('summary.cancel') }}
             </button>
           </td>
@@ -79,7 +80,8 @@
 import { ref } from 'vue';
 import { $t } from '../../utils/i18n';
 import type { OrderItem, PositionItem, TradeMode } from '../../api/types';
-import { positionApi } from '../../api/services';
+import { usePositionStore } from '../../stores/positions';
+import { useModeStore } from '../../stores/mode';
 import CoinIcon from '../common/CoinIcon.vue';
 import { useOrderStore } from '../../stores/orders';
 import { formatOrderId, formatOrderStatus, formatSignedValue, getTrendClass } from '../../utils/format';
@@ -96,7 +98,10 @@ const emit = defineEmits<{
   (e: 'select', symbol: string): void;
 }>();
 
+const modeStore = useModeStore();
+const positionStore = usePositionStore();
 const orderStore = useOrderStore();
+const notice = ref('');
 const closingId = ref('');
 const cancellingId = ref('');
 const errorMessage = ref('');
@@ -116,7 +121,10 @@ async function handleClose(item: PositionItem) {
   closingId.value = item.id;
   errorMessage.value = '';
   try {
-    await positionApi.closePosition(item.id, { symbol: item.symbol });
+    notice.value = '';
+    const result = await positionStore.closePosition(item, props.mode);
+    if (!result) return;
+    if (props.mode === 'live') notice.value = formatOrderStatus(result.status);
     emit('closed');
   } catch (error) {
     errorMessage.value = (error as Error).message || '平仓失败';
@@ -129,9 +137,11 @@ async function handleCancel(item: OrderItem) {
   if (cancellingId.value) return;
   cancellingId.value = item.orderId;
   errorMessage.value = '';
-  const success = await orderStore.cancelOrder(item.orderId, props.mode);
-  if (success) {
-    emit('cancelled');
+  notice.value = '';
+  const status = await orderStore.cancelOrder(item.orderId, props.mode, item.symbol);
+  if (status) {
+    if (props.mode === 'live') notice.value = formatOrderStatus(status);
+    if (status !== 'cancel_pending') emit('cancelled');
   } else {
     errorMessage.value = orderStore.error || '撤单失败';
   }

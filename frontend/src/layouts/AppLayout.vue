@@ -101,6 +101,12 @@
       <main v-if="appReady" class="main-view">
         <RouterView />
       </main>
+      <main v-else-if="modeStore.error" class="main-view">
+        <div class="card empty-state" role="alert">
+          <p>{{ modeStore.error }}</p>
+          <button type="button" class="btn" @click="loadGlobalData">{{ $t('common.refresh') }}</button>
+        </div>
+      </main>
       <main v-else class="main-view">
         <div class="card empty-state">{{ $t('common.loading') }}</div>
       </main>
@@ -194,13 +200,12 @@ const modeConfirmWarning = computed(() =>
 );
 
 async function loadGlobalData() {
-  try {
-    await Promise.all([authStore.fetchMe(), modeStore.fetchMode(), exchangeStore.fetchAccounts()]);
-    await assetStore.fetchAssets(modeStore.mode);
-  } finally {
-    // 等能力矩阵就绪后再挂载页面，避免页面先按 simulation 取到模拟数据。
-    appReady.value = true;
-  }
+  // 路由守卫已经完成身份检查。首屏只等待交易模式，绑定信息和余额独立加载。
+  void exchangeStore.fetchAccounts();
+  await modeStore.fetchMode();
+  if (modeStore.error) return;
+  appReady.value = true;
+  void assetStore.fetchAssets(modeStore.mode);
 }
 
 function openModeConfirm() {
@@ -218,8 +223,7 @@ async function handleToggleMode() {
 
 onMounted(() => {
   void loadGlobalData();
-  currencyStore.initQuote();
-  currencyStore.fetchRate();
+  if (currencyStore.quote === 'CNY') void currencyStore.fetchRate();
   notificationStore.startPolling();
   realtimeStore.start();
 });

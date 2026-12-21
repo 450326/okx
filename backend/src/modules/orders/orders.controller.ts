@@ -21,7 +21,7 @@ export class OrdersController {
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
-    const capability = this.capabilities.assert('futuresTrade', authorization, overlay);
+    const capability = this.capabilities.assertTrade(body?.mode, authorization, overlay);
     if (capability.source === 'okx') {
       return ok(await this.liveTrading.preview(body));
     }
@@ -34,7 +34,7 @@ export class OrdersController {
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
-    const capability = this.capabilities.assert('futuresTrade', authorization, overlay);
+    const capability = this.capabilities.assertTrade(body?.mode, authorization, overlay);
     if (capability.source === 'okx') {
       return ok(await this.liveTrading.place(body));
     }
@@ -59,7 +59,9 @@ export class OrdersController {
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
-    this.capabilities.assert('futuresOpenOrders', authorization, overlay);
+    if (this.capabilities.assert('futuresOpenOrders', authorization, overlay).source !== 'okx') {
+      throw new ForbiddenException('请切换至实盘查看订单');
+    }
     return ok({ mode: 'live', source: 'okx', list: this.liveTrading.listOrders() });
   }
 
@@ -69,7 +71,9 @@ export class OrdersController {
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
-    this.capabilities.assert('futuresOpenOrders', authorization, overlay);
+    if (this.capabilities.assert('futuresOpenOrders', authorization, overlay).source !== 'okx') {
+      throw new ForbiddenException('请切换至实盘查看订单');
+    }
     return ok(await this.liveTrading.sync(clientOrderId));
   }
 
@@ -95,11 +99,11 @@ export class OrdersController {
   @Post(':id/cancel')
   async cancelOrder(
     @Param('id') id: string,
-    @Body() body: { symbol?: string } = {},
+    @Body() body: { symbol?: string; mode?: string } = {},
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
-    const capability = this.capabilities.assert('futuresTrade', authorization, overlay);
+    const capability = this.capabilities.assertTrade(body?.mode, authorization, overlay);
     if (capability.source === 'okx') {
       return ok(await this.liveTrading.cancel(id, body?.symbol));
     }

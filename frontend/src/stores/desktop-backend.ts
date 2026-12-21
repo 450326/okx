@@ -24,7 +24,7 @@ declare global {
 }
 
 /**
- * 桌面壳（Electron）的后端开关状态。
+ * 桌面壳（Rust + WebView2）的后端开关状态。
  *
  * 浏览器里没有 window.desktopBackend，商店整体处于 available=false，
  * 所有界面元素都不渲染，Web 版本行为不变。
@@ -32,7 +32,7 @@ declare global {
 export const useDesktopBackendStore = defineStore('desktopBackend', () => {
   const bridge = typeof window === 'undefined' ? undefined : window.desktopBackend;
   const available = Boolean(bridge);
-  const state = ref<DesktopBackendState>('unknown');
+  const state = ref<DesktopBackendState>(available ? 'starting' : 'unknown');
   const message = ref('');
   const busy = ref(false);
   let unsubscribe: (() => void) | null = null;
