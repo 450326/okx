@@ -20,8 +20,10 @@ mkdir -p "$app" "$root/usr/bin"
 pkg-config --atleast-version=2.40 webkit2gtk-4.1
 cc -std=c11 -O2 -Wall -Werror=implicit-function-declaration $(pkg-config --cflags webkit2gtk-4.1) \
   -c linux/view.c -o "$work/view.o"
+# Keep the GTK object before libc so AArch64 can resolve its stack guard.
+ar rcs "$work/libokxview.a" "$work/view.o"
 rustc --edition 2021 -C opt-level=s -C strip=symbols -C panic=abort \
-  -C link-arg="$work/view.o" -C link-args="$(pkg-config --libs webkit2gtk-4.1)" \
+  -L "native=$work" -l static=okxview -C link-args="$(pkg-config --libs webkit2gtk-4.1)" \
   linux/main.rs -o "$app/okx-trading"
 node -e 'require("./scripts/prepare-runtime")(process.argv[1])' "$app"
 runtime=node-v24.24.0-linux-$arch

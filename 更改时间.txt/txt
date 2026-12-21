@@ -255,3 +255,7 @@ iPhone Duo 全屏包验证完成
 2026.12.21
 - desktop/linux/ 增加 Rust 与 GTK 3、WebKitGTK 4.1 桌面窗口，复用 desktop/src/backend.rs 监管交易后端。Linux 使用独立 XDG 数据目录、文件锁和随父进程退出的后台服务，限定内置资源、窗口导航与消息来源。desktop/scripts/backend.cjs、prepare-runtime.js、desktop/package.json、pnpm-lock.yaml 支持跨系统打包
 - frontend/src/desktop.ts、components/system/BackendGate.vue 和 i18n/locales.ts 适配 Linux 本地服务控制及四种语言提示。desktop/src/probe.js 复用登录页、服务启停和健康检查。desktop/linux/build.sh、test.sh 与 .github/workflows/linux.yml 增加 x64、ARM64 的 DEB、RPM、tar.xz 构建、安装测试和校验文件。Windows 本地前后端生产构建、esbuild 检查、Bash 语法、docs:check 和差异检查通过，待 GitHub Linux 环境实测。
+
+2026.12.21
+- desktop/linux/build.sh 将 view.o 打包为 libokxview.a 并静态链接，修复 ARM64 GTK 对象先于 libc 导致 __stack_chk_guard 未定义；desktop/linux/main.rs 用 c_void 修正 FFI 类型，view.c 同步托盘式服务开关图标与 starting 状态禁用
+- 根据用户本地 ARM64 构建验证结果纳入 Linux 分支
