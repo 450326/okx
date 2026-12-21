@@ -619,7 +619,7 @@ async function handleGuestLogin() {
   color: var(--text-secondary);
   opacity: 0.3;
 }
-@media (max-height: 660px) {
+@media (max-height: 700px) {
   .login-header, .login-logo {
     margin-bottom: 12px;
   }

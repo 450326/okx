@@ -86,6 +86,20 @@ select {
   overflow-x: auto;
 }
 
+/* iOS 15.0–15.3 的 WebKit 不支持 :has()，仅让表格自身横向滚动。 */
+@supports not selector(:has(*)) {
+  .card > table.table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+@supports (-webkit-touch-callout: none) {
+  html body #app :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    font-size: max(16px, 1rem);
+  }
+}
+
 .card {
   background: var(--bg-card);
   border: 1px solid var(--border-color);

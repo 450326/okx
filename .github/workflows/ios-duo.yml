@@ -1,4 +1,4 @@
-name: iPhone Duo
+name: iPhone and Duo IPA
 
 on:
   push:
@@ -11,31 +11,35 @@ permissions:
 jobs:
   ios:
     runs-on: xcode-27
-    timeout-minutes: 25
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    timeout-minutes: 36
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Prepare build tools
         run: |
+          for version in 27.3 27.2 27.1; do
+            developer="/Applications/Xcode_$version.app/Contents/Developer"
+            if [[ -x "$developer/usr/bin/xcodebuild" ]]; then
+              export DEVELOPER_DIR="$developer"
+              echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+              break
+            fi
+          done
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           npm install --prefix "$RUNNER_TEMP/tools" pnpm@11.25.0
           echo "$RUNNER_TEMP/tools/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Build for iPhone Duo
+      - name: Build unsigned iPhone IPA (including Duo)
         run: |
           pnpm --dir frontend install --frozen-lockfile
-          bash build-ios.sh duo
-          cd frontend/ios/App/output
-          shasum -a 256 App-Duo-unsigned.ipa | tee SHA256SUMS
+          bash build-ios.sh iphone
       - uses: actions/upload-artifact@v6
         with:
-          name: OKX-iPhone-Duo
+          name: OKX-iPhone-unsigned
           path: |
-            frontend/ios/App/output/App-Duo-unsigned.ipa
-            frontend/ios/App/output/SHA256SUMS
+            frontend/ios/App/output/OKX-Trading-*-iOS-unsigned.ipa
+            frontend/ios/App/output/OKX-Trading-*-iOS-unsigned.ipa.sha256
           if-no-files-found: error
           retention-days: 7
       - name: Compile simulator app
@@ -77,9 +81,26 @@ jobs:
             fi
           done
           test -s Duo-3.png || test -s Duo-1.png
+          xcrun simctl shutdown "$DUO_UDID"
+      - name: Check Pro Max on the newest available runtime
+        timeout-minutes: 8
+        run: |
+          phone=$(xcrun simctl list devices available -j | jq -er '
+            [.devices | to_entries[] | .key as $runtime | .value[]
+              | select(.name | test("^iPhone (18|17|16) Pro Max$"))
+              | {name, runtime: $runtime, udid}]
+            | sort_by(.name, .runtime) | last.udid')
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl install "$phone" frontend/ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$phone" com.okx.trading
+          sleep 12
+          xcrun simctl io "$phone" screenshot Pro-Max.png
       - uses: actions/upload-artifact@v6
+        if: always()
         with:
-          name: Duo-preview
-          path: Duo-*.png
+          name: iPhone-preview
+          path: |
+            Duo-*.png
+            Pro-Max.png
           if-no-files-found: error
           retention-days: 7
