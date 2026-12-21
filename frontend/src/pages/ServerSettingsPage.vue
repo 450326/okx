@@ -2,14 +2,15 @@
   <div class="server-page">
     <div class="server-card card">
       <h1 class="section-title">{{ $t('serverSettings.title') }}</h1>
-      <p class="server-hint">{{ $t('serverSettings.hint') }}</p>
+      <p class="server-hint">{{ $t(androidApp ? 'serverSettings.httpsHint' : 'serverSettings.hint') }}</p>
 
       <label class="server-label" for="serverUrl">{{ $t('serverSettings.address') }}</label>
       <input
         id="serverUrl"
         v-model="serverUrl"
         class="server-input"
-        placeholder="http://192.168.1.20:3000/api/v1"
+        :placeholder="androidApp ? 'https://api.example.com/api/v1' : 'http://192.168.1.20:3000/api/v1'"
+        inputmode="url" autocapitalize="none" autocorrect="off"
         spellcheck="false"
       />
 
@@ -20,15 +21,16 @@
         <button class="primary-btn" type="button" @click="saveAndReload">
           {{ $t('serverSettings.saveReload') }}
         </button>
-        <button class="ghost-btn" type="button" @click="useDefault">
+        <button v-if="!androidApp" class="ghost-btn" type="button" @click="useDefault">
           {{ $t('serverSettings.useDefault') }}
         </button>
       </div>
 
+      <a v-if="androidApp" class="lan-link" href="/request-local-network">{{ $t('serverSettings.lan') }}</a>
       <p v-if="message" :class="['server-message', messageType]">{{ message }}</p>
-      <p class="server-current">{{ $t('serverSettings.current') }}: {{ currentUrl }}</p>
+      <p v-if="currentUrl" class="server-current">{{ $t('serverSettings.current') }}: {{ currentUrl }}</p>
 
-      <RouterLink class="server-back" to="/login">{{ $t('serverSettings.backToLogin') }}</RouterLink>
+      <RouterLink v-if="!androidApp || currentUrl" class="server-back" to="/login">{{ $t('serverSettings.backToLogin') }}</RouterLink>
     </div>
   </div>
 </template>
@@ -37,6 +39,7 @@
 import { computed, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import {
+  androidApp,
   getApiBaseUrl,
   normalizeApiBaseUrl,
   resetApiBaseUrl,
@@ -51,14 +54,14 @@ const message = ref('');
 const messageType = ref<'success' | 'error' | 'info'>('info');
 
 async function testConnection(): Promise<void> {
+  if (androidApp && !validAddress()) return;
   testing.value = true;
   message.value = '';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
   try {
     const target = normalizeApiBaseUrl(serverUrl.value);
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
     const response = await fetch(`${target}/health`, { signal: controller.signal });
-    clearTimeout(timeout);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const payload = await response.json();
     if (payload?.code !== 0) throw new Error(payload?.message || 'health check failed');
@@ -71,12 +74,22 @@ async function testConnection(): Promise<void> {
         ? $t('serverSettings.timeout')
         : $t('serverSettings.failed');
   } finally {
+    clearTimeout(timeout);
     testing.value = false;
   }
 }
 
+function validAddress(): boolean {
+  if (normalizeApiBaseUrl(serverUrl.value)) return true;
+  messageType.value = 'error';
+  message.value = $t('serverSettings.httpsHint');
+  return false;
+}
+
 function saveAndReload(): void {
+  if (androidApp && !validAddress()) return;
   setApiBaseUrl(serverUrl.value);
+  if (androidApp) window.history.replaceState(null, '', '/index.html#/login');
   window.location.reload();
 }
 
@@ -162,6 +175,12 @@ function useDefault(): void {
   word-break: break-all;
 }
 
+.lan-link { display: none; }
+html[data-lan-permission="true"] .lan-link {
+  display: inline-block;
+  color: var(--color-up);
+  margin-top: 18px;
+}
 .server-back {
   display: inline-block;
   margin-top: 12px;

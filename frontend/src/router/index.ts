@@ -1,3 +1,4 @@
+import { androidApp, getApiBaseUrl } from '../config/api';
 import { watch } from 'vue';
 import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router';
 import { useDesktopBackendStore } from '../stores/desktop-backend';
@@ -8,7 +9,7 @@ import { useAuthStore } from '../stores/auth';
 // 创建路由实例
 const router = createRouter({
   // 桌面端静态资源映射没有服务器回退，刷新时保留当前路由。
-  history: window.desktopBackend ? createWebHashHistory() : createWebHistory(),
+  history: window.desktopBackend || androidApp ? createWebHashHistory() : createWebHistory(),
   // 路由配置表
   routes: [
     {
@@ -44,6 +45,9 @@ const router = createRouter({
 // 全局路由前置守卫：未登录时跳转登录页，不再自动使用演示账号
 router.beforeEach(async (to) => {
   // 登录页与服务器设置页始终可访问
+  if (androidApp && !getApiBaseUrl() && to.name !== 'server-settings') {
+    return { name: 'server-settings' };
+  }
   if (to.name === 'login') return true;
   if (to.name === 'server-settings') return true;
 

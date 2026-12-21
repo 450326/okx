@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [vue()],
   base: './',
   server: {
@@ -13,9 +13,10 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: 'dist',
+    outDir: mode === 'android' ? 'dist-android' : 'dist',
+    ...(mode === 'android' && { target: 'chrome80', cssTarget: 'chrome80' }),
     assetsInlineLimit: 4096,
     cssCodeSplit: true,
     sourcemap: false,
   },
-});
+}));

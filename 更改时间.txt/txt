@@ -240,3 +240,10 @@ iPhone Duo 全屏包验证完成
 
 2026.12.21
 - GitHub Actions 50809451188 构建与模拟器检查全部完成。Xcode 27.3 编译的模拟器应用在 iOS 27.2 的 iPhone 18 Pro Max 和 iPhone Duo 上安装并启动，登录页截图已保存至 frontend/ios/App/output/preview/。Pro Max 和 Duo 外屏未见状态栏遮挡，Duo 内屏截图为黑屏，未完成展开状态和各机型真机验证。
+
+2026.12.21
+- mobile/android-app/AndroidManifest.xml、src/MainActivity.java 和 res/ 新增 Android 1.1.0（11001）通用客户端，最低 API 24，目标 API 37。使用系统 WebView 读取内置页面，不依赖 Google Play 服务、专用 CPU 动态库或内置后端。处理系统返回键、屏幕旋转、窗口尺寸、键盘及开孔区域，并按需申请 Android 17 本地网络权限
+- frontend/package.json、vite.config.ts 分离 Android 前端构建，目标 Chromium 80。frontend/src/config/api.ts、api/http.ts、router/index.ts、pages/ServerSettingsPage.vue、i18n/locales.ts 增加首次启动配置、HTTPS 地址校验、切换后端清理令牌和应用内路由。App.vue、layouts/AppLayout.vue 和 components/common/ 下语言、货币选择器适配窄屏与横屏
+- build-android.bat、build-android.sh 和 scripts/build-android.cjs 改用 Android SDK 编译和签名，校验 APK 资源路径、对齐与签名，输出 SHA-256。修复 Windows 资源路径分隔符导致首次启动无法加载的问题。.gitignore 排除构建产物及本地签名材料，README.md 记录 WebView 要求、构建签名、HTTPS 后端及 CORS 配置
+- 生成 mobile/android-app/output/OKX-Trading-1.1.0-Android-universal.apk，共 299505 字节，SHA-256 为 8574e78c7c08fff00455bb32606afae7266206f8271bad594417f87d652f2692。APK v2、v3 签名、ZIP 对齐、全部 50 个内置资源与安装后文件摘要核对通过。签名密钥在 Windows 当前用户目录保存，未上传安装包或密钥
+- Android 12 模拟器（WebView 110）全新安装、覆盖升级、冷启动、服务地址保存、拒绝明文 HTTP、登录页与旋转及尺寸切换验证通过，截图保存至 output/preview/。从 APK 提取资源并模拟接口，9 个页面各 28 种窗口尺寸共 252 项浏览器布局检查通过。前端生产构建、Android 构建、脚本语法和 docs:check 通过。尚未进行各品牌真机、Android 7 与 17 运行测试或真实交易验证

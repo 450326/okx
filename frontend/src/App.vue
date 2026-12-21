@@ -5,8 +5,8 @@
         <RouterLink to="/" class="logo">Kaser22</RouterLink>
       </div>
       <div class="header-right">
-        <CurrencySwitcher />
-        <LocaleSwitcher />
+        <CurrencySwitcher compact />
+        <LocaleSwitcher compact />
       </div>
     </header>
     <RouterView />
@@ -71,6 +71,34 @@ const showGlobalHeader = computed(() => route.name !== 'login');
 
 .header-right::-webkit-scrollbar {
   display: none;
+}
+
+.header-right :deep(.compact-switch) {
+  display: none;
+}
+
+@media (max-width: 620px) {
+  .header-right :deep(button) {
+    display: none;
+  }
+
+  .header-right :deep(.compact-switch) {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    height: 38px;
+    padding: 0 5px;
+    border: none;
+    border-radius: 6px;
+    background: var(--bg-soft);
+    color: var(--text-primary);
+    font-size: 14px;
+  }
+
+  .header-right :deep(.locale-switcher),
+  .header-right :deep(.currency-switcher) {
+    min-width: 0;
+  }
 }
 
 @media (max-width: 960px) {

@@ -1,5 +1,8 @@
 <template>
   <div class="locale-switcher">
+    <select v-if="compact" v-model="locale" class="compact-switch" :aria-label="$t('settings.language')">
+      <option v-for="opt in options" :key="opt.code" :value="opt.code">{{ opt.label }}</option>
+    </select>
     <button
       v-for="opt in options"
       :key="opt.code"
@@ -13,10 +16,12 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { $t } from '../../utils/i18n';
 import { useI18nStore, type Locale } from '../../i18n/store';
 
+defineProps<{ compact?: boolean }>();
 const store = useI18nStore();
-const locale = computed(() => store.locale);
+const locale = computed<Locale>({ get: () => store.locale, set: switchLocale });
 
 const options = [
   { code: 'zh' as Locale, label: '中文' },

@@ -4,7 +4,7 @@ import axios from 'axios';
 import type { AxiosError } from 'axios';
 // 引入 API 响应信封类型
 import type { ApiEnvelope, LoginResponse } from './types';
-import { getApiBaseUrl } from '../config/api';
+import { androidApp, getApiBaseUrl } from '../config/api';
 import { markFresh, markStale, clearStale } from '../utils/api-status';
 
 // API 基础地址：构建时 VITE_API_BASE_URL，运行时可由服务地址设置页覆盖。
@@ -253,7 +253,7 @@ http.interceptors.response.use(
       config._retry = true;
       return refreshAccessToken().then((token) => {
         if (!token) {
-          if (window.desktopBackend) location.hash = '/login';
+          if (window.desktopBackend || androidApp) location.hash = '/login';
           else if (location.pathname !== '/login') location.href = '/login';
           return Promise.reject(new Error('登录已过期，请重新登录'));
         }

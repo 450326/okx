@@ -16,6 +16,15 @@ backend/data/*.migrated-*
 backend/.simulation-selftest.json
 backend/prisma/dev.db
 
+# Android packages and local signing material
+frontend/dist-android/
+mobile/android-app/output/
+*.jks
+*.keystore
+*.p12
+*.dpapi
+*.idsig
+
 # Capacitor / Android
 android/
 frontend/android/

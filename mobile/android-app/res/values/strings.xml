@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">OKX Trading</string>
+    <string name="update_webview">请在系统应用商店启用或更新 Android 系统 WebView 或默认浏览器，再重新打开应用。</string>
+    <string name="granted">已开启局域网权限，请重新测试连接。</string>
+    <string name="denied">未开启局域网权限，仍可使用公网 HTTPS 服务。</string>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0f1116</item>
+        <item name="android:statusBarColor">#0f1116</item>
+        <item name="android:navigationBarColor">#0f1116</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

@@ -9,9 +9,8 @@
     "preview": "vite preview",
     "cap:sync": "pnpm exec cap sync",
     "cap:copy": "pnpm exec cap copy",
-    "cap:android:open": "pnpm exec cap open android",
-    "cap:android:build": "pnpm run build && pnpm exec cap sync && pnpm exec cap build android",
-    "cap:android:apk": "pnpm run build && pnpm exec cap sync && cd android && .\\gradlew assembleRelease",
+    "build:android-web": "vue-tsc --noEmit && vite build --mode android",
+    "build:android": "pnpm run build:android-web && node ../scripts/build-android.cjs",
     "cap:ios:open": "pnpm exec cap open ios",
     "cap:ios:sync": "pnpm run build && pnpm exec cap sync ios"
   },

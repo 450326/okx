@@ -57,7 +57,7 @@
 - 中文 / English / 日本語 / 한국어
 - 深色 / 浅色主题、计价货币切换
 - Windows 一键启动/停止脚本
-- Rust + WebView2 桌面壳、Capacitor Android / iOS 构建
+- Rust + WebView2 桌面壳、Android WebView 与 Capacitor iOS 构建
 
 ## 截图
 
@@ -81,7 +81,7 @@
 | 后端 | NestJS 11、TypeScript、Axios、ws、Socket.IO |
 | 数据 | SQLite（`node:sqlite`）+ 金额最小单位；`prisma/schema.prisma` 仅为表结构参考，不参与构建与运行 |
 | 桌面 | Rust、Win32、WebView2、NSIS |
-| 移动端 | Capacitor Android、iOS |
+| 移动端 | Android 系统 WebView、Capacitor iOS |
 | 测试 | `ts-node` 纯引擎自测（37 项，含预测盘交易） |
 
 ## 目录结构
@@ -210,6 +210,28 @@ pnpm --dir desktop run test:smoke
 - `desktop/release/` 下生成 `OKX-Trading-Setup-<版本>.exe` 和 `.sha256`，`windows-x64/` 是免安装目录。运行 `test:smoke` 前请退出已启动的桌面版，确保 3000 端口空闲。测试使用独立临时目录和隐藏窗口，检查登录页、健康接口、暂停、重启、退出与端口冲突。
 - `desktop\publish.bat` 将补丁版本号加一并重新构建。仅在设置 `GH_TOKEN` 时向 GitHub 发布安装包和校验文件。普通构建不会发布。
 
+### Android 通用 APK
+
+`mobile/android-app/output/OKX-Trading-1.1.0-Android-universal.apk` 是已签名的安装包，同目录 `.sha256` 文件用于校验。最低 Android 7.0（API 24），目标 Android 17（API 37）。应用使用手机系统 WebView，未打包浏览器内核、Node.js 后端或 CPU 专用动态库，不依赖 Google Play 服务。
+
+- 需要启用支持 Chromium 80 或以上的 WebView，建议更新到设备支持的最新版本。部分旧设备需要更新系统浏览器或 WebView 提供程序。仅支持能运行 Android APK 的系统。
+- 第一次打开，在「服务地址设置」填写自己可信的 HTTPS 交易后端，例如 `https://api.example.com/api/v1`。可直接输入域名。应先测试连接再保存，更换地址后要重新登录。安卓安装包不接受明文 HTTP 或无效的 TLS 证书。
+- 在后端的 `CORS_ORIGINS` 中追加 `https://appassets.androidplatform.net`，保留已有的客户端来源。请使用手机可访问的独立服务，Windows 桌面版自带后端只监听本机。连接局域网服务器时，Android 17 及以上可在设置页申请[本地网络权限](https://developer.android.com/privacy-and-security/local-network-permission)。
+- Android 客户端用独立的 Java Activity 加载随包构建的 Vue 页面。横竖屏和折叠屏切换保留当前页面，系统栏、摄像头开孔、手势区和软键盘由原生窗口预留空间。
+
+#### 从源码构建
+
+使用 Node.js、pnpm、JDK 21、Android SDK Platform 37 和 Build Tools 37.0.0。设置 `JAVA_HOME` 和 `ANDROID_HOME`，也可通过 `ANDROID_JAR` 与 `ANDROID_BUILD_TOOLS` 分别指定平台 android.jar 文件与工具目录。
+
+```bat
+pnpm --dir frontend install --frozen-lockfile
+build-android.bat
+```
+
+macOS 和 Linux 请先配置下面的签名环境变量，再运行 `bash build-android.sh`。构建会检查 APK 内的资源路径、ZIP 对齐、签名并生成校验文件。
+
+Windows 首次构建会在当前用户目录的 `.android/okx-trading/` 下创建 `release.p12` 和 `release.dpapi`，密码通过 Windows DPAPI 保护。后续构建复用同一密钥。请妥善备份，迁移到另一台电脑或账户前应先在原账户中安全导出密码，单独复制 DPAPI 文件不能跨用户解密。正式发行或已有签名密钥时，配置 `OKX_ANDROID_KEYSTORE` 和 `OKX_ANDROID_STORE_PASS`，按需指定 `OKX_ANDROID_ALIAS`（默认 `okx`），密钥密码应与库密码一致。覆盖安装需使用同一签名身份。不要提交或公开私钥和密码。
+
 ### iPhone 自签安装
 
 `./build-ios.sh iphone` 生成一个适用于常规 iPhone、Pro Max 和 iPhone Duo 的 arm64 真机包。构建会核对主程序和 Info.plist 中的最低系统版本（iOS 15.0）、Duo 所需的 SDK 版本（至少 27.1）和前端入口。1.1.0（2）使用 iOS 27.3 SDK。每台设备仍需运行 Apple 为该机型提供的系统版本。
@@ -261,13 +283,13 @@ pnpm --dir frontend run dev
 前端不再硬编码 `localhost`：
 
 ```bash
-# 构建时注入，例如 Android 真机使用电脑的局域网地址
-VITE_API_BASE_URL=http://192.168.1.50:3000/api/v1
+# 构建时注入，例如 Android 使用独立 HTTPS 服务
+VITE_API_BASE_URL=https://api.example.com/api/v1
 ```
 
 运行时也可在登录页进入「服务地址设置」：
 
-- 输入 `http://<服务器IP>:3000` 或完整 `/api/v1` 地址
+- 输入服务器地址或完整 `/api/v1` 地址，Android 请使用 HTTPS
 - 点击「测试连接」调用 `/health`
 - 保存后自动重新加载
 - 地址会写入 localStorage，优先于构建时变量

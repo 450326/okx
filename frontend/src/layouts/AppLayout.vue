@@ -647,7 +647,7 @@ async function handleLogout() {
     text-decoration: none;
   }
 
-  .mobile-nav-item.router-link-active {
+  .mobile-nav-item.router-link-exact-active {
     border-color: rgba(187, 255, 39, 0.36);
     background: rgba(187, 255, 39, 0.12);
     color: #bbff27;

@@ -1,5 +1,8 @@
 <template>
   <div class="currency-switcher">
+    <select v-if="compact" v-model="quote" class="compact-switch" :aria-label="$t('settings.quoteCurrency')">
+      <option v-for="opt in options" :key="opt.code" :value="opt.code">{{ opt.label }}</option>
+    </select>
     <button
       v-for="opt in options"
       :key="opt.code"
@@ -13,10 +16,12 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { $t } from '../../utils/i18n';
 import { useCurrencyStore, type QuoteCurrency } from '../../stores/currency';
 
+defineProps<{ compact?: boolean }>();
 const store = useCurrencyStore();
-const quote = computed(() => store.quote);
+const quote = computed<QuoteCurrency>({ get: () => store.quote, set: switchCurrency });
 
 const options = [
   { code: 'USDT' as QuoteCurrency, label: '₮ USDT' },
@@ -26,7 +31,6 @@ const options = [
 
 function switchCurrency(code: QuoteCurrency) {
   store.setQuote(code);
-  store.fetchRate();
 }
 </script>
 
