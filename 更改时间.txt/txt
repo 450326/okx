@@ -298,3 +298,7 @@ iPhone Duo 全屏包验证完成
 2026.12.22
  - native/src/market.rs、store.rs、session.rs 接入行情、K 线、深度、WebSocket、SQLite 快照、OKX 签名和独立后端的模拟盘接口，敏感凭据只保存在当前会话。Windows GNU 版通过编译，未连接真实账户。
  - 首次 Actions 的 iOS 工具链验证通过，安卓 cargo-ndk 4 的 -p 指定包名，改用 --platform 设置最低 API 等级并重试。此阶段产物仅供构建验证。
+
+2026.12.22
+ - native/ui/app.slint 和 src/chart.rs 新增手机导航、行情和持仓列表、订单表单、深浅色主题、K 线渲染及均线。Slint 页面已在 Windows 编译通过，继续连接交互。
+ - 第二轮 iOS 构建成功。Android 构建日志显示最低 API 被误用于寻找编译平台，android/build.sh 为 Slint Java 辅助代码显式传入 Android 36 的 android.jar。
