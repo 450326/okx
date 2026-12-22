@@ -10,6 +10,8 @@
 
 ### 下载与安装
 
+**本次可自签的 iPhone 安装包** 请从 [成功的 iOS 真机构建](https://github.com/450326/okx/actions/runs/51098142004) 下载 `Native-iOS-unsigned-device`，解压外层 ZIP 后对 IPA 自签。本次使用 Intel Mac 和 iOS SDK 26.5 交叉编译，已检查 arm64、最低 iOS 15.0、未签名状态和 SHA-256。常规任务的 macOS ARM 构建机容量不足，[同一份应用源码的 Android 和 Linux 包](https://github.com/450326/okx/actions/runs/51093632818) 仍可下载。最新版未完成真机与 Duo 折叠切换验证。
+
 打开 [原生版构建记录](https://github.com/450326/okx/actions/workflows/native.yml?query=branch%3Acodex%2Frust-native-mobile)，选择所需提交，在 Artifacts 下载对应压缩包，解压后对照同目录 SHA-256 校验文件。构建产物保留 14 天。这个分支不会更新正式发布页。
 
 | 平台 | 构建产物 | 使用方式 |
