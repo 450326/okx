@@ -268,3 +268,8 @@ iPhone Duo 全屏包验证完成
 - README.md 更新 v1.1.0 下载表，加入 Linux x64 / arm64 的 DEB、RPM、tar.xz、SHA-256 链接，并新增 Linux 安装、系统要求、数据和本地构建说明
 - GitHub v1.1.0 Release 标题改为 Windows、Android、iOS 与 Linux；追加 x64 / arm64 共 8 个 Linux 资产并更新发布说明与全平台源码入口
 - GitHub Actions 50838035308 双架构构建、WebKitGTK 测试、DEB 安装测试和发布归档全部成功；发布附件已核对为 14 个
+
+2026.12.22
+- 核对 codex/linux-1.1.0 和主分支，Linux 源码一致，主分支已有完整变更记录。合并分支历史后工作树内容与 4e1385b 完全一致，保留已有发布文件。已下载 GitHub v1.1.0 的 8 个 Linux 附件，下载摘要与 GitHub 一致
+- .github/workflows/linux.yml 将普通构建权限改为只读，发布限定 main 手动触发。desktop/linux/publish.sh 按 desktop/package.json 选定版本，检查两份清单、同名文件及远端摘要，禁止覆盖已发布的不同文件
+- 新增 .github/workflows/linux-compat.yml 与 desktop/linux/distro.sh，用 Ubuntu 24.04、Debian 12、Fedora 44 检查两种架构的已发布包或待发布产物，覆盖 DEB、RPM 与 tar.xz。云端实测结果待核对

@@ -4,9 +4,14 @@ on:
   push:
     branches: ['codex/linux-*']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Append Linux packages to the matching existing release from main'
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -56,23 +61,31 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-  release:
+  verify:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     needs: build
-    if: success()
-    runs-on: ubuntu-22.04
+    uses: ./.github/workflows/linux-compat.yml
+    with:
+      from_build: true
+
+  release:
+    needs: [build, verify]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
+    concurrency: linux-release
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v6
         with:
           pattern: okx-linux-*
           path: linux-dist
-      - name: Append Linux packages to v1.1.0 release
+      - name: Append verified packages without replacing existing assets
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          find linux-dist -maxdepth 3 -type f -print
-          gh release upload v1.1.0 \
-            linux-dist/okx-linux-x64/* \
-            linux-dist/okx-linux-arm64/* \
-            --clobber
+        run: bash desktop/linux/publish.sh linux-dist
