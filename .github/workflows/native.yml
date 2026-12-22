@@ -1,0 +1,151 @@
+name: Native mobile
+on:
+  push:
+    branches: [codex/rust-native-mobile]
+    paths:
+      - 'native/**'
+      - '.github/workflows/native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: native
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_PROFILE_RELEASE_LTO: "false"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+
+jobs:
+  ios:
+    # Keep a second SDK available when Xcode 27 capacity is limited.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [xcode-27, macos-26]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add aarch64-apple-ios
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            native/target
+          key: native-ios-${{ matrix.runner }}-${{ hashFiles('native/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: native-ios-${{ matrix.runner }}-${{ hashFiles('native/Cargo.lock') }}-
+      - run: bash ios/build.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Native-iOS-unsigned-${{ matrix.runner }}
+          path: native/output/iphoneos/*.ipa*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Test native launch on iPhone simulators
+        run: bash ios/smoke.sh
+        timeout-minutes: 25
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Native-iPhone-preview-${{ matrix.runner }}
+          path: native/output/previews/*.png
+          retention-days: 7
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            native/target
+          key: native-linux-${{ hashFiles('native/Cargo.lock') }}
+      - run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libx11-dev xvfb xauth fonts-noto-cjk
+          cargo test --release --locked --test core
+          cargo build --locked --release --bin okx-native
+          export OKX_NATIVE_HOME="$RUNNER_TEMP/smoke"
+          status=0
+          xvfb-run -a timeout 8s target/release/okx-native || status=$?
+          test "$status" = 124
+          test -s "$OKX_NATIVE_HOME/native-v1.sqlite3"
+          mkdir -p output
+          tar -C target/release -cJf output/OKX-Native-2.0.0-alpha-linux-x64.tar.xz okx-native
+          cd output && sha256sum *.tar.xz >SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Native-Linux
+          path: native/output/
+          retention-days: 14
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-linux-android
+            abi: arm64-v8a
+          - target: armv7-linux-androideabi
+            abi: armeabi-v7a
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/bin/cargo-ndk
+            native/target
+          key: native-${{ matrix.abi }}-${{ hashFiles('native/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: native-${{ matrix.abi }}-${{ hashFiles('native/Cargo.lock') }}-
+      - run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add ${{ matrix.target }}
+          if ! command -v cargo-ndk; then cargo install cargo-ndk --locked; fi
+          if [ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ] || [ ! -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          fi
+          ndk=30.0.16248370
+          if [[ "${{ matrix.abi }}" == armeabi-v7a ]]; then
+            # No prebuilt Skia for ARMv7. Use NDK r27 headers compatible with the runner's libclang.
+            export FORCE_SKIA_BUILD=1
+            ndk=27.3.13750724
+          fi
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ndk"
+          if [ ! -d "$ANDROID_NDK_HOME" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk"
+          fi
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME" ANDROID_NDK="$ANDROID_NDK_HOME"
+          bash android/build.sh ${{ matrix.abi }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Native-Android-${{ matrix.abi }}
+          path: |
+            native/output/android-*/*.apk
+            native/output/android-*/*.sha256
+          if-no-files-found: error
+          retention-days: 14

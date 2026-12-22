@@ -290,3 +290,40 @@ iPhone Duo 全屏包验证完成
 - README.md 更新 Windows 与 Linux v1.1.1 的下载、安装和测试入口，保留 v1.1.0 历史下载与两个手机端安装包，提示手机端需要更新独立后端
 - 后端构建、前后端类型检查、8 项 WebSocket 地址测试、14 项离线交易逻辑测试及 37 项模拟盘自测通过。使用编译产物生成的 6 个 OKX 地址均在 TLS 443 连接成功，实盘与模拟盘收到 BTC-USDT 行情和 1 分钟 K 线，私有路径只验证握手，未登录或下单
 - GitHub Actions 50959677269 构建 Windows x64 并通过 WebView2 测试，本机解包复测启动、暂停重启和端口冲突通过。50959677240 构建 Linux 双架构，在 11 组系统和架构组合中完成 15 次安装包测试。下载并校验 Windows、Linux 全部 7 个安装包和 3 份校验文件，检查 3 种架构的内置后端均已去掉旧端口
+
+2026.12.22
+ - native/ 新建独立 Rust 与 Slint 工程，加入本地模拟账本、委托、止盈止损及保证金计算。与 v1.1.1 的用户数据和应用标识隔离。
+ - native/ios、native/android 与 .github/workflows/native.yml 增加未签名 IPA 及分架构 APK 构建。已检查两个 Bash 脚本语法，Cargo 已锁定依赖，首次交叉编译用于验证工具链，界面与业务连接仍在开发。
+
+2026.12.22
+ - native/src/market.rs、store.rs、session.rs 接入行情、K 线、深度、WebSocket、SQLite 快照、OKX 签名和独立后端的模拟盘接口，敏感凭据只保存在当前会话。Windows GNU 版通过编译，未连接真实账户。
+ - 首次 Actions 的 iOS 工具链验证通过，安卓 cargo-ndk 4 的 -p 指定包名，改用 --platform 设置最低 API 等级并重试。此阶段产物仅供构建验证。
+
+2026.12.22
+ - native/ui/app.slint 和 src/chart.rs 新增手机导航、行情和持仓列表、订单表单、深浅色主题、K 线渲染及均线。Slint 页面已在 Windows 编译通过，继续连接交互。
+ - 第二轮 iOS 构建成功。Android 构建日志显示最低 API 被误用于寻找编译平台，android/build.sh 为 Slint Java 辅助代码显式传入 Android 36 的 android.jar。
+
+2026.12.22
+ - native/src/desk.rs、lib.rs、market.rs、session.rs 与 ui/app.slint 接通五个原生页面、本机模拟、服务器模拟和直连会话，加入过期行情保护、委托确认及回报核对。Windows 运行后检查了手机比例截图，修正价格刻度位置并改用虚拟列表。
+ - native/tests/core.rs 新增账本、订单、风控、密钥地址和存储回归。8 项离线测试通过。旧预测历史接口返回 410，改用 Data API v2 后 OKX 永续与现货、Binance、Coinbase 和预测市场五组公开行情、K 线和深度实测通过。未登录私人账户、未发出实盘订单。
+ - iOS 设备与 Android ARM64 工具链已通过，ARMv7 源码编译调整为适合运行器的 NDK 头文件。新增 iOS 模拟器启动与 Linux 构建验证。
+
+2026.12.22
+ - native/src/store.rs、desk.rs 和 ui/app.slint 新增可选日期的本地快照预览与恢复，恢复前校验并备份当前模拟账户，保留交易所委托核对记录及偏好设置。委托占位改成单条 SQLite 语句。native/tests/core.rs 新增损坏快照拒绝及恢复隔离测试，9 项离线测试通过。
+ - native/src/main.rs 关闭 Windows 发行版的控制台窗口。.github/workflows/native.yml 补齐 Linux 字体和窗口开发库并加入虚拟屏幕启动检查，按提交隔离并发任务。native/ios/smoke.sh 增加模拟器安装重试、启动进程检查和错误日志，Bash 语法校验通过。上一轮 arm64 APK 结构检查通过。
+
+2026.12.22
+ - native/android/AndroidManifest.xml 和 build.sh 将最低版本与 Skia 的 API 26 对齐，修正 ARMv7 编译时 Android 7 的 locale 符号缺失。新增原生入口及 C++ 运行时依赖检查。Bash 语法和清单提取已验证，实际输出 26。
+ - .github/workflows/native.yml 增设 macOS 26 的独立打包与模拟器验证，保留 Xcode 27 和 Duo 测试，缓存按工具链隔离。Windows 版在隔离数据目录启动通过，已在本机生成便携压缩包。
+
+2026.12.22
+ - native/src/desk.rs、session.rs、ui/app.slint 固定设置页触控高度，切换交易对及会话时清空数量和价格，限制只读账户操作，校验服务器模拟账户来源，直连列表过滤至 USDT 永续。9 项离线测试及 Clippy 通过。前一轮 UI 模拟交易、撤单和恢复回归通过，新一轮受公开行情连接失败影响待复测。
+ - native/ios/build.sh 用 lipo -archs 校验 arm64，避免旧版 Xcode 把二进制路径当作架构。Bash 语法校验通过。工作流增加 Linux libxkbcommon-x11-0。此前 Xcode 27 验证 iOS 15.0 部署目标，在 iPhone 18 Pro Max 和 Duo 模拟器启动成功，两种 Android 架构已打包。
+ - README.md 补充 Rust 原生试用版构建产物、自签、运行、备份与风险说明。正式发布及 main 不变。
+
+2026.12.22
+ - .github/workflows/native-ios-intel.yml 增加独立的 Intel macOS 备用打包任务，使用相同的 Rust 源码和 iOS 脚本交叉编译 arm64 真机 IPA。校验最低部署目标、签名状态和摘要，不上传签名材料。原构建的 ARM 运行器因容量不足被取消，已重试。
+ - 8c7de99 通过 9 项离线测试、格式检查、界面模拟交易与快照恢复回归、Windows 与 Linux 启动验证。两种 Android APK 的签名、原生入口、架构和 SHA-256 已验证。公开行情复测 OKX 永续和现货、Binance、Coinbase 成功，当前网络下预测市场出现 TLS 失败和 HTTP 451。
+
+2026.12.22
+ - README.md 增加成功的 GitHub Actions 真机 IPA 下载入口和本轮验证范围。9c920d4 的 Intel macOS 备用任务通过，已确认 iOS arm64、最低系统 15.0、SDK 26.5、没有签名或描述文件。Windows、Linux、两种架构的 Android 包和 iOS 包均已在本地校验 SHA-256。原有 ARM 构建机容量不足，未完成最新版模拟器复测。
