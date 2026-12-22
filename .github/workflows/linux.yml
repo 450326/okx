@@ -3,6 +3,12 @@ name: Linux desktop
 on:
   push:
     branches: ['codex/linux-*']
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '更改时间.txt/txt'
+      - '.github/workflows/linux-compat.yml'
+      - 'desktop/linux/distro.sh'
   workflow_dispatch:
     inputs:
       publish:

@@ -23,8 +23,11 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x64, arm64]
-        distro: [ubuntu, debian, fedora]
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+        distro: [ubuntu24, ubuntu26, debian12, debian13, fedora44]
+        include:
+          - arch: x64
+            distro: archlinux
+    runs-on: ubuntu-${{ matrix.distro == 'ubuntu26' && '26.04' || '24.04' }}${{ matrix.arch == 'arm64' && '-arm' || '' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
@@ -53,17 +56,20 @@ jobs:
           base="OKX-Trading-$version-Linux-$ARCH"
           (cd packages && sha256sum "$base.deb" "$base.rpm" "$base.tar.xz" | diff -u "$base.sha256" -)
           case "$DISTRO" in
-            ubuntu)
+            ubuntu24|ubuntu26)
               sudo apt-get update -qq
               sudo apt-get install -y --no-install-recommends xvfb xauth dbus-x11 "./packages/$base.deb"
               bash desktop/linux/test.sh /usr/bin/okx-trading
               tar -xJf "packages/$base.tar.xz"
               bash desktop/linux/test.sh ./okx-trading/okx-trading
               ;;
-            debian) image=debian:12-slim ;;
-            fedora) image=fedora:44 ;;
+            debian12) image=debian:12-slim ;;
+            debian13) image=debian:13-slim ;;
+            fedora44) image=fedora:44 ;;
+            archlinux) image=archlinux:base ;;
+            *) exit 1 ;;
           esac
-          if [[ "$DISTRO" != ubuntu ]]; then
+          if [[ "$DISTRO" != ubuntu* ]]; then
             docker run --rm --shm-size=512m -v "$PWD/packages:/packages:ro" \
               -v "$PWD/desktop/linux:/tests:ro" "$image" bash /tests/distro.sh "$base"
           fi
