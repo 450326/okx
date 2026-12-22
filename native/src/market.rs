@@ -47,7 +47,8 @@ pub fn response(r: ureq::Request, body: Option<&str>) -> Result<V> {
     Ok(v)
 }
 fn get(url: &str) -> Result<V> {
-    response(client().get(url), None)
+    static HTTP: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    response(HTTP.get_or_init(client).get(url), None)
 }
 pub fn s(v: &V) -> String {
     match v {
@@ -207,7 +208,7 @@ pub struct Bar {
     pub volume: f64,
 }
 pub fn candles(t: &Tick, period: usize) -> Result<Vec<Bar>> {
-    let bar = BARS[period];
+    let bar = BARS.get(period).context("无效的 K 线周期")?;
     let secs = [60i64, 300, 900, 1800, 3600, 14400, 86400][period];
     let id = encoded(t.symbol());
     let url = match t.source {
@@ -225,14 +226,15 @@ pub fn candles(t: &Tick, period: usize) -> Result<Vec<Bar>> {
             }
         ),
         _ => format!(
-            "https://clob.polymarket.com/prices-history?market={id}&interval=max&fidelity={}",
-            secs / 60
+            "https://data-api.polymarket.com/v2/prices-history?token_id={id}&start={}&fidelity={}",
+            crate::book::now() - secs * 200,
+            bar.to_lowercase()
         ),
     };
     let data = get(&url)?;
     let rows = match t.source {
         0 | 1 => list(&data["data"])?,
-        4 => list(&data["history"])?,
+        4 => list(&data["data"])?,
         _ => list(&data)?,
     };
     let mut bars: Vec<Bar> = rows
@@ -247,9 +249,9 @@ pub fn candles(t: &Tick, period: usize) -> Result<Vec<Bar>> {
                 volume: float(&x[5]),
             },
             4 => {
-                let p = float(&x["p"]);
+                let p = float(&x["price"]);
                 Bar {
-                    ts: float(&x["t"]) as i64,
+                    ts: float(&x["timestamp"]) as i64,
                     low: p,
                     high: p,
                     open: p,

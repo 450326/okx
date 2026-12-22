@@ -274,7 +274,7 @@ impl Session {
         }
         Ok(a)
     }
-    pub fn execute(&self, op: &Operation, client_id: &str) -> Result<()> {
+    pub fn execute(&self, op: &Operation, client_id: &str, submitted: &mut bool) -> Result<()> {
         ensure!(self.writable, "只读模式。交易需要单向持仓和交易权限");
         if self.mode == 1 {
             let (url, body) = match op {
@@ -368,6 +368,7 @@ impl Session {
             }
             _ => bail!("请在交易所管理保证金"),
         };
+        *submitted = true;
         let result = self.call(route, Some(body))?;
         ensure!(
             result[0]["sCode"] == "0" && !s(&result[0]["ordId"]).is_empty(),

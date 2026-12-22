@@ -1,4 +1,6 @@
 pub mod book;
+mod chart;
+mod desk;
 pub mod market;
 pub mod session;
 pub mod store;
@@ -21,6 +23,60 @@ fn android_main(app: slint::android::AndroidApp) {
     run(dir).expect("UI");
 }
 
-pub fn run(_dir: Option<std::path::PathBuf>) -> Result<(), slint::PlatformError> {
-    MainWindow::new()?.run()
+pub fn run(dir: Option<std::path::PathBuf>) -> Result<(), slint::PlatformError> {
+    use std::{cell::RefCell, rc::Rc};
+    let ui = MainWindow::new()?;
+    let setup = || -> anyhow::Result<desk::Desk> {
+        let dir = match dir {
+            Some(v) => v,
+            None => store::data_dir()?,
+        };
+        desk::Desk::new(store::Store::open(&dir)?, &ui)
+    };
+    let state = match setup() {
+        Ok(d) => Rc::new(RefCell::new(d)),
+        Err(e) => {
+            ui.set_status("本地数据库无法打开，请检查存储空间或恢复备份".into());
+            ui.set_flash(e.to_string().into());
+            return ui.run();
+        }
+    };
+    let weak = ui.as_weak();
+    let st = state.clone();
+    ui.on_action(move |key, arg| {
+        if let (Some(w), Ok(mut d)) = (weak.upgrade(), st.try_borrow_mut()) {
+            if let Err(e) = d.action(&w, &key, &arg) {
+                d.note(&w, e);
+            }
+        }
+    });
+    let weak = ui.as_weak();
+    let st = state.clone();
+    ui.on_zoom(move |step| {
+        if let Some(w) = weak.upgrade() {
+            st.borrow_mut().adjust(&w, step, 0.);
+        }
+    });
+    let weak = ui.as_weak();
+    let st = state.clone();
+    ui.on_pan(move |step| {
+        if let Some(w) = weak.upgrade() {
+            st.borrow_mut().adjust(&w, 0, step);
+        }
+    });
+    let timer = slint::Timer::default();
+    let weak = ui.as_weak();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(350),
+        move || {
+            if let Some(w) = weak.upgrade() {
+                let mut d = state.borrow_mut();
+                if let Err(e) = d.pump(&w) {
+                    d.note(&w, e);
+                }
+            }
+        },
+    );
+    ui.run()
 }

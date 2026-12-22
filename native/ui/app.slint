@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView, ListView } from "std-widgets.slint";
 
 export struct Row { key: string, name: string, meta: string, value: string, detail: string, up: bool, flag: bool }
 export global Colors {
@@ -149,18 +149,18 @@ export component MainWindow inherits Window {
             HorizontalLayout {
                 height: 39px; spacing: 8px;
                 Rectangle {
-                    width: 28px; height: 28px; border-radius: 9px; background: Colors.accent;
+                    width: 28px; height: 28px; y:5px; border-radius: 9px; background: Colors.accent;
                     HorizontalLayout { padding: 6px; spacing: 3px;
-                        for h in [7,14,10]: Rectangle { width: 3px; height: h * 1px; background: Colors.bg; border-radius: 1px; }
+                        for h in [7,14,10]: Rectangle { y: (parent.height - self.height)/2; width: 3px; height: h * 1px; background: Colors.bg; border-radius: 1px; }
                     }
                 }
                 Label { text: ["行情","交易","持仓","资产","设置"][root.page]; font-size: 21px; font-weight: 800; }
-                Btn { width: min(147px,pane.width * 0.43); height: 32px; title: root.scope; active: true; danger: root.mode==3; hit => { root.action("page","4"); } }
-                Btn { width: 42px; height: 32px; title: "刷新"; bare: true; hit => { root.action("refresh",""); } }
+                Btn { width: min(147px,pane.width * 0.43); y: 3px; height: 32px; title: root.scope; active: true; danger: root.mode==3; hit => { root.action("page","4"); } }
+                Btn { width: 42px; y: 3px; height: 32px; title: "刷新"; bare: true; hit => { root.action("refresh",""); } }
             }
             HorizontalLayout {
                 height: 19px; spacing: 6px;
-                Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.connected ? Colors.plus : #e6ad5c; }
+                Rectangle { y: 6px; width: 6px; height: 6px; border-radius: 3px; background: root.connected ? Colors.plus : #e6ad5c; }
                 Caption { text: root.status; }
             }
             if root.page==0 || root.page==1: HorizontalLayout {
@@ -172,7 +172,7 @@ export component MainWindow inherits Window {
                 Field { hint: "搜索交易对或事件"; value <=> root.search; }
                 Btn { title: root.only-stars ? "全部" : "自选"; active: root.only-stars; width: 60px; hit => {root.only-stars=!root.only-stars;root.action("filter","");} }
             }
-            if root.page==0 || root.page==3: Balance { equity: root.equity; available: root.available; pnl: root.pnl; positive: root.profit; }
+            if (root.page==0 && root.height > 570px) || root.page==3: Balance { equity: root.equity; available: root.available; pnl: root.pnl; positive: root.profit; }
             if root.page==3: Caption { text: root.extra; height: 25px; }
             if root.page==2: HorizontalLayout {
                 height: 38px; spacing: 6px;
@@ -190,11 +190,9 @@ export component MainWindow inherits Window {
                     text: root.page==0 ? "暂无匹配行情" : "暂无记录";
                     font-size: 15px; horizontal-alignment: center;
                 }
-                list := Flickable {
-                    content-width: self.width;
-                    content-height: max(self.height, root.rows.length * 64px);
-                    for row[i] in root.rows: Rectangle {
-                        y: i*64px; width: list.width; height: 64px;
+                list := ListView {
+                    for row in root.rows: Rectangle {
+                        height: 64px;
                         background: touch.pressed ? Colors.card : transparent;
                         touch := TouchArea { clicked => { root.action("select",row.key); } }
                         HorizontalLayout {
@@ -206,7 +204,7 @@ export component MainWindow inherits Window {
                             }
                             if root.page==0: Label { width: parent.width*0.26; text: row.value; horizontal-alignment: right; font-weight: 600; }
                             if root.page==0: Rectangle {
-                                width: 74px; height: 32px; border-radius: 7px;
+                                width: 74px; height: 32px; y: 16px; border-radius: 7px;
                                 background: row.up ? Colors.plus.transparentize(0.85) : Colors.minus.transparentize(0.85);
                                 Label { text: row.detail; color: row.up ? Colors.plus : Colors.minus; font-weight: 700; horizontal-alignment: center; }
                             }
@@ -239,9 +237,9 @@ export component MainWindow inherits Window {
                     }
                     Rectangle {
                         height: root.wide ? 285px : 193px;
-                        Image { width: parent.width - 56px; height: parent.height; source: root.chart; image-fit: fill; }
-                        Caption { y: 2px; height: 16px; text: root.chart-high; horizontal-alignment:right; }
-                        Caption { y: parent.height*0.69; height: 16px; text: root.chart-low; horizontal-alignment:right; }
+                        Image { x: 0px; width: parent.width - 56px; height: parent.height; source: root.chart; image-fit: fill; }
+                        Caption { x: parent.width - 56px; width: 56px; y: 2px; height: 16px; text: root.chart-high; horizontal-alignment:right; }
+                        Caption { x: parent.width - 56px; width: 56px; y: parent.height*0.69; height: 16px; text: root.chart-low; horizontal-alignment:right; }
                         pan-area := TouchArea {
                             property <length> last;
                             pointer-event(e) => { if (e.kind == down) { self.last = self.mouse-x; } }

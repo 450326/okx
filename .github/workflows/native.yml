@@ -49,6 +49,43 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Test native launch on iPhone simulators
+        run: bash ios/smoke.sh
+        timeout-minutes: 25
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Native-iPhone-preview
+          path: native/output/previews/*.png
+          retention-days: 7
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            native/target
+          key: native-linux-${{ hashFiles('native/Cargo.lock') }}
+      - run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          cargo test --release --locked --test core
+          cargo build --locked --release --bin okx-native
+          mkdir -p output
+          tar -C target/release -cJf output/OKX-Native-2.0.0-alpha-linux-x64.tar.xz okx-native
+          cd output && sha256sum *.tar.xz >SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Native-Linux
+          path: native/output/
+          retention-days: 14
+
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -80,9 +117,15 @@ jobs:
           if [ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ] || [ ! -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" ]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
           fi
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+          ndk=30.0.16248370
+          if [[ "${{ matrix.abi }}" == armeabi-v7a ]]; then
+            # No prebuilt Skia for ARMv7. Use NDK r27 headers compatible with the runner's libclang.
+            export FORCE_SKIA_BUILD=1
+            ndk=27.3.13750724
+          fi
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ndk"
           if [ ! -d "$ANDROID_NDK_HOME" ]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370"
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk"
           fi
           export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME" ANDROID_NDK="$ANDROID_NDK_HOME"
           bash android/build.sh ${{ matrix.abi }}
