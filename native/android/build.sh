@@ -15,7 +15,19 @@ tools="${ANDROID_BUILD_TOOLS:-$sdk/build-tools/36.0.0}"
 # cargo-ndk sets ANDROID_PLATFORM to minSdk. Slint's Java helper needs the compile SDK.
 export ANDROID_JAR="$sdk/platforms/android-36/android.jar"
 export ANDROID_BUILD_TOOLS_VERSION=36.0.0
-cargo ndk --platform 24 -t "$abi" -o "$stage/lib" build --locked --release --lib
+# rust-skia 0.157 builds against API 26. Keep cargo-ndk and the manifest in sync.
+minimum=$(sed -n 's/.*android:minSdkVersion="\([0-9]*\)".*/\1/p' android/AndroidManifest.xml)
+test "$minimum" -ge 26
+cargo ndk --platform "$minimum" -t "$abi" -o "$stage/lib" build --locked --release --lib
+so="$stage/lib/$abi/libokx_native.so"
+elf=$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -name llvm-readelf -print -quit)
+test -x "$elf"
+"$elf" --dyn-syms --wide "$so" | grep 'ANativeActivity_onCreate'
+"$elf" -d "$so"
+if "$elf" -d "$so" | grep -F 'libc++_shared.so'; then
+  echo "Missing bundled C++ runtime" >&2
+  exit 1
+fi
 "$tools/aapt2" compile --dir ../mobile/android-app/res -o "$stage/res.zip"
 "$tools/aapt2" link -o "$stage/raw.apk" -I "$sdk/platforms/android-36/android.jar" \
     --manifest android/AndroidManifest.xml "$stage/res.zip"
