@@ -10,10 +10,15 @@ for kind in 'Pro Max' 'Duo'; do
   if [[ -z "$id" && "$kind" == Duo ]]; then echo "Duo runtime unavailable"; continue; fi
   test -n "$id"
   xcrun simctl bootstatus "$id" -b
-  xcrun simctl install "$id" output/iphonesimulator/OKXNative.app
-  xcrun simctl launch "$id" com.okx.trading.nativeapp
+  xcrun simctl list devices | grep -F "$id"
+  for attempt in {1..8}; do
+    if xcrun simctl install "$id" output/iphonesimulator/OKXNative.app; then break; fi
+    sleep 5
+  done
+  launch=$(xcrun simctl launch --stdout=/tmp/okx.stdout --stderr=/tmp/okx.stderr "$id" com.okx.trading.nativeapp)
+  echo "$launch"
+  pid=${launch##*: }
   sleep 12
-  xcrun simctl spawn "$id" launchctl list | grep com.okx.trading.nativeapp | grep -E '^[0-9]+'
   if [[ "$kind" == Duo ]]; then
     for display in 3 1; do
       xcrun simctl io "$id" screenshot --display="$display" "output/previews/Duo-$display.png" || true
@@ -21,6 +26,11 @@ for kind in 'Pro Max' 'Duo'; do
     test -s output/previews/Duo-3.png || test -s output/previews/Duo-1.png
   else
     xcrun simctl io "$id" screenshot output/previews/Pro-Max.png
+  fi
+  if ! ps -p "$pid" -o comm= | grep -q 'OKXNative'; then
+    tail -n 50 /tmp/okx.stderr || true
+    echo "App exited before launch verification"
+    exit 1
   fi
   xcrun simctl shutdown "$id"
 done

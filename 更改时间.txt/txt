@@ -307,3 +307,7 @@ iPhone Duo 全屏包验证完成
  - native/src/desk.rs、lib.rs、market.rs、session.rs 与 ui/app.slint 接通五个原生页面、本机模拟、服务器模拟和直连会话，加入过期行情保护、委托确认及回报核对。Windows 运行后检查了手机比例截图，修正价格刻度位置并改用虚拟列表。
  - native/tests/core.rs 新增账本、订单、风控、密钥地址和存储回归。8 项离线测试通过。旧预测历史接口返回 410，改用 Data API v2 后 OKX 永续与现货、Binance、Coinbase 和预测市场五组公开行情、K 线和深度实测通过。未登录私人账户、未发出实盘订单。
  - iOS 设备与 Android ARM64 工具链已通过，ARMv7 源码编译调整为适合运行器的 NDK 头文件。新增 iOS 模拟器启动与 Linux 构建验证。
+
+2026.12.22
+ - native/src/store.rs、desk.rs 和 ui/app.slint 新增可选日期的本地快照预览与恢复，恢复前校验并备份当前模拟账户，保留交易所委托核对记录及偏好设置。委托占位改成单条 SQLite 语句。native/tests/core.rs 新增损坏快照拒绝及恢复隔离测试，9 项离线测试通过。
+ - native/src/main.rs 关闭 Windows 发行版的控制台窗口。.github/workflows/native.yml 补齐 Linux 字体和窗口开发库并加入虚拟屏幕启动检查，按提交隔离并发任务。native/ios/smoke.sh 增加模拟器安装重试、启动进程检查和错误日志，Bash 语法校验通过。上一轮 arm64 APK 结构检查通过。

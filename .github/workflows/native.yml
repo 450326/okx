@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: native-${{ github.ref }}
+  group: native-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 defaults:
   run:
@@ -75,8 +75,15 @@ jobs:
       - run: |
           rustup update stable --no-self-update
           rustup default stable
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev xvfb xauth fonts-noto-cjk
           cargo test --release --locked --test core
           cargo build --locked --release --bin okx-native
+          export OKX_NATIVE_HOME="$RUNNER_TEMP/smoke"
+          status=0
+          xvfb-run -a timeout 8s target/release/okx-native || status=$?
+          test "$status" = 124
+          test -s "$OKX_NATIVE_HOME/native-v1.sqlite3"
           mkdir -p output
           tar -C target/release -cJf output/OKX-Native-2.0.0-alpha-linux-x64.tar.xz okx-native
           cd output && sha256sum *.tar.xz >SHA256SUMS

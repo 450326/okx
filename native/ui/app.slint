@@ -116,6 +116,8 @@ export component MainWindow inherits Window {
     in property <string> available: "—";
     in property <string> pnl: "—";
     in property <string> backup;
+    in property <[string]> archives;
+    in property <bool> show-archives;
     in property <string> extra;
     in property <bool> profit;
     in property <string> symbol;
@@ -303,6 +305,7 @@ export component MainWindow inherits Window {
                     HorizontalLayout {
                         height: 41px; spacing: 6px;
                         Btn {title:"立即备份";hit=>{root.action("backup","");}}
+                        Btn {title:"恢复备份";hit=>{root.action("snapshots","");}}
                         Btn {title:"重置模拟盘";danger:true;hit=>{root.action("reset","");}}
                     }
                     Btn {title:root.light ? "切换为深色外观" : "切换为浅色外观";hit=>{root.action("theme","");}}
@@ -316,6 +319,22 @@ export component MainWindow inherits Window {
             HorizontalLayout {
                 height: 47px; spacing: 3px;
                 for title[i] in ["行情","交易","持仓","资产","设置"]: Btn {title:title;active:i==root.page;bare:true;size:14px;hit=>{root.action("page",i);}}
+            }
+        }
+    }
+    if root.show-archives: Rectangle {
+        background:#000a; TouchArea {}
+        Rectangle {
+            width: min(root.width - 26px,430px); height: min(root.height * 0.72,480px);
+            x:(parent.width - self.width)/2; y:(parent.height - self.height)/2;
+            border-radius:18px; background:Colors.card;
+            VerticalLayout {
+                padding:18px; spacing:12px;
+                Label {text:"选择本地备份";height:29px;font-size:19px;font-weight:700;}
+                ListView { vertical-stretch:1;
+                    for name[i] in root.archives: Btn { height:44px; title:name; bare:true; hit=>{root.action("restore",i);} }
+                }
+                Btn {title:"取消";height:42px;hit=>{root.action("dismiss","");}}
             }
         }
     }

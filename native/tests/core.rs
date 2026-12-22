@@ -214,3 +214,35 @@ fn public_feeds() {
         .collect();
     assert!(failures.is_empty(), "{failures:?}");
 }
+
+#[test]
+fn restore_only_replaces_simulation_and_rejects_broken_files() {
+    let dir = temp();
+    {
+        let mut store = Store::open(&dir).unwrap();
+        let mut b = Book::default();
+        b.place(long(), d("100")).unwrap();
+        store.set("book", &b).unwrap();
+        store.snapshot(true).unwrap();
+        let file = store.snapshots().unwrap().remove(0);
+        store.set("book", &Book::default()).unwrap();
+        store.reserve("test-id", "BTC").unwrap();
+        store.set("light", &true).unwrap();
+        let bad = dir.join("snapshots/native-20000101000000000.db");
+        fs::write(&bad, b"invalid").unwrap();
+        assert!(store.restore(&bad).is_err());
+        assert!(store
+            .get::<Book>("book")
+            .unwrap()
+            .unwrap()
+            .positions
+            .is_empty());
+        std::thread::sleep(std::time::Duration::from_millis(3));
+        assert_eq!(store.restore(&file).unwrap().positions.len(), 1);
+        assert_eq!(store.unresolved().unwrap()[0].0, "test-id");
+        assert_eq!(store.get::<bool>("light").unwrap(), Some(true));
+        let backup = store.snapshots().unwrap().remove(0);
+        assert!(store.preview(&backup).unwrap().positions.is_empty());
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

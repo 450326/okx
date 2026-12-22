@@ -64,6 +64,7 @@ enum Update {
 }
 enum Prompt {
     Trade(Operation),
+    Restore(std::path::PathBuf),
     Reset,
 }
 pub struct Desk {
@@ -91,6 +92,7 @@ pub struct Desk {
     backup_at: Instant,
     flash_at: Instant,
     prompt: Option<Prompt>,
+    archives: Vec<std::path::PathBuf>,
     busy: bool,
     confirm_at: Instant,
     account_at: Option<Instant>,
@@ -137,6 +139,7 @@ impl Desk {
             backup_at: time,
             flash_at: time,
             prompt: None,
+            archives: vec![],
             busy: false,
             confirm_at: time,
             account_at: None,
@@ -406,7 +409,7 @@ impl Desk {
         if self.session.is_some() && self.prompt.is_none() && time >= self.sync_at {
             self.sync(ui)?;
         }
-        if time >= self.backup_at {
+        if time >= self.backup_at && !ui.get_show_archives() && self.prompt.is_none() {
             self.backup_at = time + Duration::from_secs(600);
             self.store.snapshot(false)?;
             ui.set_backup(self.store.backup_note.clone().into());
@@ -833,6 +836,7 @@ impl Desk {
         }
         match action {
             "dismiss" => {
+                ui.set_show_archives(false);
                 self.prompt = None;
                 ui.set_dialog("".into());
                 ui.set_need_amount(false);
@@ -893,6 +897,39 @@ impl Desk {
                 ui.set_backup(self.store.backup_note.clone().into());
                 self.note(ui, "本地快照已校验");
             }
+            "snapshots" => {
+                ensure!(self.session.is_none(), "请先回到本地模拟");
+                let files = self.store.snapshots()?;
+                ensure!(!files.is_empty(), "尚无快照，请先备份");
+                let list = files
+                    .iter()
+                    .enumerate()
+                    .map(|(i, path)| {
+                        let n = path.file_name().unwrap().to_string_lossy();
+                        let label =
+                            chrono::NaiveDateTime::parse_from_str(&n[7..21], "%Y%m%d%H%M%S")
+                                .map(|t| time_label(t.and_utc().timestamp()))
+                                .unwrap_or_else(|_| n.into_owned());
+                        SharedString::from(format!("快照 {:02}    {}", i + 1, label))
+                    })
+                    .collect();
+                self.archives = files;
+                ui.set_archives(model(list));
+                ui.set_show_archives(true);
+            }
+            "restore" => {
+                ensure!(self.session.is_none(), "请先回到本地模拟");
+                let file = self
+                    .archives
+                    .get(arg.parse::<usize>()?)
+                    .context("快照已失效")?
+                    .clone();
+                let b = self.store.preview(&file)?;
+                ui.set_show_archives(false);
+                ui.set_dialog("恢复本地模拟账本".into());
+                ui.set_details(format!("余额 {} USDT · 持仓 {} · 挂单 {}\n恢复前会备份当前账本。仅替换模拟盘，持仓及挂单收到新行情后将重新撮合。", fmt(b.balance, 6), b.positions.len(), b.pending.len()).into());
+                self.prompt = Some(Prompt::Restore(file));
+            }
             "reset" => {
                 ensure!(self.session.is_none(), "请先回到本地模拟");
                 self.prompt = Some(Prompt::Reset);
@@ -947,8 +984,16 @@ impl Desk {
                 ui.set_need_amount(false);
                 ui.set_can_add(false);
                 match prompt {
+                    Prompt::Restore(file) => {
+                        ensure!(self.session.is_none(), "请先回到本地模拟");
+                        self.book = self.store.restore(&file)?;
+                        ui.set_backup(self.store.backup_note.clone().into());
+                        self.refresh_at = Instant::now();
+                        self.note(ui, "已恢复本地模拟账本");
+                    }
                     Prompt::Reset => {
                         self.store.snapshot(true)?;
+                        ui.set_backup(self.store.backup_note.clone().into());
                         self.persist(Book::default())?;
                         self.note(ui, "已重置本地模拟账户");
                     }

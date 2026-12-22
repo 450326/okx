@@ -59,17 +59,34 @@ impl Store {
             backup_note: String::new(),
         };
         if let Some(b) = s.get::<Book>("book")? {
-            ensure!(
-                b.positions
-                    .iter()
-                    .all(|p| p.order.qty > rust_decimal::Decimal::ZERO)
-                    && b.pending.iter().all(|o| o.limit.is_some()),
-                "账本校验失败，请恢复备份"
-            );
+            Self::check_book(&b)?;
         } else {
             s.set("book", &Book::default())?;
         }
         Ok(s)
+    }
+    fn check_book(b: &Book) -> Result<()> {
+        use rust_decimal::Decimal as D;
+        ensure!(
+            b.positions.len() + b.pending.len() <= 200 && b.sequence < u64::MAX,
+            "账本超出限制"
+        );
+        for pos in &b.positions {
+            ensure!(
+                pos.order.qty > D::ZERO
+                    && pos.entry > D::ZERO
+                    && pos.mark > D::ZERO
+                    && pos.margin >= D::ZERO
+                    && pos.order.id <= b.sequence
+                    && (1..=50).contains(&pos.order.leverage),
+                "持仓校验失败"
+            );
+        }
+        for order in &b.pending {
+            order.validate(order.limit.context("挂单缺少价格")?)?;
+            ensure!(order.id <= b.sequence, "挂单编号无效");
+        }
+        Ok(())
     }
     pub fn get<T: DeserializeOwned>(&self, k: &str) -> Result<Option<T>> {
         let text: Option<String> = self
@@ -84,16 +101,12 @@ impl Store {
         Ok(())
     }
     pub fn reserve(&self, id: &str, market: &str) -> Result<()> {
-        let unknown: i64 = self.db.query_row(
-            "SELECT count(*) FROM intent WHERE instrument=?1 AND result='pending'",
-            [market],
-            |r| r.get(0),
-        )?;
-        ensure!(unknown == 0, "上一笔回报未确认，请先同步订单");
-        self.db.execute(
-            "INSERT INTO intent VALUES(?1,?2,'pending',?3)",
+        let inserted = self.db.execute(
+            "INSERT INTO intent SELECT ?1,?2,'pending',?3
+             WHERE NOT EXISTS (SELECT 1 FROM intent WHERE instrument=?2 AND result='pending')",
             params![id, market, now()],
         )?;
+        ensure!(inserted == 1, "上一笔回报未确认，请先同步订单");
         Ok(())
     }
     pub fn finish(&self, id: &str, outcome: &str) -> Result<()> {
@@ -140,7 +153,17 @@ impl Store {
         result?;
         self.set("last-backup", &now())?;
         self.backup_note = format!("已验证 · {}", crate::time_label(now()));
+        for old in self.snapshots()?.iter().skip(28) {
+            fs::remove_file(old)?;
+        }
+        Ok(())
+    }
+    pub fn snapshots(&self) -> Result<Vec<PathBuf>> {
+        let dir = self.root.join("snapshots");
         let mut files = Vec::new();
+        if !dir.exists() {
+            return Ok(files);
+        }
         for f in fs::read_dir(&dir)? {
             let f = f?;
             if !f.file_type()?.is_file() {
@@ -156,9 +179,26 @@ impl Store {
             }
         }
         files.sort();
-        for old in files.iter().rev().skip(28) {
-            fs::remove_file(old)?;
-        }
-        Ok(())
+        files.reverse();
+        Ok(files)
+    }
+    // Restore only the simulated book. Never roll back the order intent journal.
+    pub fn preview(&self, file: &Path) -> Result<Book> {
+        ensure!(self.snapshots()?.iter().any(|p| p == file), "备份已失效");
+        let db = Connection::open_with_flags(file, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;")?;
+        let check: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+        ensure!(check == "ok", "备份校验失败");
+        let text: String =
+            db.query_row("SELECT value FROM kv WHERE key='book'", [], |r| r.get(0))?;
+        let book: Book = serde_json::from_str(&text)?;
+        Self::check_book(&book)?;
+        Ok(book)
+    }
+    pub fn restore(&mut self, file: &Path) -> Result<Book> {
+        let book = self.preview(file)?;
+        self.snapshot(true)?;
+        self.set("book", &book)?;
+        Ok(book)
     }
 }
