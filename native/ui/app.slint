@@ -289,7 +289,7 @@ export component MainWindow inherits Window {
                 VerticalLayout {
                     spacing: 10px;
                     Label { text: "数据与交易模式"; font-size: 17px; font-weight: 700; height: 38px; }
-                    Btn { title: root.mode==0 ? "本地模拟 · 已启用" : "退出当前会话，回到本地模拟"; active: root.mode==0; hit=>{root.action("local","");} }
+                    Btn { height:44px; title: root.mode==0 ? "本地模拟 · 已启用" : "退出当前会话，回到本地模拟"; active: root.mode==0; hit=>{root.action("local","");} }
                     HorizontalLayout {
                         height: 40px; spacing: 4px;
                         for title[i] in ["服务器","OKX 模拟","OKX 实盘"]: Btn {title:title; active:root.login-mode==i+1; danger:i==2;hit=>{root.action("login-mode",i+1);}}
@@ -308,7 +308,7 @@ export component MainWindow inherits Window {
                         Btn {title:"恢复备份";hit=>{root.action("snapshots","");}}
                         Btn {title:"重置模拟盘";danger:true;hit=>{root.action("reset","");}}
                     }
-                    Btn {title:root.light ? "切换为深色外观" : "切换为浅色外观";hit=>{root.action("theme","");}}
+                    Btn {height:44px;title:root.light ? "切换为深色外观" : "切换为浅色外观";hit=>{root.action("theme","");}}
                     Caption {height: 65px;wrap:word-wrap;text:"OKX Native  2.0.0 α    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
                 }
             }
@@ -349,7 +349,7 @@ export component MainWindow inherits Window {
                 Label { text:root.dialog; height:29px; font-size:19px; font-weight:700; }
                 Label { text:root.details; wrap:word-wrap; min-height:66px; color:Colors.dim; }
                 if root.need-amount: Field { value <=> root.amount;hint:"数量（留空全部平仓）";numeric:true; }
-                if root.can-add: Btn {title:"用上述金额追加逐仓保证金";active:true;hit=>{root.action("add","");}}
+                if root.can-add: Btn {height:44px;title:"用上述金额追加逐仓保证金";active:true;hit=>{root.action("add","");}}
                 HorizontalLayout {
                     height: 43px; spacing:8px;
                     Btn { title:"返回"; hit=>{root.action("dismiss","");} }

@@ -4,6 +4,35 @@
 
 > ⚠️ 实盘交易需自行承担风险，请先在 OKX 模拟环境验证。
 
+## Rust 原生版 2.0.0 Alpha
+
+本分支的 [native](native/) 使用 Rust 与 Slint，行情、图表、模拟账本和网络会话都在客户端运行。下方 v1.1.x 是原有稳定版。两者使用独立的数据目录，启动原生版不会导入或替换旧版数据。
+
+### 下载与安装
+
+打开 [原生版构建记录](https://github.com/450326/okx/actions/workflows/native.yml?query=branch%3Acodex%2Frust-native-mobile)，选择所需提交，在 Artifacts 下载对应压缩包，解压后对照同目录 SHA-256 校验文件。构建产物保留 14 天。这个分支不会更新正式发布页。
+
+| 平台 | 构建产物 | 使用方式 |
+| --- | --- | --- |
+| iPhone | `Native-iOS-unsigned-xcode-27` | 优先使用此包。解压外层 ZIP，用自己的签名工具为 IPA 签名并安装。最低目标 iOS 15.0，arm64。无需向仓库上传证书或账号。 |
+| iPhone 备用 | `Native-iOS-unsigned-macos-26` | 旧版 SDK 构建，安装方式相同。Duo 优先使用 Xcode 27 版本。 |
+| Android | `Native-Android-arm64-v8a` 或 `Native-Android-armeabi-v7a` | Android 8.0 起。大多数设备用 arm64，32 位 ARM 系统用 armeabi-v7a。CI 使用临时测试签名，跨构建可能无法覆盖安装。卸载会删除本地数据，包括快照。 |
+| Linux x64 | `Native-Linux` | 在 Ubuntu 24.04 上构建。解压后运行 `./okx-native`。桌面需要中文字体、Fontconfig、X11 或 Wayland 及 xkbcommon 运行库。 |
+
+### 首次使用
+
+1. 默认进入本地模拟盘，起始余额为 8,000 USDT。联网读取公开行情，无需自建服务器或 API 密钥。点击交易对查看 K 线和深度，点击持仓可部分平仓，点击挂单可撤销。
+2. 「设置」支持本机模拟、已有 HTTPS 后端模拟、OKX 模拟盘与实盘。联网账户只支持 OKX USDT 永续。切换交易模式前核对账户与数量单位，直连按合约张数下单。直连模式下需在交易所设置杠杆与止盈止损。
+3. 建议先用本地模拟或只读密钥。直连密钥只在当前会话使用，禁止使用带提现权限的密钥。直连写操作要求交易权限和单向持仓。订单回报未知时先核对交易所委托，客户端会阻止同一品种重复提交。
+4. 本地撮合、止盈止损与强平仅在应用运行且收到有效行情时工作。模拟结果不等于交易所成交，预测市场不自动结算。应用暂停、断网或退出期间不会代替服务器执行风控。
+5. 本机 SQLite 快照保存在应用数据目录中，运行期间约每 6 小时备份，最多保留 28 份。可在「设置」手动备份或按时间选择恢复。恢复前会先保存当前账本，只恢复本地模拟盘。快照不加密，也不防止设备丢失。请勿对外分享数据库或快照。
+
+### 开发验证
+
+在 `native` 目录执行 `cargo test --locked --test core`。单独执行 `cargo test --locked --test core -- --ignored --nocapture` 可测试公开行情。桌面端使用 `cargo run --locked --release --bin okx-native`，环境变量 `OKX_NATIVE_HOME` 可指定独立测试目录。移动端工具链及打包参数见 [工作流](.github/workflows/native.yml)、[iOS 脚本](native/ios/build.sh) 和 [Android 脚本](native/android/build.sh)。
+
+该版本仍处于试用阶段。尚未做全系列真机、私人账户及实盘成交验证。原有后端的注册、找回密码及其他管理功能仍需使用稳定版。
+
 ## 下载
 
 **桌面版 v1.1.1** 修复了 [#3](https://github.com/450326/okx/issues/3) 中的 OKX WebSocket 连接问题。生产与模拟交易都使用默认 443 端口，保留现有频道路径和模拟盘参数。[OKX 变更说明](https://www.okx.com/docs-v5/log_en/#upcoming-changes-websocket-port-8443-discontinuation)

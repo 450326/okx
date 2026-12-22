@@ -81,7 +81,7 @@ jobs:
           rustup update stable --no-self-update
           rustup default stable
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev xvfb xauth fonts-noto-cjk
+          sudo apt-get install -y --no-install-recommends libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libx11-dev xvfb xauth fonts-noto-cjk
           cargo test --release --locked --test core
           cargo build --locked --release --bin okx-native
           export OKX_NATIVE_HOME="$RUNNER_TEMP/smoke"

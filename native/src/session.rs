@@ -131,6 +131,9 @@ impl Session {
             perms.split(',').any(|p| p.trim() == "trade") && config[0]["posMode"] == "net_mode";
         Ok(session)
     }
+    pub fn can_trade(&self) -> bool {
+        self.writable
+    }
     pub fn label(&self) -> String {
         let name = match self.mode {
             1 => "服务器模拟",
@@ -207,9 +210,18 @@ impl Session {
         .enumerate()
         {
             let result = self.call(route, None)?;
+            if server {
+                ensure!(
+                    result["source"] == "simulation" && result["mode"] == "simulation",
+                    "账户类型发生变化，请重新连接"
+                );
+            }
             let rows = if server { &result["list"] } else { &result };
             for r in rows.as_array().context("无法读取列表")?.iter().take(100) {
                 let instrument = s(&r[if server { "symbol" } else { "instId" }]);
+                if !server && !instrument.ends_with("-USDT-SWAP") {
+                    continue;
+                }
                 let qty = dec(&r[if server {
                     "qty"
                 } else if kind == 0 {
@@ -221,7 +233,9 @@ impl Session {
                     continue;
                 }
                 let side = if kind == 0 && !server {
-                    if qty > D::ZERO {
+                    if r["posSide"] == "short" {
+                        "short".into()
+                    } else if qty > D::ZERO {
                         "long".into()
                     } else {
                         "short".into()

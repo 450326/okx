@@ -197,16 +197,21 @@ impl Desk {
             .unwrap_or_default();
         self.choose(ui, key);
     }
+    // Quantity means coins in simulation but contracts for direct exchange orders.
+    fn clear_order(ui: &MainWindow) {
+        ui.set_quantity("".into());
+        ui.set_tp("".into());
+        ui.set_sl("".into());
+        ui.set_limit_price("".into());
+        ui.set_amount("".into());
+    }
     fn choose(&mut self, ui: &MainWindow, key: String) {
         let tag = self.epoch.fetch_add(1, Ordering::Relaxed) + 1;
         self.selected = key;
         self.last_ws = None;
         self.offset = 0;
         self.bars.clear();
-        ui.set_quantity("".into());
-        ui.set_tp("".into());
-        ui.set_sl("".into());
-        ui.set_limit_price("".into());
+        Self::clear_order(ui);
         ui.set_levels(model(vec![]));
         self.details_at = Instant::now();
         if let Some(t) = self.tick() {
@@ -337,6 +342,7 @@ impl Desk {
             Update::Login(result) => {
                 self.set_busy(ui, false);
                 let (session, account) = result?;
+                Self::clear_order(ui);
                 ui.set_mode(session.mode);
                 ui.set_scope(session.label().into());
                 self.session = Some(session);
@@ -557,7 +563,12 @@ impl Desk {
         ui.set_pnl(fmt(a.pnl, 4).into());
         ui.set_profit(a.pnl >= D::ZERO);
         ui.set_extra(if self.session.is_some() {
-            "服务器返回的账户快照".into()
+            if ui.get_mode() == 1 {
+                "服务器模拟账户快照"
+            } else {
+                "OKX 账户快照 · 数量单位为张"
+            }
+            .into()
         } else {
             format!(
                 "占用 {}    冻结 {}    手续费 {}",
@@ -634,6 +645,10 @@ impl Desk {
 
 impl Desk {
     fn prepare(&mut self, ui: &MainWindow, long: bool) -> Result<()> {
+        ensure!(
+            self.session.as_ref().is_none_or(Session::can_trade),
+            "账户为只读，无法下单"
+        );
         let t = self.current(&self.selected)?;
         let swap = t.kind() == Kind::Swap;
         ensure!(
@@ -714,6 +729,10 @@ impl Desk {
         if ui.get_page() != 2 || ui.get_tab() == 2 {
             return Ok(());
         }
+        ensure!(
+            self.session.as_ref().is_none_or(Session::can_trade),
+            "账户为只读，无法操作"
+        );
         let close = ui.get_tab() == 0;
         let local;
         let a = if self.session.is_some() {
@@ -826,10 +845,21 @@ impl Desk {
         Ok(())
     }
     pub fn action(&mut self, ui: &MainWindow, action: &str, arg: &str) -> Result<()> {
+        if self.prompt.is_some() && !matches!(action, "dismiss" | "confirm" | "add") {
+            bail!("请先完成或取消确认")
+        }
         if self.busy
             && matches!(
                 action,
-                "connect" | "local" | "confirm" | "order" | "add" | "login-mode"
+                "connect"
+                    | "local"
+                    | "confirm"
+                    | "order"
+                    | "add"
+                    | "login-mode"
+                    | "restore"
+                    | "reset"
+                    | "select"
             )
         {
             bail!("正在同步账户，请稍候")
@@ -948,6 +978,7 @@ impl Desk {
                     self.session = None;
                     self.account = Account::default();
                     self.account_at = None;
+                    Self::clear_order(ui);
                     ui.set_mode(0);
                     ui.set_scope("本地模拟".into());
                     self.note(ui, "本地模拟盘已启用");

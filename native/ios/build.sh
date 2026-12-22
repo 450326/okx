@@ -19,7 +19,7 @@ cp ios/Info.plist "$app/"
 cp "${CARGO_TARGET_DIR:-target}/$target/release/okx-native" "$app/OKXNative"
 chmod 755 "$app/OKXNative"
 xcrun vtool -show-build "$app/OKXNative"
-xcrun lipo -verify_arch arm64 "$app/OKXNative"
+test "$(xcrun lipo -archs "$app/OKXNative")" = arm64
 icon=../frontend/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
 for scale in 2 3; do
   px=$((60 * scale))
