@@ -285,3 +285,8 @@ iPhone Duo 全屏包验证完成
 2026.12.22
 - backend/src/modules/ws/exchange-ws.service.ts 修复议题 #3，实盘和模拟盘 WebSocket 统一使用 WSS 默认 443 端口，保留 public、business、private 分流、模拟盘 brokerId 和币安地址。已确认修复前 6 个 OKX 地址均指向旧端口
 - backend/package.json 和 scripts/ws-url-selftest.ts 增加 8 项离线地址测试。desktop/package.json、Cargo.toml、Cargo.lock 对齐桌面版 1.1.1，.github/workflows/windows.yml、linux.yml 在桌面修复分支构建前运行地址测试，再验证安装包与服务启停，等待构建及实测结果
+
+2026.12.22
+- README.md 更新 Windows 与 Linux v1.1.1 的下载、安装和测试入口，保留 v1.1.0 历史下载与两个手机端安装包，提示手机端需要更新独立后端
+- 后端构建、前后端类型检查、8 项 WebSocket 地址测试、14 项离线交易逻辑测试及 37 项模拟盘自测通过。使用编译产物生成的 6 个 OKX 地址均在 TLS 443 连接成功，实盘与模拟盘收到 BTC-USDT 行情和 1 分钟 K 线，私有路径只验证握手，未登录或下单
+- GitHub Actions 50959677269 构建 Windows x64 并通过 WebView2 测试，本机解包复测启动、暂停重启和端口冲突通过。50959677240 构建 Linux 双架构，在 11 组系统和架构组合中完成 15 次安装包测试。下载并校验 Windows、Linux 全部 7 个安装包和 3 份校验文件，检查 3 种架构的内置后端均已去掉旧端口

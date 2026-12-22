@@ -4,19 +4,21 @@
 
 > ⚠️ 实盘交易需自行承担风险，请先在 OKX 模拟环境验证。
 
-## v1.1.0 下载
+## 下载
+
+**桌面版 v1.1.1** 修复了 [#3](https://github.com/450326/okx/issues/3) 中的 OKX WebSocket 连接问题。生产与模拟交易都使用默认 443 端口，保留现有频道路径和模拟盘参数。[OKX 变更说明](https://www.okx.com/docs-v5/log_en/#upcoming-changes-websocket-port-8443-discontinuation)
 
 | 平台 | 安装包 | 安装要求 | 文件校验 |
 | --- | --- | --- | --- |
-| Android | [通用 APK · 292.5 KiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Android-universal.apk) | 已签名，Android 7.0 起，系统 WebView 需要 Chromium 80 或更高版本 | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Android-universal.apk.sha256) |
-| iPhone | [未签名 IPA · 875 KiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-iOS-unsigned.ipa) | iOS 15.0 起，需先[自行签名](#iphone-自签安装)，请在签名前校验文件 | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-iOS-unsigned.ipa.sha256) |
-| Windows x64 | [安装程序 · 23.6 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-Setup-1.1.0.exe) | 自带后端，升级前请阅读[账户和旧版数据](#账户和旧版数据) | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-Setup-1.1.0.exe.sha256) |
-| Linux x64 | [DEB · 30.1 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.deb) · [RPM · 29.9 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.rpm) · [tar.xz · 30.0 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.tar.xz) | Intel / AMD 64 位电脑，[按发行版选择格式](#linux-桌面版) | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.sha256) |
-| Linux arm64 | [DEB · 28.9 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.deb) · [RPM · 28.7 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.rpm) · [tar.xz · 28.9 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.tar.xz) | ARM 64 位电脑，[按发行版选择格式](#linux-桌面版) | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.sha256) |
+| Windows x64 | [安装程序 · 23.5 MiB](https://github.com/450326/okx/releases/download/v1.1.1/OKX-Trading-Setup-1.1.1.exe) | 自带后端，升级前请阅读[账户和旧版数据](#账户和旧版数据) | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.1/OKX-Trading-Setup-1.1.1.exe.sha256) |
+| Linux x64 | [DEB · 30.1 MiB](https://github.com/450326/okx/releases/download/v1.1.1/OKX-Trading-1.1.1-Linux-x64.deb) · [RPM · 29.9 MiB](https://github.com/450326/okx/releases/download/v1.1.1/OKX-Trading-1.1.1-Linux-x64.rpm) · [tar.xz · 30.0 MiB](https://github.com/450326/okx/releases/download/v1.1.1/OKX-Trading-1.1.1-Linux-x64.tar.xz) | Intel / AMD 64 位电脑，[按发行版选择格式](#linux-桌面版) | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.1/OKX-Trading-1.1.1-Linux-x64.sha256) |
+| Linux arm64 | [DEB · 28.9 MiB](https://github.com/450326/okx/releases/download/v1.1.1/OKX-Trading-1.1.1-Linux-arm64.deb) · [RPM · 28.7 MiB](https://github.com/450326/okx/releases/download/v1.1.1/OKX-Trading-1.1.1-Linux-arm64.rpm) · [tar.xz · 28.9 MiB](https://github.com/450326/okx/releases/download/v1.1.1/OKX-Trading-1.1.1-Linux-arm64.tar.xz) | ARM 64 位电脑，[按发行版选择格式](#linux-桌面版) | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.1/OKX-Trading-1.1.1-Linux-arm64.sha256) |
+| Android v1.1.0 | [通用 APK · 292.5 KiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Android-universal.apk) | 已签名，Android 7.0 起，系统 WebView 需要 Chromium 80 或更高版本 | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Android-universal.apk.sha256) |
+| iPhone v1.1.0 | [未签名 IPA · 875 KiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-iOS-unsigned.ipa) | iOS 15.0 起，需先[自行签名](#iphone-自签安装)，请在签名前校验文件 | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-iOS-unsigned.ipa.sha256) |
 
-手机端需要能从手机访问的 HTTPS 后端。首次使用请按 [Android 配置说明](#android-通用-apk) 或 [iPhone 安装说明](#iphone-自签安装) 设置服务地址和后端允许的来源。Windows 与 Linux 桌面版内置的服务只接受本机连接。
+**手机端仍使用 v1.1.0。** 请将手机连接的独立后端更新至 v1.1.1，重新构建并重启服务。首次使用请按 [Android 配置说明](#android-通用-apk) 或 [iPhone 安装说明](#iphone-自签安装) 设置 HTTPS 地址和后端允许的来源。Windows 与 Linux 桌面版内置的服务只接受本机连接。
 
-[查看全平台发布说明与各安装包对应的源码](https://github.com/450326/okx/releases/tag/v1.1.0)
+[v1.1.1 发布说明](https://github.com/450326/okx/releases/tag/v1.1.1) · [v1.1.0 旧版与手机安装包](https://github.com/450326/okx/releases/tag/v1.1.0) · [Windows 构建验证](https://github.com/450326/okx/actions/runs/50959677269)
 
 ![首页](docs/screenshots/home.png)
 
@@ -241,16 +243,16 @@ Linux 使用 Rust 管理本地服务，GTK 3 和系统 WebKitGTK 负责显示窗
 运行 `uname -m` 查看架构。`x86_64` 选 `x64`，`aarch64` 选 `arm64`。下载一种格式的安装包和同架构的 `.sha256` 文件，放在同一目录下。以下命令以 x64 为例，ARM64 用户请将文件名中的 `x64` 改成 `arm64`。
 
 ```bash
-sha256sum --ignore-missing -c OKX-Trading-1.1.0-Linux-x64.sha256
+sha256sum --ignore-missing -c OKX-Trading-1.1.1-Linux-x64.sha256
 ```
 
 确认所选文件显示 `OK` 后再安装。每份清单覆盖同一架构的三种格式。RPM 未附带发行版签名。
 
 | 系统 | 安装命令 | 启动方式 |
 | --- | --- | --- |
-| Ubuntu、Debian | `sudo apt install ./OKX-Trading-1.1.0-Linux-x64.deb` | 应用菜单或 `okx-trading` |
-| Fedora | `sudo dnf install ./OKX-Trading-1.1.0-Linux-x64.rpm` | 应用菜单或 `okx-trading` |
-| Arch Linux、其他已安装所需系统库的桌面发行版 | `tar -xJf OKX-Trading-1.1.0-Linux-x64.tar.xz` | `./okx-trading/okx-trading` |
+| Ubuntu、Debian | `sudo apt install ./OKX-Trading-1.1.1-Linux-x64.deb` | 应用菜单或 `okx-trading` |
+| Fedora | `sudo dnf install ./OKX-Trading-1.1.1-Linux-x64.rpm` | 应用菜单或 `okx-trading` |
+| Arch Linux、其他已安装所需系统库的桌面发行版 | `tar -xJf OKX-Trading-1.1.1-Linux-x64.tar.xz` | `./okx-trading/okx-trading` |
 
 便携包需要保留整个解压目录。Arch Linux 使用 `webkit2gtk-4.1`，Ubuntu 和 Debian 使用 `libwebkit2gtk-4.1-0`，Fedora 使用 `webkit2gtk4.1`。Alpine 等使用 musl 的系统不能直接使用这些包。
 
@@ -258,7 +260,7 @@ sha256sum --ignore-missing -c OKX-Trading-1.1.0-Linux-x64.sha256
 
 - 窗口左上角可以暂停或启动后端，关闭窗口会停止服务。后端仅监听 `127.0.0.1:3000`，启动失败时请先检查端口占用。
 - 数据目录是 `$XDG_DATA_HOME/okx-trading`，默认在 `~/.local/share/okx-trading`。退出后请一起备份 `data/` 和 `runtime-secrets.json`，妥善保管密钥。后端日志在 `logs/backend.log`。Windows 数据不会自动迁移。
-- [初次发布构建](https://github.com/450326/okx/actions/runs/50838035308)在 Ubuntu 22.04 上验证了两种架构。[已发布包复测](https://github.com/450326/okx/actions/runs/50948433106)覆盖 Ubuntu 24.04、26.04，Debian 12、13 和 Fedora 44 的 x64 与 ARM64，以及 Arch Linux x64。测试在 GitHub 托管环境的 Xvfb 虚拟显示器中运行，检查登录页、健康接口、服务暂停和重启、退出清理、端口冲突。未逐一验证实体设备、显卡和 Wayland 会话。
+- [v1.1.1 构建与安装验证](https://github.com/450326/okx/actions/runs/50959677240)在 Ubuntu 22.04 上构建两种架构，复测覆盖 Ubuntu 24.04、26.04，Debian 12、13 和 Fedora 44 的 x64 与 ARM64，以及 Arch Linux x64。测试在 GitHub 托管环境的 Xvfb 虚拟显示器中运行，检查登录页、健康接口、服务暂停和重启、退出清理、端口冲突。未逐一验证实体设备、显卡和 Wayland 会话。
 
 #### 从源码构建
 
@@ -757,6 +759,9 @@ pnpm --dir backend run docs:check
 
 # 实盘交易逻辑离线回归，使用模拟 OKX 接口与隔离的 SQLite 数据库
 pnpm --dir backend run test:live
+
+# 交易所 WebSocket 地址回归测试（离线）
+pnpm --dir backend run test:ws
 
 # 后端类型检查 + 构建
 pnpm --dir backend exec tsc --noEmit
