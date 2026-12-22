@@ -281,3 +281,7 @@ iPhone Duo 全屏包验证完成
 2026.12.22
 - README.md 补齐四端技术栈和 Linux 数据目录、密钥备份、系统依赖、分架构安装、校验与手动发布流程，修正桌面端跨域来源说明，保留首页功能描述与风险提示
 - GitHub Actions 50948433106 使用公开 v1.1.0 安装包完成 11 组发行版与架构验证，15 次测试流程全部通过。覆盖 Ubuntu 24.04、26.04 的 DEB 和 tar.xz，Debian 12、13 的 DEB，Fedora 44 的 RPM（均为 x64 和 ARM64），以及 Arch Linux x64 便携包。使用 Xvfb 虚拟显示，未验证实际显卡或原生 Wayland。50948065702 重新构建 Ubuntu 22.04 双架构通过，普通推送已跳过正式发布
+
+2026.12.22
+- backend/src/modules/ws/exchange-ws.service.ts 修复议题 #3，实盘和模拟盘 WebSocket 统一使用 WSS 默认 443 端口，保留 public、business、private 分流、模拟盘 brokerId 和币安地址。已确认修复前 6 个 OKX 地址均指向旧端口
+- backend/package.json 和 scripts/ws-url-selftest.ts 增加 8 项离线地址测试。desktop/package.json、Cargo.toml、Cargo.lock 对齐桌面版 1.1.1，.github/workflows/windows.yml、linux.yml 在桌面修复分支构建前运行地址测试，再验证安装包与服务启停，等待构建及实测结果

@@ -2,7 +2,7 @@ name: Linux desktop
 
 on:
   push:
-    branches: ['codex/linux-*']
+    branches: ['codex/linux-*', 'codex/desktop-*']
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
@@ -51,6 +51,7 @@ jobs:
           for package in frontend backend desktop; do
             pnpm --dir "$package" install --frozen-lockfile --ignore-scripts
           done
+          pnpm --dir backend run test:ws
           pnpm --dir desktop run build:app
       - name: Compile, test WebKitGTK, package and verify
         working-directory: desktop
@@ -68,7 +69,7 @@ jobs:
           compression-level: 0
 
   verify:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    if: startsWith(github.ref, 'refs/heads/codex/desktop-') || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
     needs: build
     uses: ./.github/workflows/linux-compat.yml
     with:

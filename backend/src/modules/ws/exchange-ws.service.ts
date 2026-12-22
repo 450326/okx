@@ -219,20 +219,11 @@ export class ExchangeWsService {
       return 'wss://fstream.binance.com/ws';
     }
     if (exchange === 'okx') {
-      if (requiresAuth) {
-        return isTestnet
-          ? 'wss://wspap.okx.com:8443/ws/v5/private?brokerId=9999'
-          : 'wss://ws.okx.com:8443/ws/v5/private';
-      }
-      // OKX 的 candle 频道挂在 business 端点，而不是 public 端点。
-      if (channel.startsWith('candle')) {
-        return isTestnet
-          ? 'wss://wspap.okx.com:8443/ws/v5/business?brokerId=9999'
-          : 'wss://ws.okx.com:8443/ws/v5/business';
-      }
+      // 使用 WSS 默认端口 443。私有频道优先，K 线走 business。
+      const path = requiresAuth ? 'private' : channel.startsWith('candle') ? 'business' : 'public';
       return isTestnet
-        ? 'wss://wspap.okx.com:8443/ws/v5/public?brokerId=9999'
-        : 'wss://ws.okx.com:8443/ws/v5/public';
+        ? `wss://wspap.okx.com/ws/v5/${path}?brokerId=9999`
+        : `wss://ws.okx.com/ws/v5/${path}`;
     }
     throw new Error(`Exchange ${exchange} does not support WebSocket`);
   }
