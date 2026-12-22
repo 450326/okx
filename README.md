@@ -1,6 +1,8 @@
-# OKX Trading · 多交易所行情与模拟合约交易工作台：接入 **OKX / Binance / Coinbase** 实际行情，支持 K 线、盘口、成交、模拟开平仓、限价撮合、止盈止损、强平、资金流水和权益曲线，并把 **股票代币** 与加密货币分开展示。
+# OKX Trading · 多交易所行情与模拟合约交易工作台
 
-> ⚠️实盘交易需自行承担风险，请先在 OKX 模拟环境验证。
+接入 **OKX / Binance / Coinbase** 实际行情，支持 K 线、盘口、成交、模拟开平仓、限价撮合、止盈止损、强平、资金流水和权益曲线，并把 **股票代币** 与加密货币分开展示。
+
+> ⚠️ 实盘交易需自行承担风险，请先在 OKX 模拟环境验证。
 
 ## v1.1.0 下载
 
@@ -9,8 +11,8 @@
 | Android | [通用 APK · 292.5 KiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Android-universal.apk) | 已签名，Android 7.0 起，系统 WebView 需要 Chromium 80 或更高版本 | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Android-universal.apk.sha256) |
 | iPhone | [未签名 IPA · 875 KiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-iOS-unsigned.ipa) | iOS 15.0 起，需先[自行签名](#iphone-自签安装)，请在签名前校验文件 | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-iOS-unsigned.ipa.sha256) |
 | Windows x64 | [安装程序 · 23.6 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-Setup-1.1.0.exe) | 自带后端，升级前请阅读[账户和旧版数据](#账户和旧版数据) | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-Setup-1.1.0.exe.sha256) |
-| Linux x64 | [DEB · 30.1 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.deb) · [RPM · 29.9 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.rpm) · [tar.xz · 30.0 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.tar.xz) | Ubuntu 22.04+ / Debian 12+（glibc 2.35+），GTK3 + WebKitGTK 4.1；[安装说明](#linux-桌面版rust--gtk3--webkitgtk-41) | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.sha256) |
-| Linux arm64 | [DEB · 28.9 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.deb) · [RPM · 28.7 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.rpm) · [tar.xz · 28.9 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.tar.xz) | Ubuntu 22.04+ / Debian 12+ arm64（glibc 2.35+），GTK3 + WebKitGTK 4.1 | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.sha256) |
+| Linux x64 | [DEB · 30.1 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.deb) · [RPM · 29.9 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.rpm) · [tar.xz · 30.0 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.tar.xz) | Intel / AMD 64 位电脑，[按发行版选择格式](#linux-桌面版) | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-x64.sha256) |
+| Linux arm64 | [DEB · 28.9 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.deb) · [RPM · 28.7 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.rpm) · [tar.xz · 28.9 MiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.tar.xz) | ARM 64 位电脑，[按发行版选择格式](#linux-桌面版) | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Linux-arm64.sha256) |
 
 手机端需要能从手机访问的 HTTPS 后端。首次使用请按 [Android 配置说明](#android-通用-apk) 或 [iPhone 安装说明](#iphone-自签安装) 设置服务地址和后端允许的来源。Windows 与 Linux 桌面版内置的服务只接受本机连接。
 
@@ -69,7 +71,7 @@
 - 中文 / English / 日本語 / 한국어
 - 深色 / 浅色主题、计价货币切换
 - Windows 一键启动/停止脚本
-- Rust + WebView2 桌面壳、Android WebView 与 Capacitor iOS 构建
+- Windows 和 Linux 共用 Rust 后端管理逻辑，支持 Android WebView 与 Capacitor iOS 构建
 
 ## 截图
 
@@ -97,7 +99,8 @@
 | 前端 | Vue 3、Vite、Pinia、Vue Router、lightweight-charts、Socket.IO |
 | 后端 | NestJS 11、TypeScript、Axios、ws、Socket.IO |
 | 数据 | SQLite（`node:sqlite`）+ 金额最小单位；`prisma/schema.prisma` 仅为表结构参考，不参与构建与运行 |
-| 桌面 | Rust、Win32、WebView2、NSIS |
+| Windows | Rust、Win32、WebView2、NSIS |
+| Linux | Rust、GTK 3、WebKitGTK 4.1、DEB / RPM / tar.xz |
 | 移动端 | Android 系统 WebView、Capacitor iOS |
 | 测试 | `ts-node` 纯引擎自测（37 项，含预测盘交易） |
 
@@ -122,7 +125,7 @@
 │   ├── src/components/      # 图表、下单面板、币种图标等
 │   └── src/stores/          # 行情、订单、持仓、资产、模式
 ├── mobile/android-app/      # Android 客户端和资源
-├── desktop/                 # Rust 桌面程序与 Windows 打包
+├── desktop/                 # Rust 桌面程序与 Windows、Linux 打包
 ├── docs/screenshots/        # README 截图
 ├── scripts/                 # Android 打包与 Windows 启停脚本
 ├── start-dev.bat            # Windows 一键启动
@@ -229,48 +232,49 @@ pnpm --dir desktop run test:smoke
 - `desktop/release/` 下生成 `OKX-Trading-Setup-<版本>.exe` 和 `.sha256`，`windows-x64/` 是免安装目录。运行 `test:smoke` 前请退出已启动的桌面版，确保 3000 端口空闲。测试使用独立临时目录和隐藏窗口，检查登录页、健康接口、暂停、重启、退出与端口冲突。
 - `desktop\publish.bat` 将补丁版本号加一并重新构建。仅在设置 `GH_TOKEN` 时向 GitHub 发布安装包和校验文件。普通构建不会发布。
 
-### Linux 桌面版（Rust + GTK3 + WebKitGTK 4.1）
+### Linux 桌面版
 
-Linux 使用 Rust 桌面壳和系统 WebKitGTK，内置 Node.js 24.24.0 与编译后的 NestJS 交易后端，不依赖用户安装系统 Node。由 GitHub Actions 在 Ubuntu 22.04 x64 和 Ubuntu 22.04 ARM 上构建、运行 WebKitGTK 测试，并实际安装 DEB 后再次验证。
+Linux 使用 Rust 管理本地服务，GTK 3 和系统 WebKitGTK 负责显示窗口。安装包内置 Node.js 24.24.0、交易后端和前端页面，无需另装 Node.js。需要图形桌面、glibc 2.35 或更新版本，以及 WebKitGTK 4.1（版本 2.40 起）。系统库由发行版提供，首次安装可能需要额外下载依赖。
 
-- x64：`OKX-Trading-1.1.0-Linux-x64.deb` / `.rpm` / `.tar.xz` 与 `.sha256`
-- arm64：`OKX-Trading-1.1.0-Linux-arm64.deb` / `.rpm` / `.tar.xz` 与 `.sha256`
-- 系统要求：glibc 2.35+，GTK3，WebKitGTK 4.1（`libwebkit2gtk-4.1-0`）。已测试环境为 Ubuntu 22.04；未在真实 ARM 设备或各个桌面发行版上逐一验证。
+#### 选择安装包
 
-Ubuntu / Debian 安装：
+运行 `uname -m` 查看架构。`x86_64` 选 `x64`，`aarch64` 选 `arm64`。下载一种格式的安装包和同架构的 `.sha256` 文件，放在同一目录下。以下命令以 x64 为例，ARM64 用户请将文件名中的 `x64` 改成 `arm64`。
 
 ```bash
-sudo apt install ./OKX-Trading-1.1.0-Linux-x64.deb
-okx-trading
+sha256sum --ignore-missing -c OKX-Trading-1.1.0-Linux-x64.sha256
 ```
 
-Fedora / RHEL 系安装：
+确认所选文件显示 `OK` 后再安装。每份清单覆盖同一架构的三种格式。RPM 未附带发行版签名。
+
+| 系统 | 安装命令 | 启动方式 |
+| --- | --- | --- |
+| Ubuntu、Debian | `sudo apt install ./OKX-Trading-1.1.0-Linux-x64.deb` | 应用菜单或 `okx-trading` |
+| Fedora | `sudo dnf install ./OKX-Trading-1.1.0-Linux-x64.rpm` | 应用菜单或 `okx-trading` |
+| Arch Linux、其他已安装所需系统库的桌面发行版 | `tar -xJf OKX-Trading-1.1.0-Linux-x64.tar.xz` | `./okx-trading/okx-trading` |
+
+便携包需要保留整个解压目录。Arch Linux 使用 `webkit2gtk-4.1`，Ubuntu 和 Debian 使用 `libwebkit2gtk-4.1-0`，Fedora 使用 `webkit2gtk4.1`。Alpine 等使用 musl 的系统不能直接使用这些包。
+
+#### 运行与数据
+
+- 窗口左上角可以暂停或启动后端，关闭窗口会停止服务。后端仅监听 `127.0.0.1:3000`，启动失败时请先检查端口占用。
+- 数据目录是 `$XDG_DATA_HOME/okx-trading`，默认在 `~/.local/share/okx-trading`。退出后请一起备份 `data/` 和 `runtime-secrets.json`，妥善保管密钥。后端日志在 `logs/backend.log`。Windows 数据不会自动迁移。
+- [初次发布构建](https://github.com/450326/okx/actions/runs/50838035308)在 Ubuntu 22.04 上验证了两种架构。[已发布包复测](https://github.com/450326/okx/actions/runs/50948433106)覆盖 Ubuntu 24.04、26.04，Debian 12、13 和 Fedora 44 的 x64 与 ARM64，以及 Arch Linux x64。测试在 GitHub 托管环境的 Xvfb 虚拟显示器中运行，检查登录页、健康接口、服务暂停和重启、退出清理、端口冲突。未逐一验证实体设备、显卡和 Wayland 会话。
+
+#### 从源码构建
+
+在目标架构的 Linux 机器上使用 Node.js 24、pnpm 11、Rust 1.89 或更新版本。Ubuntu 22.04 可使用以下命令准备依赖、构建并运行测试。测试需要 3000 端口空闲。
 
 ```bash
-sudo dnf install ./OKX-Trading-1.1.0-Linux-x64.rpm
-okx-trading
-```
-
-便携包：
-
-```bash
-tar -xJf OKX-Trading-1.1.0-Linux-x64.tar.xz
-./okx-trading/okx-trading
-```
-
-数据默认写入 `$XDG_DATA_HOME/okx-trading`（未设置时为 `~/.local/share/okx-trading`），不依赖 Windows 路径。旧版 Windows 数据不会自动迁移。
-
-本地构建（Ubuntu 22.04 或兼容环境）：
-
-```bash
-pnpm --dir frontend install --frozen-lockfile --ignore-scripts
-pnpm --dir backend install --frozen-lockfile --ignore-scripts
-pnpm --dir desktop install --frozen-lockfile --ignore-scripts
+sudo apt update
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev desktop-file-utils rpm cpio xz-utils curl python3 xvfb xauth dbus-x11
+for package in frontend backend desktop; do
+  pnpm --dir "$package" install --frozen-lockfile --ignore-scripts
+done
 pnpm --dir desktop run build:app
 bash desktop/linux/build.sh --test
 ```
 
-云端构建工作流见 `.github/workflows/linux.yml`，成功运行记录：[GitHub Actions 50838035308](https://github.com/450326/okx/actions/runs/50838035308)。Linux 构建产物由工作流追加到 v1.1.0 发布页。
+产物保存在 `desktop/release/linux-x64/` 或 `desktop/release/linux-arm64/`。开发分支构建仅生成临时产物。可在 Actions 中运行 **Linux package compatibility** 复测当前发布包。需要发布新版本时，先准备好与 `desktop/package.json` 版本匹配的 GitHub Release，再从 `main` 手动运行 **Linux desktop** 并勾选 `publish`。两种架构的构建与安装验证全部通过后才会上传缺少的文件。已有同名文件的摘要不一致时，发布会停止。
 
 ### Android 通用 APK
 
@@ -278,7 +282,7 @@ bash desktop/linux/build.sh --test
 
 - 需要启用支持 Chromium 80 或以上的 WebView，建议更新到设备支持的最新版本。部分旧设备需要更新系统浏览器或 WebView 提供程序。仅支持能运行 Android APK 的系统。
 - 第一次打开，在「服务地址设置」填写自己可信的 HTTPS 交易后端，例如 `https://api.example.com/api/v1`。可直接输入域名。应先测试连接再保存，更换地址后要重新登录。安卓安装包不接受明文 HTTP 或无效的 TLS 证书。
-- 在后端的 `CORS_ORIGINS` 中追加 `https://appassets.androidplatform.net`，保留已有的客户端来源。请使用手机可访问的独立服务，Windows 桌面版自带后端只监听本机。连接局域网服务器时，Android 17 及以上可在设置页申请[本地网络权限](https://developer.android.com/privacy-and-security/local-network-permission)。
+- 在后端的 `CORS_ORIGINS` 中追加 `https://appassets.androidplatform.net`，保留已有的客户端来源。请使用手机可访问的独立服务，Windows 与 Linux 桌面版的内置后端都只监听本机。连接局域网服务器时，Android 17 及以上可在设置页申请[本地网络权限](https://developer.android.com/privacy-and-security/local-network-permission)。
 - Android 客户端用独立的 Java Activity 加载随包构建的 Vue 页面。横竖屏和折叠屏切换保留当前页面，系统栏、摄像头开孔、手势区和软键盘由原生窗口预留空间。
 
 #### 从源码构建
@@ -301,7 +305,7 @@ Windows 首次构建会在当前用户目录的 `.android/okx-trading/` 下创�
 1. 用 SHA-256 核对 `frontend/ios/App/output/OKX-Trading-1.1.0-iOS-unsigned.ipa` 和同名 `.sha256` 文件。校验针对重签前的文件。
 2. 在 Windows 上可使用 [Sideloadly](https://sideloadly.io/) 将 IPA 安装到自己的设备。连接并信任 iPhone，在软件中选择设备、载入 IPA，用自己的 Apple 账户签名并安装。让签名工具同时签名内嵌的 Capacitor 和 Cordova 框架。无需上传 App Store。
 3. 若系统要求，在「设置 → 通用 → VPN 与设备管理」中信任自己的开发者身份。iOS 16 及以上如有提示，在「设置 → 隐私与安全性」中启用[开发者模式](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)。[免费个人团队](https://developer.apple.com/help/account/basics/about-your-developer-account)的描述文件有效期为 7 天，到期前需重新签名。
-4. 在登录页打开「服务地址设置」，输入手机可访问的后端 HTTPS 地址并测试。后端 `CORS_ORIGINS` 要包含 `capacitor://localhost`。手机上的 `localhost` 指向手机本身。Windows 桌面版内置服务只监听本机，不能直接用作手机后端。
+4. 在登录页打开「服务地址设置」，输入手机可访问的后端 HTTPS 地址并测试。后端 `CORS_ORIGINS` 要包含 `capacitor://localhost`。手机上的 `localhost` 指向手机本身。Windows 与 Linux 桌面版的内置服务都只监听本机，不能直接用作手机后端。
 
 ### iOS 本地构建（macOS）
 
@@ -511,7 +515,7 @@ PUT /api/v1/account/mode { "mode": "simulation" | "live" | "live_readonly" | "li
 - `CORS_ORIGINS`（逗号分隔）是唯一白名单来源；未配置时只有非生产环境放行本地前端（`http://localhost:5173` / `http://127.0.0.1:5173`，以及 4173 预览端口），生产环境默认不放行任何跨域来源
 - 未命中白名单的请求直接返回 `403`（`code=4030`），而不是只让浏览器忽略响应头——避免跨站请求「读不到响应但副作用已经发生」
 - 无 `Origin` 的请求（curl、服务端调用、同源）始终放行；不再使用 `Access-Control-Allow-Origin: *`
-- 桌面端使用 WebView2 虚拟主机，HTTP 接口仅允许 `https://okx.localhost` 跨域访问，后端只监听 `127.0.0.1`。
+- 桌面端的后端只监听 `127.0.0.1`。Windows 的 HTTP 跨域来源限定为 `https://okx.localhost`，Linux 限定为 `okx://localhost`。
 - 响应不带 cookie 凭据（`credentials: false`）：接口认证依赖 `Authorization` 头，token 不会被浏览器自动携带
 - 注销会自增 `token_version` 并撤销全部 refresh token，已签发 access token 立即失效
 - 登录限流：同 IP + 邮箱 10 分钟内失败 5 次，锁定 15 分钟（返回 429）

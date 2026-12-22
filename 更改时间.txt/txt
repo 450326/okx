@@ -277,3 +277,7 @@ iPhone Duo 全屏包验证完成
 2026.12.22
 - GitHub Actions 50948065637 用原发布附件完成 x64、ARM64 的 Ubuntu 24.04（DEB 和便携包）、Debian 12（DEB）、Fedora 44（RPM）共 6 组安装验证，登录页、健康接口、暂停与重启、退出清理和端口冲突均通过。两架构清单列出的 6 个发布包在本机复核通过，发布脚本通过首次上传、重复运行、补缺、远程冲突和损坏文件 5 项模拟测试
 - .github/workflows/linux-compat.yml、desktop/linux/distro.sh 增加 Ubuntu 26.04、Debian 13 和 Arch Linux x64 便携包测试，待云端复核。.github/workflows/linux.yml 跳过仅改说明、截图及发行版验证脚本的重复构建
+
+2026.12.22
+- README.md 补齐四端技术栈和 Linux 数据目录、密钥备份、系统依赖、分架构安装、校验与手动发布流程，修正桌面端跨域来源说明，保留首页功能描述与风险提示
+- GitHub Actions 50948433106 使用公开 v1.1.0 安装包完成 11 组发行版与架构验证，15 次测试流程全部通过。覆盖 Ubuntu 24.04、26.04 的 DEB 和 tar.xz，Debian 12、13 的 DEB，Fedora 44 的 RPM（均为 x64 和 ARM64），以及 Arch Linux x64 便携包。使用 Xvfb 虚拟显示，未验证实际显卡或原生 Wayland。50948065702 重新构建 Ubuntu 22.04 双架构通过，普通推送已跳过正式发布
