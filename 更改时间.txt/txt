@@ -294,3 +294,7 @@ iPhone Duo 全屏包验证完成
 2026.12.22
  - native/ 新建独立 Rust 与 Slint 工程，加入本地模拟账本、委托、止盈止损及保证金计算。与 v1.1.1 的用户数据和应用标识隔离。
  - native/ios、native/android 与 .github/workflows/native.yml 增加未签名 IPA 及分架构 APK 构建。已检查两个 Bash 脚本语法，Cargo 已锁定依赖，首次交叉编译用于验证工具链，界面与业务连接仍在开发。
+
+2026.12.22
+ - native/src/market.rs、store.rs、session.rs 接入行情、K 线、深度、WebSocket、SQLite 快照、OKX 签名和独立后端的模拟盘接口，敏感凭据只保存在当前会话。Windows GNU 版通过编译，未连接真实账户。
+ - 首次 Actions 的 iOS 工具链验证通过，安卓 cargo-ndk 4 的 -p 指定包名，改用 --platform 设置最低 API 等级并重试。此阶段产物仅供构建验证。

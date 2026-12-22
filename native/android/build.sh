@@ -12,7 +12,7 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 sdk="${ANDROID_HOME:?Install Android SDK}"
 tools="${ANDROID_BUILD_TOOLS:-$sdk/build-tools/36.0.0}"
-cargo ndk -p 24 -t "$abi" -o "$stage/lib" build --locked --release --lib
+cargo ndk --platform 24 -t "$abi" -o "$stage/lib" build --locked --release --lib
 "$tools/aapt2" compile --dir ../mobile/android-app/res -o "$stage/res.zip"
 "$tools/aapt2" link -o "$stage/raw.apk" -I "$sdk/platforms/android-36/android.jar" \
     --manifest android/AndroidManifest.xml "$stage/res.zip"

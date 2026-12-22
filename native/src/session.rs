@@ -1,0 +1,390 @@
+//! Private requests are session-only. Never send exchange secrets to a configurable URL.
+use crate::{
+    book::{fmt, Kind, Order},
+    market::{client, dec, encoded, response, s, OKX},
+};
+use anyhow::{bail, ensure, Context, Result};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use hmac::{Hmac, Mac};
+use rust_decimal::Decimal as D;
+use serde_json::{json, Value as V};
+use sha2::Sha256;
+use zeroize::ZeroizeOnDrop;
+
+#[derive(Clone, ZeroizeOnDrop)]
+pub struct Session {
+    pub mode: i32,
+    endpoint: String,
+    key: String,
+    secret: String,
+    pass: String,
+    writable: bool,
+}
+#[derive(Clone, Default)]
+pub struct Item {
+    pub id: String,
+    pub title: String,
+    pub caption: String,
+    pub detail: String,
+    pub value: String,
+    pub gain: bool,
+}
+#[derive(Default)]
+pub struct Account {
+    pub equity: D,
+    pub available: D,
+    pub pnl: D,
+    pub positions: Vec<Item>,
+    pub orders: Vec<Item>,
+    pub history: Vec<Item>,
+}
+#[derive(Clone)]
+pub enum Operation {
+    Open(Order),
+    Close(String, Option<D>),
+    Cancel(String),
+    Margin(String, D),
+    Sync,
+}
+pub fn base(value: &str) -> Result<String> {
+    let url = url::Url::parse(value.trim())?;
+    ensure!(
+        url.scheme() == "https"
+            && url.has_host()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none(),
+        "服务地址必须为有效的 HTTPS 地址"
+    );
+    let root = url.as_str().trim_end_matches('/');
+    Ok(if root.ends_with("/api/v1") {
+        root.into()
+    } else {
+        format!("{root}/api/v1")
+    })
+}
+fn sign(secret: &str, prehash: &str) -> String {
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC key");
+    mac.update(prehash.as_bytes());
+    STANDARD.encode(mac.finalize().into_bytes())
+}
+impl Session {
+    pub fn login(
+        mode: i32,
+        endpoint: String,
+        key: String,
+        secret: String,
+        pass: String,
+    ) -> Result<Self> {
+        ensure!(
+            (1..=3).contains(&mode) && !key.is_empty() && !secret.is_empty(),
+            "请完整填写登录信息"
+        );
+        if mode == 1 {
+            let endpoint = base(&endpoint)?;
+            let login = |route: &str, payload: V| {
+                response(
+                    client().post(&format!("{endpoint}/auth/{route}")),
+                    Some(&payload.to_string()),
+                )
+            };
+            let mut data = login("login", json!({"email":key,"password":secret}))?;
+            if data["data"]["twoFactorRequired"] == true {
+                ensure!(!pass.is_empty(), "请填写动态验证码");
+                data = login(
+                    "2fa/verify",
+                    json!({"challengeToken":data["data"]["challengeToken"],"code":pass}),
+                )?;
+            }
+            let token = s(&data["data"]["accessToken"]);
+            ensure!(!token.is_empty(), "登录未返回凭证");
+            return Ok(Self {
+                mode,
+                endpoint,
+                key: token,
+                secret: String::new(),
+                pass: String::new(),
+                writable: true,
+            });
+        }
+        ensure!(!pass.is_empty(), "请填写 Passphrase");
+        let mut session = Self {
+            mode,
+            endpoint: OKX.into(),
+            key,
+            secret,
+            pass,
+            writable: false,
+        };
+        let config = session.call("/api/v5/account/config", None)?;
+        let perms = s(&config[0]["perm"]);
+        ensure!(
+            !perms.split(',').any(|p| p.trim() == "withdraw"),
+            "请使用不含提现权限的密钥"
+        );
+        ensure!(
+            perms.split(',').any(|p| p.trim() == "read_only"),
+            "需要读取权限"
+        );
+        session.writable =
+            perms.split(',').any(|p| p.trim() == "trade") && config[0]["posMode"] == "net_mode";
+        Ok(session)
+    }
+    pub fn label(&self) -> String {
+        let name = match self.mode {
+            1 => "服务器模拟",
+            2 => "OKX 模拟盘",
+            _ => "OKX 实盘",
+        };
+        format!("{name}{}", if self.writable { "" } else { " · 只读" })
+    }
+    fn call(&self, path: &str, body: Option<V>) -> Result<V> {
+        let method = if body.is_some() { "POST" } else { "GET" };
+        let text = body.map(|v| v.to_string());
+        let mut req = client().request(method, &format!("{}{path}", self.endpoint));
+        if self.mode == 1 {
+            req = req
+                .set("Authorization", &format!("Bearer {}", self.key))
+                .set("X-Simulation-Overlay", "1");
+        } else {
+            let stamp = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+            let sig = sign(
+                &self.secret,
+                &format!("{stamp}{method}{path}{}", text.as_deref().unwrap_or("")),
+            );
+            req = req
+                .set("OK-ACCESS-KEY", &self.key)
+                .set("OK-ACCESS-SIGN", &sig)
+                .set("OK-ACCESS-PASSPHRASE", &self.pass)
+                .set("OK-ACCESS-TIMESTAMP", &stamp);
+            if self.mode == 2 {
+                req = req.set("x-simulated-trading", "1");
+            }
+        }
+        let v = response(req, text.as_deref())?;
+        ensure!(!v["data"].is_null(), "服务未返回数据");
+        Ok(v["data"].clone())
+    }
+    pub fn account(&self) -> Result<Account> {
+        let server = self.mode == 1;
+        let mut a = Account::default();
+        let assets = self.call(
+            if server {
+                "/account/assets"
+            } else {
+                "/api/v5/account/balance?ccy=USDT"
+            },
+            None,
+        )?;
+        if server {
+            ensure!(
+                assets["source"] == "simulation",
+                "服务器没有返回模拟账户，已拒绝"
+            );
+            a.equity = dec(&assets["equity"]);
+            a.available = dec(&assets["availableBalance"]);
+            a.pnl = dec(&assets["unrealizedPnl"]);
+        } else {
+            let coin = assets[0]["details"]
+                .as_array()
+                .and_then(|rows| rows.iter().find(|r| r["ccy"] == "USDT"))
+                .context("未找到 USDT 余额")?;
+            a.equity = dec(&coin["eq"]);
+            a.available = dec(&coin["availEq"]);
+            a.pnl = dec(&coin["upl"]);
+        }
+        for (kind, route) in if server {
+            ["/positions", "/orders/open", "/orders/history"]
+        } else {
+            [
+                "/api/v5/account/positions?instType=SWAP",
+                "/api/v5/trade/orders-pending?instType=SWAP",
+                "/api/v5/trade/orders-history?instType=SWAP&limit=40",
+            ]
+        }
+        .iter()
+        .enumerate()
+        {
+            let result = self.call(route, None)?;
+            let rows = if server { &result["list"] } else { &result };
+            for r in rows.as_array().context("无法读取列表")?.iter().take(100) {
+                let instrument = s(&r[if server { "symbol" } else { "instId" }]);
+                let qty = dec(&r[if server {
+                    "qty"
+                } else if kind == 0 {
+                    "pos"
+                } else {
+                    "sz"
+                }]);
+                if qty.is_zero() {
+                    continue;
+                }
+                let side = if kind == 0 && !server {
+                    if qty > D::ZERO {
+                        "long".into()
+                    } else {
+                        "short".into()
+                    }
+                } else {
+                    s(&r["side"])
+                };
+                let raw = s(&r[if server {
+                    "id"
+                } else if kind == 0 {
+                    "posId"
+                } else {
+                    "ordId"
+                }]);
+                let pnl = dec(&r[if server { "unrealizedPnl" } else { "upl" }]);
+                let category = s(&r[if server { "status" } else { "state" }]);
+                let mut item = Item {
+                    id: raw,
+                    title: instrument.clone(),
+                    caption: format!(
+                        "{} · {} {}",
+                        side,
+                        qty.abs(),
+                        if server { "币" } else { "张" }
+                    ),
+                    detail: category,
+                    value: s(&r[if server { "price" } else { "px" }]),
+                    gain: pnl >= D::ZERO,
+                };
+                if kind == 0 {
+                    item.detail = format!(
+                        "均价 {}",
+                        s(&r[if server { "entryPrice" } else { "avgPx" }])
+                    );
+                    item.value = fmt(pnl, 4);
+                    if !server {
+                        item.id =
+                            format!("{instrument}|{}|{qty}|{}", s(&r["mgnMode"]), s(&r["posId"]));
+                    }
+                    a.positions.push(item);
+                } else if kind == 1 {
+                    if !server {
+                        item.id = format!("{instrument}|{}", item.id);
+                    }
+                    a.orders.push(item)
+                } else {
+                    a.history.push(item);
+                }
+            }
+        }
+        Ok(a)
+    }
+    pub fn execute(&self, op: &Operation, client_id: &str) -> Result<()> {
+        ensure!(self.writable, "只读模式。交易需要单向持仓和交易权限");
+        if self.mode == 1 {
+            let (url, body) = match op {
+                Operation::Open(o) => {
+                    ensure!(
+                        o.kind == Kind::Swap && o.market.starts_with("0:"),
+                        "服务器模式仅支持 OKX 合约"
+                    );
+                    (
+                        "/orders".into(),
+                        json!({"mode":"simulation","symbol":&o.market[2..],"side":if o.long{"long"}else{"short"},
+                    "action":"open","orderType":if o.limit.is_some(){"limit"}else{"market"},"qty":o.qty,"leverage":o.leverage,
+                    "marginMode":if o.cross{"cross"}else{"isolated"},"price":o.limit,"takeProfitPrice":o.tp,"stopLossPrice":o.sl}),
+                    )
+                }
+                Operation::Close(id, q) => (
+                    format!("/positions/{}/close", encoded(id)),
+                    json!({"mode":"simulation","qty":q}),
+                ),
+                Operation::Cancel(id) => (
+                    format!("/orders/{}/cancel", encoded(id)),
+                    json!({"mode":"simulation"}),
+                ),
+                Operation::Margin(id, value) => (
+                    format!("/positions/{}/margin", encoded(id)),
+                    json!({"mode":"simulation","amount":value}),
+                ),
+                _ => return Ok(()),
+            };
+            self.call(&url, Some(body))?;
+            return Ok(());
+        }
+        let (route, body) = match op {
+            Operation::Open(o) => {
+                ensure!(
+                    o.kind == Kind::Swap
+                        && o.market.starts_with("0:")
+                        && o.tp.is_none()
+                        && o.sl.is_none(),
+                    "交易所直连仅支持 OKX 永续，止盈止损请在交易所配置"
+                );
+                let instrument = &o.market[2..];
+                let margin = if o.cross { "cross" } else { "isolated" };
+                let leverage = self.call(
+                    &format!(
+                        "/api/v5/account/leverage-info?instId={}&mgnMode={margin}",
+                        encoded(instrument)
+                    ),
+                    None,
+                )?;
+                ensure!(
+                    dec(&leverage[0]["lever"]) == D::from(o.leverage),
+                    "请将杠杆设置为交易所现有倍数"
+                );
+                let active = self.call(
+                    &format!("/api/v5/account/positions?instId={}", encoded(instrument)),
+                    None,
+                )?;
+                ensure!(
+                    !active.as_array().context("持仓数据缺失")?.iter().any(|p| {
+                        let q = dec(&p["pos"]);
+                        !q.is_zero() && (q > D::ZERO) != o.long
+                    }),
+                    "存在反向持仓，请先平仓"
+                );
+                let mut data = json!({"instId":instrument,"tdMode":margin,"clOrdId":client_id,"sz":o.qty.to_string(),
+                    "side":if o.long{"buy"}else{"sell"},"ordType":if o.limit.is_some(){"limit"}else{"market"}});
+                if let Some(px) = o.limit {
+                    data["px"] = json!(px.to_string());
+                }
+                ("/api/v5/trade/order", data)
+            }
+            Operation::Close(value, size) => {
+                let parts: Vec<_> = value.split('|').collect();
+                ensure!(parts.len() == 4, "持仓已更新");
+                let original = parts[2].parse::<D>()?;
+                let qty = size.unwrap_or(original.abs());
+                ensure!(qty > D::ZERO && qty <= original.abs(), "请核对平仓张数");
+                (
+                    "/api/v5/trade/order",
+                    json!({"instId":parts[0],"tdMode":parts[1],"reduceOnly":true,"ordType":"market",
+                    "clOrdId":client_id,"sz":qty.to_string(),"side":if original>D::ZERO{"sell"}else{"buy"}}),
+                )
+            }
+            Operation::Cancel(value) => {
+                let (sym, id) = value.split_once('|').context("订单标识无效")?;
+                (
+                    "/api/v5/trade/cancel-order",
+                    json!({"instId":sym,"ordId":id}),
+                )
+            }
+            _ => bail!("请在交易所管理保证金"),
+        };
+        let result = self.call(route, Some(body))?;
+        ensure!(
+            result[0]["sCode"] == "0" && !s(&result[0]["ordId"]).is_empty(),
+            "未获交易所成功回报"
+        );
+        Ok(())
+    }
+    pub fn find_order(&self, id: &str, market: &str) -> Result<bool> {
+        ensure!(self.mode >= 2, "仅用于 OKX 直连");
+        let list = self.call(
+            &format!(
+                "/api/v5/trade/order?instId={}&clOrdId={}",
+                encoded(market),
+                encoded(id)
+            ),
+            None,
+        )?;
+        Ok(s(&list[0]["clOrdId"]) == id)
+    }
+}

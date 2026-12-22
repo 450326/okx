@@ -1,0 +1,369 @@
+use crate::book::{number, Kind};
+use anyhow::{bail, ensure, Context, Result};
+use rust_decimal::Decimal as D;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value as V};
+use std::{
+    io::Read,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc::Sender,
+        Arc,
+    },
+    time::Duration,
+};
+use tungstenite::{stream::MaybeTlsStream, Message};
+
+pub const BARS: [&str; 7] = ["1m", "5m", "15m", "30m", "1H", "4H", "1D"];
+pub const SOURCES: [&str; 5] = ["OKX 永续", "OKX 现货", "Binance", "Coinbase", "预测市场"];
+pub const OKX: &str = "https://www.okx.com";
+pub fn client() -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .redirects(0)
+        .timeout(Duration::from_secs(12))
+        .build()
+}
+pub fn response(r: ureq::Request, body: Option<&str>) -> Result<V> {
+    let reply = match body {
+        Some(text) => r.set("Content-Type", "application/json").send_string(text),
+        None => r.call(),
+    };
+    let res = match reply {
+        Ok(v) => v,
+        Err(ureq::Error::Status(code, _)) => bail!("HTTP {code}，请检查服务和权限"),
+        Err(ureq::Error::Transport(_)) => bail!("网络连接失败，请检查网络与证书"),
+    };
+    ensure!(res.status() / 100 == 2, "服务未返回成功状态");
+    let v: V = serde_json::from_reader(res.into_reader().take(12 * 1024 * 1024))
+        .context("数据格式不匹配")?;
+    if let Some(code) = v.get("code") {
+        ensure!(
+            code == "0" || code == 0,
+            "接口返回错误 {} · {}",
+            s(code),
+            s(&v["message"])
+        );
+    }
+    Ok(v)
+}
+fn get(url: &str) -> Result<V> {
+    response(client().get(url), None)
+}
+pub fn s(v: &V) -> String {
+    match v {
+        V::String(a) => a.clone(),
+        V::Number(a) => a.to_string(),
+        _ => String::new(),
+    }
+}
+pub fn dec(v: &V) -> D {
+    s(v).parse().unwrap_or_default()
+}
+fn float(v: &V) -> f64 {
+    s(v).parse().unwrap_or(0.)
+}
+fn list(v: &V) -> Result<&Vec<V>> {
+    v.as_array().context("没有可用数据")
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Tick {
+    pub key: String,
+    pub label: String,
+    pub price: D,
+    pub change: f64,
+    pub volume: f64,
+    pub source: usize,
+}
+impl Tick {
+    pub fn symbol(&self) -> &str {
+        self.key.split_once(':').map_or(&self.key, |x| x.1)
+    }
+    pub fn kind(&self) -> Kind {
+        match self.source {
+            1 | 3 => Kind::Spot,
+            4 => Kind::Event,
+            _ => Kind::Swap,
+        }
+    }
+}
+pub fn encoded(v: &str) -> String {
+    url::form_urlencoded::byte_serialize(v.as_bytes()).collect()
+}
+pub fn quotes(src: usize) -> Result<Vec<Tick>> {
+    let mut out = Vec::new();
+    let mut add = |id: String, label: String, price: D, open: D, vol: f64| {
+        if !id.is_empty() && number(&price.to_string()).is_ok() {
+            let change = if open > D::ZERO {
+                ((price - open) / open * D::from(100))
+                    .round_dp(2)
+                    .to_string()
+                    .parse()
+                    .unwrap_or(0.)
+            } else {
+                0.
+            };
+            out.push(Tick {
+                key: format!("{src}:{id}"),
+                label,
+                price,
+                change,
+                volume: vol,
+                source: src,
+            });
+        }
+    };
+    match src {
+        0 | 1 => {
+            let kind = if src == 0 { "SWAP" } else { "SPOT" };
+            let data = get(&format!("{OKX}/api/v5/market/tickers?instType={kind}"))?;
+            for t in list(&data["data"])? {
+                let id = s(&t["instId"]);
+                if !id.ends_with(if src == 0 { "-USDT-SWAP" } else { "-USDT" }) {
+                    continue;
+                }
+                let label = id.trim_end_matches("-SWAP").replace('-', "/");
+                add(
+                    id,
+                    label,
+                    dec(&t["last"]),
+                    dec(&t["open24h"]),
+                    float(&t["volCcy24h"]) * if src == 0 { float(&t["last"]) } else { 1. },
+                );
+            }
+        }
+        2 => {
+            for t in list(&get("https://fapi.binance.com/fapi/v1/ticker/24hr")?)? {
+                let id = s(&t["symbol"]);
+                if let Some(prefix) = id.strip_suffix("USDT") {
+                    add(
+                        id.clone(),
+                        format!("{prefix}/USDT"),
+                        dec(&t["lastPrice"]),
+                        dec(&t["openPrice"]),
+                        float(&t["quoteVolume"]),
+                    );
+                }
+            }
+        }
+        3 => {
+            let data=get("https://api.coinbase.com/api/v3/brokerage/market/products?product_type=SPOT&limit=500")?;
+            for t in list(&data["products"])? {
+                let id = s(&t["product_id"]);
+                if !id.ends_with("-USD") {
+                    continue;
+                }
+                let price = dec(&t["price"]);
+                let ratio = D::ONE + dec(&t["price_percentage_change_24h"]) / D::from(100);
+                add(
+                    id.clone(),
+                    id.replace('-', "/"),
+                    price,
+                    if ratio > D::ZERO {
+                        price / ratio
+                    } else {
+                        price
+                    },
+                    float(&t["volume_24h"]) * float(&t["price"]),
+                );
+            }
+        }
+        4 => {
+            let data=get("https://gamma-api.polymarket.com/markets?active=true&closed=false&order=volume24hr&ascending=false&limit=60")?;
+            for t in list(&data)? {
+                let parse = |name: &str| {
+                    serde_json::from_str::<Vec<String>>(&s(&t[name])).unwrap_or_default()
+                };
+                let ids = parse("clobTokenIds");
+                let prices = parse("outcomePrices");
+                let outcomes = parse("outcomes");
+                for (i, id) in ids.iter().enumerate() {
+                    let Some(price) = prices.get(i).and_then(|v| v.parse().ok()) else {
+                        continue;
+                    };
+                    let name = outcomes.get(i).map(String::as_str).unwrap_or("?");
+                    add(
+                        id.clone(),
+                        format!("{} · {}", name, s(&t["question"])),
+                        price,
+                        price,
+                        float(&t["volume24hr"]),
+                    );
+                }
+            }
+        }
+        _ => bail!("未知市场"),
+    }
+    ensure!(!out.is_empty(), "暂无有效报价");
+    out.sort_by(|a, b| b.volume.total_cmp(&a.volume));
+    Ok(out)
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Bar {
+    pub ts: i64,
+    pub open: f64,
+    pub high: f64,
+    pub low: f64,
+    pub close: f64,
+    pub volume: f64,
+}
+pub fn candles(t: &Tick, period: usize) -> Result<Vec<Bar>> {
+    let bar = BARS[period];
+    let secs = [60i64, 300, 900, 1800, 3600, 14400, 86400][period];
+    let id = encoded(t.symbol());
+    let url = match t.source {
+        0 | 1 => format!("{OKX}/api/v5/market/candles?instId={id}&bar={bar}&limit=200"),
+        2 => format!(
+            "https://fapi.binance.com/fapi/v1/klines?symbol={id}&interval={}&limit=200",
+            bar.to_lowercase()
+        ),
+        3 => format!(
+            "https://api.exchange.coinbase.com/products/{id}/candles?granularity={}",
+            match secs {
+                1800 => 900,
+                14400 => 3600,
+                _ => secs,
+            }
+        ),
+        _ => format!(
+            "https://clob.polymarket.com/prices-history?market={id}&interval=max&fidelity={}",
+            secs / 60
+        ),
+    };
+    let data = get(&url)?;
+    let rows = match t.source {
+        0 | 1 => list(&data["data"])?,
+        4 => list(&data["history"])?,
+        _ => list(&data)?,
+    };
+    let mut bars: Vec<Bar> = rows
+        .iter()
+        .map(|x| match t.source {
+            3 => Bar {
+                ts: float(&x[0]) as i64,
+                low: float(&x[1]),
+                high: float(&x[2]),
+                open: float(&x[3]),
+                close: float(&x[4]),
+                volume: float(&x[5]),
+            },
+            4 => {
+                let p = float(&x["p"]);
+                Bar {
+                    ts: float(&x["t"]) as i64,
+                    low: p,
+                    high: p,
+                    open: p,
+                    close: p,
+                    volume: 0.,
+                }
+            }
+            _ => Bar {
+                ts: float(&x[0]) as i64 / 1000,
+                open: float(&x[1]),
+                high: float(&x[2]),
+                low: float(&x[3]),
+                close: float(&x[4]),
+                volume: float(&x[5]),
+            },
+        })
+        .filter(|b| b.close > 0. && b.low > 0. && b.high >= b.low && b.ts > 0)
+        .collect();
+    bars.sort_by_key(|b| b.ts);
+    bars.dedup_by_key(|b| b.ts);
+    let mut result: Vec<Bar> = Vec::new();
+    for mut b in bars {
+        if t.source >= 3 {
+            b.ts = b.ts / secs * secs;
+            if let Some(last) = result.last_mut().filter(|p| p.ts == b.ts) {
+                last.high = last.high.max(b.high);
+                last.low = last.low.min(b.low);
+                last.close = b.close;
+                last.volume += b.volume;
+                continue;
+            }
+        }
+        result.push(b);
+    }
+    ensure!(!result.is_empty(), "没有可用 K 线");
+    Ok(result)
+}
+pub type Level = (String, String, String, String);
+pub fn depth(t: &Tick) -> Result<Vec<Level>> {
+    let id = encoded(t.symbol());
+    let url = match t.source {
+        0 | 1 => format!("{OKX}/api/v5/market/books?instId={id}&sz=8"),
+        2 => format!("https://fapi.binance.com/fapi/v1/depth?symbol={id}&limit=10"),
+        3 => format!("https://api.exchange.coinbase.com/products/{id}/book?level=2"),
+        _ => format!("https://clob.polymarket.com/book?token_id={id}"),
+    };
+    let data = get(&url)?;
+    let book = if t.source <= 1 {
+        &data["data"][0]
+    } else {
+        &data
+    };
+    let bids = list(&book["bids"])?;
+    let asks = list(&book["asks"])?;
+    let mut rows = vec![];
+    for i in 0..bids.len().min(asks.len()).min(6) {
+        if t.source == 4 {
+            let b = &bids[bids.len() - 1 - i];
+            let a = &asks[asks.len() - 1 - i];
+            rows.push((s(&b["price"]), s(&b["size"]), s(&a["price"]), s(&a["size"])));
+        } else {
+            rows.push((
+                s(&bids[i][0]),
+                s(&bids[i][1]),
+                s(&asks[i][0]),
+                s(&asks[i][1]),
+            ));
+        }
+    }
+    Ok(rows)
+}
+pub fn subscribe(tick: Tick, epoch: Arc<AtomicU64>, tag: u64, tx: Sender<(String, D)>) {
+    if tick.source > 2 {
+        return;
+    }
+    std::thread::spawn(move || {
+        let binance = tick.source == 2;
+        let endpoint = if binance {
+            format!(
+                "wss://fstream.binance.com/ws/{}@ticker",
+                tick.symbol().to_lowercase()
+            )
+        } else {
+            String::from("wss://ws.okx.com/ws/v5/public")
+        };
+        while epoch.load(Ordering::Relaxed) == tag {
+            let connect = || -> Result<()> {
+                let (mut ws, _) = tungstenite::connect(endpoint.as_str())?;
+                if let MaybeTlsStream::Rustls(s) = ws.get_ref() {
+                    s.get_ref()
+                        .set_read_timeout(Some(Duration::from_secs(15)))?;
+                }
+                if !binance {
+                    ws.send(Message::text(json!({"op":"subscribe","args":[{"channel":"tickers","instId":tick.symbol()}]}).to_string()))?;
+                }
+                while epoch.load(Ordering::Relaxed) == tag {
+                    if let Message::Text(m) = ws.read()? {
+                        let Ok(v) = serde_json::from_str::<V>(&m) else {
+                            continue;
+                        };
+                        let val = if binance {
+                            &v["c"]
+                        } else {
+                            &v["data"][0]["last"]
+                        };
+                        if let Ok(price) = number(&s(val)) {
+                            tx.send((tick.key.clone(), price))?;
+                        }
+                    }
+                }
+                Ok(())
+            };
+            let _ = connect();
+            std::thread::sleep(Duration::from_secs(3));
+        }
+    });
+}
