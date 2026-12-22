@@ -1,0 +1,7 @@
+/target/
+/output/
+/*.db*
+/*.key
+/*.jks
+/.env
+!android/
