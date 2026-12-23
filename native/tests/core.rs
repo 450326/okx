@@ -246,3 +246,58 @@ fn restore_only_replaces_simulation_and_rejects_broken_files() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn paper_leverage_tiers_are_opt_in_and_survive_restart() {
+    let dir = temp();
+    for multiple in [100, 500, 1000, 2000] {
+        let mut book = Book::default();
+        let mut order = Order {
+            leverage: multiple,
+            ..long()
+        };
+        assert!(book.place(order.clone(), d("2000")).is_err());
+        order.high_leverage = true;
+        book.place(order, d("2000")).unwrap();
+        assert_eq!(book.used(), d("2000") / D::from(multiple));
+        book.mark("0:BTC-USDT-SWAP", d("2000")).unwrap();
+        assert_eq!(book.positions.len(), 1);
+        Store::open(&dir).unwrap().set("book", &book).unwrap();
+        let mut copy = Store::open(&dir)
+            .unwrap()
+            .get::<Book>("book")
+            .unwrap()
+            .unwrap();
+        assert_eq!(copy.positions[0].order.leverage, multiple);
+        copy.mark("0:BTC-USDT-SWAP", d("1980")).unwrap();
+        assert!(copy.positions.is_empty());
+    }
+    for multiple in [0, 51, 99, 101, 499, 1500, 2001] {
+        assert!(!Order {
+            leverage: multiple,
+            high_leverage: true,
+            ..long()
+        }
+        .valid_leverage());
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+#[test]
+fn language_tables_cover_all_ui_languages() {
+    use okx_native::language::translate;
+    let tsv = include_str!("../ui/messages.tsv");
+    let mut keys = std::collections::HashSet::new();
+    for line in tsv.lines() {
+        let columns: Vec<_> = line.split('\t').collect();
+        assert_eq!(columns.len(), 4);
+        assert!(keys.insert(columns[0]));
+        for i in 0..4 {
+            assert!(!columns[i].is_empty());
+            assert_eq!(translate(columns[0], i as i32), columns[i]);
+        }
+    }
+    assert_eq!(
+        translate("OKX 永续   /   实时推送   ·   12:34:56", 1),
+        "OKX perp   /   Live   ·   12:34:56"
+    );
+}

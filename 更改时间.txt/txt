@@ -327,3 +327,12 @@ iPhone Duo 全屏包验证完成
 
 2026.12.22
  - README.md 增加成功的 GitHub Actions 真机 IPA 下载入口和本轮验证范围。9c920d4 的 Intel macOS 备用任务通过，已确认 iOS arm64、最低系统 15.0、SDK 26.5、没有签名或描述文件。Windows、Linux、两种架构的 Android 包和 iOS 包均已在本地校验 SHA-256。原有 ARM 构建机容量不足，未完成最新版模拟器复测。
+
+2026.12.24
+ - native/ui/app.slint、build.rs、ui/fonts 和 src/desk.rs 按实时窗口与安全区域切换单栏、行情和图表双栏、图表和委托双栏。嵌入两种字重的 Noto Sans SC 与 KR 字形子集，附来源、OFL 许可和生成脚本。本机已核对可执行文件包含两份字体，检查了 5 种窗口尺寸，Duo 真机折叠仍需实测。
+ - native/src/language.rs、input.rs、lib.rs 和 ui/messages.tsv 恢复中英日韩语言选择及持久化，手机数量和价格弹出独立数字面板，普通输入支持完成、回车、点外部与切页取消焦点。已检查文字和数字输入、韩文面板、英文设置与中文订单弹窗。
+ - native/src/book.rs、store.rs、desk.rs、session.rs 及 tests/core.rs 允许模拟用户主动启用 100 / 500 / 1000 / 2000 倍。开启警告后每单两次风险确认，增加连点保护。高倍本地模拟维持保证金按标记名义价值除以杠杆的两倍计算，原有普通档算法不变。交易所直连拒绝高倍模拟。Windows 本机 13 项离线测试通过，含撤回、重启、键盘焦点和交易所模式拒绝。
+ - native/Cargo.toml、Cargo.lock、android、ios 和两个 native 工作流更新为 Alpha 2，检查 iOS SDK 及二进制链接版本不少于 27.1、最低部署 15.0、内嵌字体和模拟器截图，禁用旧 SDK 的兼容窗口产物。构建脚本通过 Bash 语法校验。
+
+2026.12.24
+ - native/ui/fonts/OFL.txt 清理上游授权文本行末空格，许可正文不变。复核 git diff --check。

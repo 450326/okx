@@ -300,7 +300,7 @@ impl Session {
                     (
                         "/orders".into(),
                         json!({"mode":"simulation","symbol":&o.market[2..],"side":if o.long{"long"}else{"short"},
-                    "action":"open","orderType":if o.limit.is_some(){"limit"}else{"market"},"qty":o.qty,"leverage":o.leverage,
+                    "action":"open","orderType":if o.limit.is_some(){"limit"}else{"market"},"qty":o.qty,"leverage":o.leverage,"highLeverage":o.high_leverage,
                     "marginMode":if o.cross{"cross"}else{"isolated"},"price":o.limit,"takeProfitPrice":o.tp,"stopLossPrice":o.sl}),
                     )
                 }
@@ -326,6 +326,8 @@ impl Session {
                 ensure!(
                     o.kind == Kind::Swap
                         && o.market.starts_with("0:")
+                        && !o.high_leverage
+                        && o.leverage <= 50
                         && o.tp.is_none()
                         && o.sl.is_none(),
                     "交易所直连仅支持 OKX 永续，止盈止损请在交易所配置"

@@ -1,6 +1,8 @@
 pub mod book;
 mod chart;
 mod desk;
+mod input;
+pub mod language;
 pub mod market;
 pub mod session;
 pub mod store;
@@ -26,6 +28,10 @@ fn android_main(app: slint::android::AndroidApp) {
 pub fn run(dir: Option<std::path::PathBuf>) -> Result<(), slint::PlatformError> {
     use std::{cell::RefCell, rc::Rc};
     let ui = MainWindow::new()?;
+    input::setup(&ui);
+    ui.global::<Locale>()
+        .on_translate(|s, id| language::translate(&s, id).into());
+    ui.set_license(include_str!("../ui/fonts/OFL.txt").into());
     let setup = || -> anyhow::Result<desk::Desk> {
         let dir = match dir {
             Some(v) => v,
