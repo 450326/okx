@@ -1237,6 +1237,12 @@ mod ui_tests {
             snap(&format!("home{width}"));
             assert_eq!(ui.get_wide(), wide);
             assert_eq!(ui.get_show_chart(), wide);
+            if wide {
+                tap(65., 139.);
+                assert!(ui.get_editing_text(), "search must start in the left pane");
+                tap(65., height - 135.);
+                assert!(!ui.get_editing_text());
+            }
             assert_eq!(ui.get_quantity(), "1");
         }
         for lang in 0..4 {
