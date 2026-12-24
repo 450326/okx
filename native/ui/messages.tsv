@@ -370,3 +370,35 @@ API Key（编辑时留空沿用）	API key (leave blank to keep)	API キー（�
 发送当前报价、最近 60 根 K 线和指令给所选服务商。模型可能出错，调用可能收费。	Sends price, 60 candles and prompt. The model can be wrong. Fees may apply.	価格、直近 60 本と指示を送信。誤答や料金が生じる場合があります。	현재가, 60개 봉, 지시를 보냅니다. 오답 및 비용이 발생할 수 있습니다.
 只填写可信地址。测试会发出一次简短请求，可能产生费用。	Use a trusted URL. Test calls may cost money.	信頼できる URL のみ。テストは有料の場合があります。	신뢰하는 주소만 사용하세요. 테스트 요금이 발생할 수 있습니다.
 7 天内按指定间隔判断多、空或观望。空仓才开单。离开本页暂停，回到本页可手动继续，已提交的订单不撤销。	For 7 days, open only when flat. Leaving pauses automation. Resume manually. Submitted orders remain active.	7 日間、建玉がない場合のみ発注。画面を離れると停止し、手動で再開します。発注済み注文は残ります。	7일간 포지션이 없을 때만 주문합니다. 화면을 나가면 일시 정지되며 직접 재개합니다. 기존 주문은 유지됩니다.
+远程控制	Remote control	リモート操作	원격 제어
+紧急切断	Cut off	緊急遮断	긴급 차단
+断开	Disconnect	切断	연결 끊기
+主机与权限	Host & permissions	ホストと権限	호스트 및 권한
+控制面板	Control panel	操作パネル	제어판
+指令记录	History	指示履歴	명령 기록
+此电脑作为主机	Host on this PC	この PC をホストに	이 PC를 호스트로
+控制其他电脑	Control another PC	別の PC を操作	다른 PC 제어
+私网连接 · WSS	Private network · WSS	プライベート接続 · WSS	사설망 연결 · WSS
+电脑私网 IP 和端口，如 100.80.1.2:8443	Host address, e.g. 100.80.1.2:8443	PC のアドレス 例 100.80.1.2:8443	PC 주소 예 100.80.1.2:8443
+允许连接的手机设备标识	Allowed device ID	許可する端末 ID	허용할 기기 ID
+主机配对码（64 位）	Pairing code (64 characters)	ペアリングコード（64 文字）	페어링 코드(64자)
+启动主机并生成配对码	Start host and pair	ホストを起動してペアリング	호스트 시작 및 페어링
+连接主机	Connect	接続	호스트 연결
+隐藏配对码	Hide pairing code	コードを隠す	페어링 코드 숨기기
+显示配对码	Show pairing code	コードを表示	페어링 코드 보기
+远程交易权限	Trading permissions	取引権限	원격 거래 권한
+单笔上限（USDT）	Per-order limit (USDT)	1 件あたりの上限（USDT）	건당 한도(USDT)
+每日总上限（USDT，UTC）	Daily limit (USDT, UTC)	日次上限（USDT、UTC）	일일 한도(USDT, UTC)
+逐仓杠杆 1–50 倍	Isolated leverage 1–50×	分離レバレッジ 1–50 倍	격리 레버리지 1–50배
+开启交易 · 逐笔确认	Enable with confirmation	毎回確認して取引	건별 확인으로 활성화
+恢复逐笔确认	Require confirmation	毎回の確認に戻す	건별 확인 복원
+开启信任模式	Enable trusted mode	信頼モードを有効化	신뢰 모드 켜기
+交易确认 · 30 秒后失效	Confirm trade · 30 s	取引確認 · 30 秒間	거래 확인 · 30초
+确认提交	Submit order	注文を確定	주문 확인
+例如，查看现在持仓	Example · 查看现在持仓	例 · 查看现在持仓	예시 · 查看现在持仓
+发送指令	Send command	指示を送信	명령 보내기
+暂停策略	Pause	一時停止	일시 중지
+恢复策略	Resume	再開	재개
+全部平仓	Close all	全決済	전체 청산
+切断	Cut off	遮断	차단
+远程	Remote	遠隔	원격

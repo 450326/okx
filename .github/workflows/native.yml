@@ -93,7 +93,7 @@ jobs:
           test "$status" = 124
           test -s "$OKX_NATIVE_HOME/native-v1.sqlite3"
           mkdir -p output
-          tar -C target/release -cJf output/OKX-Native-2.0.0-alpha.5-linux-x64.tar.xz okx-native
+          tar -C target/release -cJf output/OKX-Native-2.0.0-alpha.6-linux-x64.tar.xz okx-native
           cd output && sha256sum *.tar.xz >SHA256SUMS
       - uses: actions/upload-artifact@v6
         with:

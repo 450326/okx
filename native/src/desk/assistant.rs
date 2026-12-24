@@ -541,7 +541,7 @@ impl Desk {
         });
         Ok(())
     }
-    fn identity(&self) -> Result<String> {
+    pub(super) fn identity(&self) -> Result<String> {
         if let Some(s) = &self.session {
             return s.ai_identity();
         }
@@ -592,6 +592,19 @@ impl Desk {
     }
     fn ai_revoke(&mut self) -> Result<()> {
         self.persist_grant(None)
+    }
+    pub(super) fn ai_active(&self) -> bool {
+        self.ai.permit.is_some() || self.ai.pending_order.is_some()
+    }
+    pub(super) fn ai_hint_profile(&self) -> Option<Profile> {
+        self.ai
+            .vault
+            .as_ref()?
+            .profiles
+            .current()
+            .ok()
+            .filter(|p| p.provider == ai::LOCAL)
+            .cloned()
     }
     fn ai_resume(&mut self, ui: &MainWindow) -> Result<()> {
         let rule = self.saved_grant().context("没有有效授权")?.clone();
@@ -828,7 +841,11 @@ impl Desk {
         let price = self.current(&job.market)?.price;
         ensure!(in_range(job.price, price), "报价变动过大，自动交易已停止");
         let order = g.order(price, s.action)?;
+        let remote =
+            self.remote
+                .reserve_strategy(&mut self.store, &self.contract_sizes, &order, price)?;
         let protection = crate::session::Protection {
+            remote,
             cancelled: Arc::new(AtomicBool::new(false)),
             tp: g.tp,
             sl: g.sl,

@@ -52,6 +52,10 @@ impl Store {
         let db = Connection::open(dir.join("native-v1.sqlite3"))?;
         db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
             CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS remote_log(at INTEGER NOT NULL,device TEXT,ip TEXT,request TEXT,stage TEXT,detail TEXT);
+            CREATE TABLE IF NOT EXISTS remote_requests(device TEXT,id TEXT,PRIMARY KEY(device,id));
+            CREATE TABLE IF NOT EXISTS remote_spend(id TEXT PRIMARY KEY,day INTEGER NOT NULL,amount TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS remote_day ON remote_spend(day);
             CREATE TABLE IF NOT EXISTS intent (id TEXT PRIMARY KEY, instrument TEXT, result TEXT, created INTEGER);")?;
         let s = Self {
             db,
@@ -151,6 +155,81 @@ impl Store {
             .collect::<rusqlite::Result<_>>()?;
         Ok(list)
     }
+    pub(crate) fn remote_log(
+        &self,
+        device: &str,
+        ip: &str,
+        id: &str,
+        stage: &str,
+        detail: &str,
+    ) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO remote_log(at,device,ip,request,stage,detail) VALUES(?1,?2,?3,?4,?5,?6)",
+            params![now(), device, ip, id, stage, detail],
+        )?;
+        Ok(())
+    }
+    pub(crate) fn remote_history(&self, device: Option<&str>, count: i64) -> Result<String> {
+        let mut q=self.db.prepare("SELECT at,device,ip,stage,detail FROM remote_log WHERE (?1 IS NULL OR device=?1) AND stage NOT IN ('状态推送','日志响应') ORDER BY rowid DESC LIMIT ?2")?;
+        let entries = q
+            .query_map(params![device, count], |r| {
+                Ok(format!(
+                    "{} · {} · {}\n{}  {}",
+                    crate::time_label(r.get(0)?),
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?.chars().take(240).collect::<String>()
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(entries.join("\n\n"))
+    }
+    pub(crate) fn remote_once(&self, device: &str, id: &str) -> Result<()> {
+        let n = self.db.execute(
+            "INSERT OR IGNORE INTO remote_requests(device,id) VALUES(?1,?2)",
+            params![device, id],
+        )?;
+        ensure!(n == 1, "指令已收到过，请查看记录，不会再次执行");
+        Ok(())
+    }
+    // Hold a SQLite write lock while aggregating exact decimal amounts. A failed or
+    // unacknowledged order still consumes its reservation. Restores never rewind this table.
+    pub(crate) fn remote_budget(
+        &mut self,
+        id: &str,
+        amount: rust_decimal::Decimal,
+        limit: rust_decimal::Decimal,
+        reserve: bool,
+    ) -> Result<()> {
+        use rust_decimal::Decimal as D;
+        let day = now().div_euclid(86400);
+        ensure!(
+            amount > D::ZERO && amount <= limit,
+            "已触发单日远程交易上限"
+        );
+        let tx = self
+            .db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let mut total = amount;
+        {
+            let mut q = tx.prepare("SELECT amount FROM remote_spend WHERE day>=?1")?;
+            for row in q.query_map([day], |r| r.get::<_, String>(0))? {
+                total = total
+                    .checked_add(row?.parse::<D>()?)
+                    .context("累计金额超出范围")?;
+                ensure!(total <= limit, "已触发单日远程交易上限");
+            }
+        }
+        if reserve {
+            tx.execute(
+                "INSERT INTO remote_spend(id,day,amount) VALUES(?1,?2,?3)",
+                params![id, day, amount.to_string()],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
     pub fn snapshot(&mut self, manual: bool) -> Result<()> {
         let last = self.get::<i64>("last-backup")?.unwrap_or_default();
         if !manual && last > 0 && (0..21600).contains(&(now() - last)) {
@@ -226,5 +305,36 @@ impl Store {
         self.snapshot(true)?;
         self.set("book", &book)?;
         Ok(book)
+    }
+}
+
+#[cfg(test)]
+mod remote_tests {
+    use super::*;
+    use rust_decimal::Decimal as D;
+    #[test]
+    fn daily_amount_and_request_id_survive_restart_and_restore() {
+        let dir = std::env::temp_dir().join(format!(
+            "rc-store-{}",
+            crate::remote::link::token().unwrap()
+        ));
+        let mut a = Store::open(&dir).unwrap();
+        a.snapshot(true).unwrap();
+        let path = a.snapshots().unwrap().remove(0);
+        a.remote_once("mobile", "once").unwrap();
+        a.remote_budget("a", D::new(101, 2), D::from(2), true)
+            .unwrap();
+        a.restore(&path).unwrap();
+        drop(a);
+        let mut b = Store::open(&dir).unwrap();
+        assert!(b.remote_once("mobile", "once").is_err());
+        assert!(b.remote_budget("b", D::ONE, D::from(2), true).is_err());
+        b.remote_budget("c", D::new(99, 2), D::from(2), true)
+            .unwrap();
+        assert!(b
+            .remote_budget("d", D::new(1, 10), D::from(2), false)
+            .is_err());
+        drop(b);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

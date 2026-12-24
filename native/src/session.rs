@@ -12,6 +12,7 @@ use sha2::Sha256;
 use zeroize::ZeroizeOnDrop;
 
 pub(crate) struct Protection {
+    pub remote: Option<crate::remote::link::Peer>,
     pub cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub tp: D,
     pub sl: D,
@@ -22,7 +23,8 @@ pub(crate) struct Protection {
 impl Protection {
     fn check(&self, o: &Order) -> Result<()> {
         ensure!(
-            !self.cancelled.load(std::sync::atomic::Ordering::Acquire),
+            !self.cancelled.load(std::sync::atomic::Ordering::Acquire)
+                && self.remote.as_ref().is_none_or(|p| p.live()),
             "自动交易已暂停"
         );
         ensure!(
@@ -99,8 +101,17 @@ pub struct Item {
     pub value: String,
     pub gain: bool,
 }
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct Exposure {
+    pub id: String,
+    pub market: String,
+    pub qty: D,
+    pub long: bool,
+}
 #[derive(Default)]
 pub struct Account {
+    pub(crate) exposure: Vec<Exposure>,
+    pub(crate) incomplete: bool,
     pub equity: D,
     pub available: D,
     pub pnl: D,
@@ -355,9 +366,19 @@ impl Session {
                 );
             }
             let rows = if server { &result["list"] } else { &result };
-            for r in rows.as_array().context("无法读取列表")?.iter().take(100) {
+            let rows = rows.as_array().context("无法读取列表")?;
+            if kind == 0 {
+                a.incomplete = rows.len() >= 100
+                    || result["total"]
+                        .as_u64()
+                        .is_some_and(|n| n > rows.len() as u64);
+            }
+            for r in rows.iter().take(100) {
                 let instrument = s(&r[if server { "symbol" } else { "instId" }]);
                 if !server && !instrument.ends_with("-USDT-SWAP") {
+                    if kind == 0 && !dec(&r["pos"]).is_zero() {
+                        a.incomplete = true;
+                    }
                     continue;
                 }
                 let qty = dec(&r[if server {
@@ -425,6 +446,15 @@ impl Session {
                             (price("takeProfitPrice")?, price("stopLossPrice")?),
                         );
                     }
+                    if !matches!(side.as_str(), "long" | "short") || item.id.is_empty() {
+                        a.incomplete = true;
+                    }
+                    a.exposure.push(Exposure {
+                        id: item.id.clone(),
+                        market: format!("0:{instrument}"),
+                        qty: qty.abs(),
+                        long: side == "long",
+                    });
                     a.positions.push(item);
                 } else if kind == 1 {
                     if !server {
@@ -448,6 +478,17 @@ impl Session {
         submitted: &mut bool,
         guard: Option<&Protection>,
     ) -> Result<()> {
+        self.send_order(op, client_id, submitted, guard, None)
+            .map(|_| ())
+    }
+    pub(crate) fn send_order(
+        &self,
+        op: &Operation,
+        client_id: &str,
+        submitted: &mut bool,
+        guard: Option<&Protection>,
+        before_post: Option<&dyn Fn() -> Result<()>>,
+    ) -> Result<String> {
         ensure!(self.writable, "只读模式。交易需要单向持仓和交易权限");
         if let Some(g) = guard {
             let Operation::Open(o) = op else {
@@ -491,13 +532,13 @@ impl Session {
                         data["id"] == id.as_str() || data["positionId"] == id.as_str(),
                         "服务未返回成功状态"
                     );
-                    return Ok(());
+                    return Ok(String::new());
                 }
                 Operation::Margin(id, value) => (
                     format!("/positions/{}/margin", encoded(id)),
                     json!({"mode":"simulation","amount":value}),
                 ),
-                _ => return Ok(()),
+                _ => return Ok(String::new()),
             };
             if let (Some(g), Operation::Open(o)) = (guard, op) {
                 let account = self.account()?;
@@ -511,8 +552,12 @@ impl Session {
                 );
                 g.check(o)?;
             }
-            self.call(&url, Some(body))?;
-            return Ok(());
+            if let Some(check) = before_post {
+                check()?;
+                *submitted = true;
+            }
+            let result = self.call(&url, Some(body))?;
+            return Ok(format!("服务器模拟已应答 {}", s(&result["id"])));
         }
         let (route, body) = match op {
             Operation::Open(o) => {
@@ -594,13 +639,16 @@ impl Session {
         if let (Some(g), Operation::Open(o)) = (guard, op) {
             g.check(o)?;
         }
+        if let Some(check) = before_post {
+            check()?;
+        }
         *submitted = true;
         let result = self.call(route, Some(body))?;
         ensure!(
             result[0]["sCode"] == "0" && !s(&result[0]["ordId"]).is_empty(),
             "未获交易所成功回报"
         );
-        Ok(())
+        Ok(format!("OKX sCode=0 · ordId={}", s(&result[0]["ordId"])))
     }
     pub fn find_order(&self, id: &str, market: &str) -> Result<bool> {
         ensure!(self.mode >= 2, "仅用于 OKX 直连");
@@ -623,6 +671,7 @@ mod ai_tests {
     #[test]
     fn protected_long_and_short_attach_only_complete_tick_aligned_brackets() {
         let mut g = Protection {
+            remote: None,
             cancelled: Default::default(),
             tp: D::from(2),
             sl: D::ONE,

@@ -280,6 +280,32 @@ export component MainWindow inherits Window {
     in property <bool> editing-stops;
     in-out property <string> edit-tp;
     in-out property <string> edit-sl;
+    in-out property <bool> rc-open;
+    in-out property <bool> rc-host;
+    in-out property <bool> rc-can-host;
+    in-out property <bool> rc-active;
+    in-out property <bool> rc-online;
+    in-out property <bool> rc-armed;
+    in-out property <bool> rc-trust;
+    in-out property <bool> rc-show-code;
+    in-out property <string> rc-addr;
+    in-out property <string> rc-device;
+    in-out property <string> rc-allowed;
+    in-out property <string> rc-code;
+    in-out property <string> rc-secret;
+    in-out property <string> rc-status;
+    in-out property <string> rc-scope;
+    in-out property <string> rc-positions;
+    in-out property <string> rc-policy;
+    in-out property <string> rc-input;
+    in-out property <string> rc-result;
+    in-out property <string> rc-confirm;
+    in-out property <string> rc-single;
+    in-out property <string> rc-daily;
+    in-out property <string> rc-leverage: "1";
+    in-out property <string> rc-danger;
+    in-out property <string> rc-history;
+    private property <bool> rc-log;
     in property <bool> ai-open;
     in property <bool> ai-new;
     in property <bool> ai-unlocked;
@@ -355,7 +381,8 @@ export component MainWindow inherits Window {
                 Label { caption: ["行情","交易","持仓","资产","设置"][root.page]; font-size: pane.width < 335px ? 17px : 21px; font-weight: 700; }
                 Btn { width: min(147px,pane.width * 0.37); y: 3px; height: 32px; title: root.scope; active: true; danger: root.mode==3; hit => { root.action("page","4"); } }
                 if root.editing-text: Btn { width: 60px; height: 38px; title: "完成"; primary: true; hit => { Editing.finish(); } }
-                if !root.editing-text: Btn { width: 42px; y:3px; height: 32px; title: "刷新"; bare: true; hit => { root.action("refresh",""); } }
+                if root.rc-active:Btn {width:74px;height:34px;title:"紧急切断";danger:true;primary:true;hit=>{root.action("rc-cut","");}}
+                if !root.rc-active && !root.editing-text: Btn { width: 42px; y:3px; height: 32px; title: "刷新"; bare: true; hit => { root.action("refresh",""); } }
             }
             HorizontalLayout {
                 height: 19px; spacing: 6px;
@@ -577,6 +604,7 @@ export component MainWindow inherits Window {
                     if root.rate-hint!="": Caption {height:22px;caption:root.rate-hint;}
                     if root.currency==2: Caption {height:28px;caption:"ExchangeRate-API · " + Locale.translate("仅供显示，交易仍以 USDT 计价",root.language);wrap:word-wrap;}
                     Btn {height:40px;title:"AI 分析与模型配置";active:true;hit=>{root.action("ai-open","1");}}
+                    Btn {height:40px;title:"远程控制";active:root.rc-active;hit=>{root.action("rc-open","");}}
                     Label { caption: "数据与交易模式"; font-size: 17px; font-weight: 700; height: 38px; }
                     Btn { height:44px; title: root.mode==0 ? "本地模拟 · 已启用" : root.mode==1 ? "退出服务器账户" : "退出当前会话，回到本地模拟"; active: root.mode==0; hit=>{root.action("local","");} }
                     if root.mode==0: VerticalLayout {
@@ -705,6 +733,8 @@ export component MainWindow inherits Window {
                 height:39px;spacing:6px;
                 Btn {width:54px; title:"返回"; bare:true; hit=>{root.action("ai-close","");}}
                 Label {caption:"AI 行情分析";font-size:18px;font-weight:700;}
+                if root.rc-active:Btn {width:62px;title:"切断";danger:true;primary:true;hit=>{root.action("rc-cut","");}}
+                if !root.editing-text:Btn {width:52px;title:"远程";hit=>{root.action("rc-open","");}}
                 if root.ai-unlocked: Btn {width:68px;title:"锁定";hit=>{root.action("ai-lock","");}}
                 if root.editing-text: Btn {width:54px;title:"完成";active:true;hit=>{Editing.finish();}}
             }
@@ -868,6 +898,120 @@ export component MainWindow inherits Window {
             if root.ai-status!="" || root.flash!="":Label {
                 height:52px;wrap:word-wrap;font-size:12px;color:root.flash!="" ? Colors.minus : Colors.accent;caption:root.flash!="" ? root.flash : root.ai-status;
             }
+        }
+    }
+    if root.rc-open: Rectangle {
+        background:Colors.bg;
+        TouchArea {clicked=>{Editing.finish();}}
+        VerticalLayout {
+            width:min(640px,pane.width); x:pane.x + (pane.width - self.width)/2;
+            y:pane.y; height:pane.height; spacing:8px;
+            HorizontalLayout {
+                height:40px;spacing:6px;
+                Btn {width:50px;title:"返回";bare:true;hit=>{root.action("rc-close","");}}
+                Label {caption:"远程控制";font-size:18px;font-weight:700;}
+                if root.editing-text:Btn {width:48px;title:"完成";active:true;hit=>{Editing.finish();}}
+                if root.rc-active && !root.rc-host && root.rc-online && !root.editing-text:Btn {width:76px;title:"紧急切断";danger:true;primary:true;hit=>{root.action("rc-kill","");}}
+                if root.rc-active:Btn {width:root.rc-host ? 84px : 49px;primary:root.rc-host;danger:root.rc-host;title:root.rc-host ? "紧急切断" : "断开";hit=>{root.action("rc-cut","");}}
+            }
+            HorizontalLayout {
+                height:35px;spacing:8px;
+                Rectangle {width:7px;height:7px;y:14px;border-radius:4px;background:root.rc-online ? Colors.plus : root.rc-active ? #e6ad5c : Colors.dim;}
+                Label {literal:true;caption:root.rc-status;font-size:12px;wrap:word-wrap;}
+            }
+            if root.rc-active && root.rc-policy!="": Text {
+                vertical-stretch:0;text:root.rc-policy;font-size:13px;color:root.rc-trust ? Colors.minus : Colors.accent;wrap:word-wrap;
+            }
+            HorizontalLayout {
+                height:36px;spacing:6px;
+                Btn {title:root.rc-host ? "主机与权限" : "控制面板";active:!root.rc-log;hit=>{root.rc-log=false;}}
+                Btn {title:"指令记录";active:root.rc-log;hit=>{root.rc-log=true;}}
+            }
+            if root.rc-log: ScrollView {
+                vertical-stretch:1;
+                VerticalLayout {
+                    Text {vertical-stretch:0;text:root.rc-history=="" ? "暂无指令" : root.rc-history;wrap:word-wrap;color:Colors.ink;font-size:13px;vertical-alignment:top;}
+                    Rectangle {vertical-stretch:1;}
+                }
+            }
+            if !root.rc-log: ScrollView {
+                vertical-stretch:1;
+                VerticalLayout {
+                    spacing:9px;
+                    if !root.rc-active && root.rc-can-host:HorizontalLayout {
+                        height:38px;spacing:6px;
+                        Btn {title:"此电脑作为主机";active:root.rc-host;hit=>{root.action("rc-role","host");}}
+                        Btn {title:"控制其他电脑";active:!root.rc-host;hit=>{root.action("rc-role","client");}}
+                    }
+                    if !root.rc-active:VerticalLayout {vertical-stretch:0;alignment:start;
+                        spacing:8px;
+                        Label {height:30px;caption:"私网连接 · WSS";font-size:16px;font-weight:700;}
+                        Text {vertical-stretch:0;text:"异地使用时，请让两端加入同一个 Tailscale 网络，填写电脑的 100.x 地址和端口。同一局域网可用电脑的内网 IP。";color:Colors.dim;font-size:13px;wrap:word-wrap;}
+                        if !root.rc-host: Label {height:34px;caption:"此设备标识   "+root.rc-device;literal:true;font-size:16px;color:Colors.accent;}
+                        Field {hint:"电脑私网 IP 和端口，如 100.80.1.2:8443";value<=>root.rc-addr;}
+                        if root.rc-host:Field {hint:"允许连接的手机设备标识";value<=>root.rc-allowed;}
+                        if !root.rc-host:Field {hint:"主机配对码（64 位）";secret:true;value<=>root.rc-secret;}
+                        if root.rc-host:Text {vertical-stretch:0;text:"绑定当前账户，启动后仅允许查询和暂停。配对码只在本次运行期间有效，切断后作废。请勿开启公网端口转发。";color:Colors.dim;wrap:word-wrap;font-size:12px;}
+                        Btn {title:root.rc-host ? "启动主机并生成配对码" : "连接主机";height:44px;primary:true;hit=>{root.action("rc-start","");}}
+                    }
+                    if root.rc-active && root.rc-scope!="": Label {caption:root.rc-scope;height:28px;font-weight:700;literal:true;font-size:15px;}
+                    if root.rc-active && root.rc-host:VerticalLayout {vertical-stretch:0;alignment:start;
+                        spacing:8px;
+                        Caption {height:22px;caption:"wss://"+root.rc-addr+"  ·  "+root.rc-allowed;literal:true;}
+                        Btn {height:36px;title:root.rc-show-code ? "隐藏配对码" : "显示配对码";hit=>{root.rc-show-code=!root.rc-show-code;}}
+                        if root.rc-show-code:VerticalLayout {vertical-stretch:0;alignment:start;
+                            spacing:5px;
+                            TextInput {height:66px;read-only:true;text:root.rc-code;wrap:char-wrap;font-size:15px;color:Colors.accent;single-line:false;}
+                            Caption {height:36px;caption:"请仅向自己的手机传递配对码，切勿公开或分享截图。";wrap:word-wrap;}
+                        }
+                        if !root.rc-armed:VerticalLayout {vertical-stretch:0;alignment:start;
+                            spacing:7px;
+                            Label {caption:"远程交易权限";height:28px;font-size:16px;font-weight:700;}
+                            Text {vertical-stretch:0;text:"允许市价开平仓，也能恢复已授权的 AI 策略。金额按名义价值计算，含 0.5% 价格缓冲。仅支持 OKX USDT 永续。";color:Colors.minus;font-size:13px;wrap:word-wrap;}
+                            Field {hint:"单笔上限（USDT）";value<=>root.rc-single;}
+                            Field {hint:"每日总上限（USDT，UTC）";value<=>root.rc-daily;}
+                            Field {hint:"逐仓杠杆 1–50 倍";value<=>root.rc-leverage;}
+                            Field {hint:"输入「允许交易」以授权";value<=>root.rc-danger;}
+                            Btn {title:"开启交易 · 逐笔确认";height:42px;danger:true;hit=>{root.action("rc-arm","");}}
+                        }
+                        if root.rc-armed:VerticalLayout {vertical-stretch:0;alignment:start;
+                            spacing:7px;
+                            Text {vertical-stretch:0;text:"高风险 · 信任模式会跳过手机二次确认，直接向当前账户提交市价单。断线后主机撤销交易权限。";wrap:word-wrap;font-size:14px;color:Colors.minus;font-weight:700;}
+                            if !root.rc-trust:Field {hint:"输入「同意免确认」";value<=>root.rc-danger;}
+                            Btn {height:41px;danger:!root.rc-trust;title:root.rc-trust ? "恢复逐笔确认" : "开启信任模式";hit=>{root.action("rc-trust","");}}
+                        }
+                    }
+                    if root.rc-active && !root.rc-host:VerticalLayout {vertical-stretch:0;alignment:start;
+                        spacing:7px;
+                        if root.rc-confirm!="":VerticalLayout {vertical-stretch:0;alignment:start;
+                            spacing:6px;
+                            Label {height:28px;caption:"交易确认 · 30 秒后失效";font-size:16px;color:Colors.minus;font-weight:700;}
+                            Text {vertical-stretch:0;text:root.rc-confirm;wrap:word-wrap;font-size:14px;color:Colors.ink;}
+                            HorizontalLayout {height:43px;spacing:7px;
+                                Btn {title:"取消";hit=>{root.action("rc-send","cancel");}}
+                                Btn {title:"确认提交";danger:true;primary:true;hit=>{root.action("rc-send","confirm");}}
+                            }
+                        }
+                        Field {hint:"例如，查看现在持仓";value<=>root.rc-input;}
+                        Btn {title:"发送指令";height:42px;blocked:!root.rc-online || root.rc-input=="";primary:true;hit=>{root.action("rc-send","text");}}
+                        HorizontalLayout {height:39px;spacing:6px;
+                            for t[i] in ["持仓","状态","日志"]: Btn {title:t;blocked:!root.rc-online;hit=>{root.action("rc-send",["positions","status","logs"][i]);}}
+                        }
+                        HorizontalLayout {height:39px;spacing:6px;
+                            for t[i] in ["暂停策略","恢复策略","全部平仓"]: Btn {title:t;size:12px;danger:i==2;blocked:!root.rc-online || root.rc-confirm!="";hit=>{root.action("rc-send",["pause","resume","all"][i]);}}
+                        }
+                        if root.rc-result!="": Text {vertical-stretch:0;text:root.rc-result;wrap:word-wrap;font-size:14px;color:Colors.accent;}
+                        Text {vertical-stretch:0;text:"开仓请明确标的、方向和数量，模拟账本用币，OKX 直连用张。平仓示例「平掉 BTC 仓位」。";color:Colors.dim;font-size:12px;wrap:word-wrap;}
+                    }
+                    if root.rc-active && root.rc-positions!="":VerticalLayout {vertical-stretch:0;alignment:start;
+                        spacing:4px;
+                        Label {caption:"当前持仓";height:29px;font-weight:700;}
+                        Text {vertical-stretch:0;text:root.rc-positions;color:Colors.ink;font-size:13px;wrap:word-wrap;}
+                    }
+                    Rectangle {vertical-stretch:1;min-height:2px;}
+                }
+            }
+            if root.flash!="":Label {height:48px;caption:root.flash;wrap:word-wrap;color:Colors.minus;}
         }
     }
     if root.show-archives: Rectangle {

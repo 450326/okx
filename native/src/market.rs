@@ -82,6 +82,10 @@ pub(crate) fn protection_quote(id: &str, qty: D) -> Result<(D, D)> {
             && (qty % lot).is_zero(),
         "合约不可交易或张数不符合最小量和精度"
     );
+    Ok((latest_swap_price(id)?, dec(&row["tickSz"])))
+}
+pub(crate) fn latest_swap_price(id: &str) -> Result<D> {
+    let param = encoded(id);
     let quote = get(&format!("{OKX}/api/v5/market/ticker?instId={param}"))?;
     let q = &quote["data"][0];
     let ts = s(&q["ts"]).parse::<i64>().context("行情时间无效")?;
@@ -89,7 +93,7 @@ pub(crate) fn protection_quote(id: &str, qty: D) -> Result<(D, D)> {
         q["instId"] == id && chrono::Utc::now().timestamp_millis().abs_diff(ts) < 10000,
         "交易所报价过期"
     );
-    Ok((dec(&q["last"]), dec(&row["tickSz"])))
+    Ok(dec(&q["last"]))
 }
 pub(crate) fn usd_cny() -> Result<D> {
     let data = response(client().get("https://open.er-api.com/v6/latest/USD"), None)?;
@@ -146,11 +150,30 @@ impl Tick {
 pub fn encoded(v: &str) -> String {
     url::form_urlencoded::byte_serialize(v.as_bytes()).collect()
 }
-pub fn instruments() -> Result<std::collections::HashMap<String, bool>> {
+pub struct ContractCatalog {
+    pub classes: std::collections::HashMap<String, bool>,
+    pub sizes: std::collections::HashMap<String, D>,
+}
+pub fn instruments() -> Result<ContractCatalog> {
     let data = get(&format!("{OKX}/api/v5/public/instruments?instType=SWAP"))?;
     let classes = instrument_classes(list(&data["data"])?);
     ensure!(!classes.is_empty(), "未获取合约分类");
-    Ok(classes)
+    let sizes = list(&data["data"])?
+        .iter()
+        .filter_map(|row| {
+            let id = row["instId"].as_str()?;
+            let val = dec(&row["ctVal"]);
+            let multiplier = s(&row["ctMult"]);
+            (row["state"] == "live"
+                && row["ctType"] == "linear"
+                && row["settleCcy"] == "USDT"
+                && id.split('-').next() == row["ctValCcy"].as_str()
+                && (multiplier.is_empty() || dec(&row["ctMult"]) == D::ONE)
+                && val > D::ZERO)
+                .then(|| (id.to_owned(), val))
+        })
+        .collect();
+    Ok(ContractCatalog { classes, sizes })
 }
 fn instrument_classes(rows: &[V]) -> std::collections::HashMap<String, bool> {
     rows.iter()

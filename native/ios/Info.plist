@@ -7,7 +7,7 @@
   <key>CFBundleExecutable</key><string>OKXNative</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>2.0.0</string>
-  <key>CFBundleVersion</key><string>5</string>
+  <key>CFBundleVersion</key><string>6</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
   <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
@@ -19,7 +19,7 @@
   <key>CADisableMinimumFrameDurationOnPhone</key><true/>
   <key>UILaunchScreen</key><dict/>
   <key>UIStatusBarStyle</key><string>UIStatusBarStyleLightContent</string>
-  <key>NSLocalNetworkUsageDescription</key><string>连接你在设置中指定的局域网交易服务。</string>
+  <key>NSLocalNetworkUsageDescription</key><string>通过加密连接访问你在设置中指定的电脑或局域网交易服务。</string>
   <key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>Icon60</string></array></dict></dict>
   <key>UIApplicationSceneManifest</key><dict>
     <key>UIApplicationSupportsMultipleScenes</key><false/>

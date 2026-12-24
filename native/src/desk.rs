@@ -1,4 +1,5 @@
 mod assistant;
+mod remote_control;
 use crate::{
     book::{fmt, number, Book, Kind, Order},
     center::Reply,
@@ -65,7 +66,7 @@ fn turnover(n: f64) -> String {
 
 enum Update {
     Prices(usize, Result<Vec<Tick>>),
-    Classes(Result<HashMap<String, bool>>),
+    Classes(Result<market::ContractCatalog>),
     Curve(u64, Result<Vec<(i64, D)>>),
     Candles(String, i32, Result<Vec<Bar>>),
     Depth(String, Result<Vec<Level>>),
@@ -90,6 +91,7 @@ enum Prompt {
     EditStops(String),
 }
 pub struct Desk {
+    remote: remote_control::Control,
     ai: assistant::Assistant,
     store: Store,
     book: Book,
@@ -98,6 +100,7 @@ pub struct Desk {
     ticks: HashMap<usize, Vec<Tick>>,
     selected: String,
     stars: HashSet<String>,
+    contract_sizes: HashMap<String, D>,
     classes: HashMap<String, bool>,
     classes_at: Instant,
     sample_at: Instant,
@@ -171,12 +174,14 @@ impl Desk {
             .filter(Indicators::valid)
             .unwrap_or_default();
         let mut d = Self {
+            remote: Default::default(),
             ai: assistant::Assistant::default(),
             indicators,
             store,
             book,
             stars,
             classes,
+            contract_sizes: HashMap::new(),
             classes_at: time,
             sample_at: time,
             remote_samples: Vec::new(),
@@ -215,6 +220,9 @@ impl Desk {
             fx_pending: false,
             fx_failed: false,
         };
+        let mut remote = std::mem::take(&mut d.remote);
+        remote.init(&d, ui)?;
+        d.remote = remote;
         d.show_indicators(ui);
         d.default_tick(ui);
         d.render(ui);
@@ -507,7 +515,8 @@ impl Desk {
             }
             Update::Classes(result) => match result {
                 Ok(classes) => {
-                    self.classes = classes;
+                    self.contract_sizes = classes.sizes;
+                    self.classes = classes.classes;
                     self.classes_at = Instant::now() + Duration::from_secs(3600);
                     self.store.set("okx-instrument-classes", &self.classes)?;
                 }
@@ -747,6 +756,12 @@ impl Desk {
                 dirty = true;
             }
         }
+        let mut remote = std::mem::take(&mut self.remote);
+        if let Err(e) = remote.pump(self, ui) {
+            remote.stop(self, ui, "异常，远程已安全关闭");
+            self.note(ui, format!("远程异常 · {e}"));
+        }
+        self.remote = remote;
         self.ai_pump(ui);
         if dirty {
             self.render(ui);
@@ -1238,6 +1253,19 @@ impl Desk {
         Ok(())
     }
     pub fn action(&mut self, ui: &MainWindow, action: &str, arg: &str) -> Result<()> {
+        if action.starts_with("rc-") {
+            ensure!(
+                ui.get_rc_open() || matches!(action, "rc-open" | "rc-cut"),
+                "请先打开远程控制"
+            );
+            let mut remote = std::mem::take(&mut self.remote);
+            let result = remote.action(self, ui, action, arg);
+            self.remote = remote;
+            return result;
+        }
+        if ui.get_rc_open() {
+            bail!("请先返回主界面")
+        }
         if self.prompt.is_some() && !matches!(action, "dismiss" | "confirm" | "add" | "edit-stops")
         {
             bail!("请先完成或取消确认")
@@ -1769,6 +1797,7 @@ impl Desk {
                 self.note(ui, notice);
             }
             Reply::Reset => {
+                self.remote.revoke_for_reset();
                 self.account_at = None;
                 self.account = Account::default();
                 self.clear_remote_curve();
@@ -2162,6 +2191,7 @@ mod ui_tests {
         assert!(desk.action(&ui, "inbox", "").is_err());
         assert!(desk.action(&ui, "server-reset", "").is_err());
         assistant::exercise(&mut desk, &ui, &snap);
+        remote_control::exercise(&mut desk, &ui, &snap);
         // Exercise the same command and frame protocol as the iPhone Duo simulator.
         let weak = ui.as_weak();
         ui.on_action(move |action, arg| {

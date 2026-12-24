@@ -55,7 +55,7 @@ if codesign -d "$app/OKXNative" 2>/dev/null; then
   codesign --remove-signature "$app/OKXNative"
 fi
 if codesign -d "$app/OKXNative" 2>/dev/null; then exit 1; fi
-name=OKX-Native-2.0.0-alpha.5-iOS-unsigned.ipa
+name=OKX-Native-2.0.0-alpha.6-iOS-unsigned.ipa
 (cd "$stage" && zip -q -r "$name" Payload)
 mv "$stage/$name" "$out/"
 cd "$out"
