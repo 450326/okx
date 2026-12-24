@@ -28,8 +28,11 @@ def verify(directory, pid):
         state = json.loads(stem.with_suffix(".json").read_text())
         ui = state["ui"]
         require(state["angle"] is not None and abs(state["angle"] - angle) < 1, name, "wrong hinge angle")
-        active = [d for d in state["displays"] if d["active"] and d["name"] == state["active"]]
-        require(len(active) == 1 and state["display"] == state["active"], name, "wrong screenshot display")
+        displays = state["displays"]
+        require(len(displays) == 2 and len({d["id"] for d in displays}) == 2, name, "expected two distinct displays")
+        active = [d for d in displays if d["active"]]
+        require(len(active) == 1 and active[0]["name"] == state["display"] == state["active"],
+                name, "wrong screenshot display")
         panel = active[0]
         require(panel["backlight"] != "off", name, "inactive display")
         require(ui["pid"] == pid and ui["serial"] > serial, name, "restarted app or stale frame")
@@ -46,11 +49,17 @@ def verify(directory, pid):
         require(all(abs(a-b) <= 3 for a, b in zip(pixels, window)), name, "window does not fill the screen")
         if angle in (0, 180):
             inner = angle == 180
-            require(panel["primary"] == inner, name, "simulator did not switch physical displays")
+            # CoreDevice's primary flag is true for the cover on current runtimes.
+            # Identify panels by their relative native area and track IDs across folds.
+            other = next(d for d in displays if d["id"] != panel["id"])
+            other_area = other["size"][0] * other["size"][1]
+            area = pixels[0] * pixels[1]
+            require(area != other_area and (area > other_area) == inner,
+                    name, "active screen does not match the requested fold")
             require(ui["wide"] == inner, name, "expected two panes inside and one on the cover")
             if page == 0:
                 require(ui["chart"] == inner, name, "market chart layout did not follow the screen")
-            key = (panel["name"], pixels)
+            key = (panel["id"], pixels)
             require(panels.setdefault(angle, key) == key, name, "return to a different panel")
         print(f"{name}  {angle}°  {panel['name']}  {pixels}  frame={serial}  wide={ui['wide']}")
     require(panels[0][0] != panels[180][0] and panels[0][1] != panels[180][1], "cycle", "no display change")
