@@ -157,8 +157,12 @@ pub(crate) fn draw_equity(
     let Some(&(first, base)) = points.first() else {
         ui.set_curve(Image::default());
         ui.set_curve_info("等待权益数据".into());
+        ui.set_curve_start("".into());
+        ui.set_curve_end("".into());
         return;
     };
+    ui.set_curve_start(crate::time_label(first).into());
+    ui.set_curve_end(crate::time_label(at).into());
     let net = current.checked_sub(base);
     let rate = net
         .and_then(|v| v.checked_div(base))

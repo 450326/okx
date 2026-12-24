@@ -16,6 +16,8 @@
 
 本分支的 [原生客户端](native/) 使用 Rust 和 Slint，行情、图表、模拟账本和网络会话可在本机运行。原生版与下方的 v1.1.x 稳定版使用独立的数据目录，启动时不会导入或替换旧版数据。
 
+行情页与资产页的权益卡片显示资产估值走势缩略图；点击卡片打开估值走势弹窗，可切换 1/7/30/90 天与 1 年区间并查看区间变动。OKX 直连不显示模拟账户估值历史。
+
 ### 下载与安装
 
 从 [v2.0.0-alpha.6 预发布下载页](https://github.com/450326/okx/releases/tag/v2.0.0-alpha.6)选择对应平台的安装包，用 SHA256SUMS.txt 核对文件。[本次跨端构建](https://github.com/450326/okx/actions/runs/51617882125)提供 Linux、Android 和 iOS 的构建记录。安装包和对应校验文件在 Actions 中保留 14 天。仍可下载 [Alpha 5](https://github.com/450326/okx/releases/tag/v2.0.0-alpha.5) 和 [v1.1.1 稳定版](https://github.com/450326/okx/releases/tag/v1.1.1)。

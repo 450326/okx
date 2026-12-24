@@ -443,18 +443,20 @@ impl Desk {
                 self.persist(self.book.clone())?;
             }
         }
-        if ui.get_page() == 3 && ui.get_mode() == 1 && time >= self.curve_at {
-            let Some(session) = self.session.clone() else {
-                return Ok(());
-            };
-            let range = ["1d", "7d", "30d", "90d", "1y"][ui.get_curve_range() as usize];
-            self.curve_at = time + Duration::from_secs(60);
-            self.curve_request = self.curve_request.wrapping_add(1);
-            let tag = self.curve_request;
-            let sender = self.feed.clone();
-            std::thread::spawn(move || {
-                let _ = sender.send(Update::Curve(tag, session.equity_history(range)));
-            });
+        if matches!(ui.get_page(), 0 | 3) || ui.get_valuation_open() {
+            if ui.get_mode() == 1 && time >= self.curve_at {
+                let Some(session) = self.session.clone() else {
+                    return Ok(());
+                };
+                let range = ["1d", "7d", "30d", "90d", "1y"][ui.get_curve_range() as usize];
+                self.curve_at = time + Duration::from_secs(60);
+                self.curve_request = self.curve_request.wrapping_add(1);
+                let tag = self.curve_request;
+                let sender = self.feed.clone();
+                std::thread::spawn(move || {
+                    let _ = sender.send(Update::Curve(tag, session.equity_history(range)));
+                });
+            }
         }
         Ok(())
     }
@@ -892,13 +894,20 @@ impl Desk {
         ui.set_available(fmt(a.available, 4).into());
         ui.set_pnl(display(a.pnl));
         ui.set_profit(a.pnl >= D::ZERO);
-        if page == 3 && ui.get_mode() < 2 {
-            let samples = if ui.get_mode() == 1 {
-                &self.remote_samples
+        if matches!(page, 0 | 3) || ui.get_valuation_open() {
+            if ui.get_mode() < 2 {
+                let samples = if ui.get_mode() == 1 {
+                    &self.remote_samples
+                } else {
+                    &self.book.equity_samples
+                };
+                chart::draw_equity(ui, samples, a.equity, crate::book::now());
             } else {
-                &self.book.equity_samples
-            };
-            chart::draw_equity(ui, samples, a.equity, crate::book::now());
+                ui.set_curve(Default::default());
+                ui.set_curve_info("当前账户暂无估值历史".into());
+                ui.set_curve_start("".into());
+                ui.set_curve_end("".into());
+            }
         }
         ui.set_extra(if self.session.is_some() {
             if ui.get_mode() == 1 {
@@ -1392,6 +1401,11 @@ impl Desk {
                 if ui.get_page() >= 2 {
                     self.sync_at = Instant::now();
                 }
+            }
+            "valuation" => {
+                ui.set_valuation_open(arg == "open");
+                self.curve_at = Instant::now();
+                self.sync_at = Instant::now();
             }
             "curve" => {
                 let index = arg.parse::<i32>()?;
