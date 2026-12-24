@@ -1,19 +1,16 @@
-name: Native iOS device fallback
+name: Native iOS device only
 on:
-  push:
-    branches: [codex/rust-native-mobile]
-    paths: ['.github/workflows/native-ios-intel.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 concurrency:
-  group: native-ios-intel-${{ github.ref }}
+  group: native-ios-device-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   device:
-    runs-on: macos-26-intel
+    runs-on: xcode-27
     timeout-minutes: 40
     defaults:
       run:
@@ -37,7 +34,7 @@ jobs:
           path: |
             ~/.cargo/registry
             native/target
-          key: native-ios-intel-${{ hashFiles('native/Cargo.lock') }}
+          key: native-ios-device-${{ hashFiles('native/Cargo.lock') }}
       - run: |
           bash ios/build.sh
           cd output/iphoneos

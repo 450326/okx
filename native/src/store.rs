@@ -78,7 +78,7 @@ impl Store {
                     && pos.mark > D::ZERO
                     && pos.margin >= D::ZERO
                     && pos.order.id <= b.sequence
-                    && (1..=50).contains(&pos.order.leverage),
+                    && pos.order.valid_leverage(),
                 "持仓校验失败"
             );
         }

@@ -35,12 +35,24 @@ pub struct Order {
     pub qty: D,
     pub limit: Option<D>,
     pub leverage: u32,
+    #[serde(default)]
+    pub high_leverage: bool,
     pub cross: bool,
     pub tp: Option<D>,
     pub sl: Option<D>,
 }
 
 impl Order {
+    pub fn valid_leverage(&self) -> bool {
+        if self.kind != Kind::Swap {
+            return self.leverage == 1 && !self.high_leverage;
+        }
+        match self.leverage {
+            1..=50 => !self.high_leverage,
+            100 | 500 | 1000 | 2000 => self.high_leverage,
+            _ => false,
+        }
+    }
     pub fn margin(&self, price: D) -> D {
         (self.qty * price / D::from(self.leverage.max(1))).round_dp(8)
     }
@@ -53,7 +65,10 @@ impl Order {
     pub fn validate(&self, price: D) -> Result<()> {
         number(&self.qty.to_string())?;
         number(&price.to_string())?;
-        ensure!((1..=50).contains(&self.leverage), "杠杆范围 1–50×");
+        ensure!(
+            self.valid_leverage(),
+            "常规杠杆 1–50×，高倍模拟可选 100 / 500 / 1000 / 2000×"
+        );
         ensure!(
             self.kind == Kind::Swap || (self.long && self.leverage == 1 && !self.cross),
             "现货及预测仅支持全额买入"
@@ -95,7 +110,14 @@ impl Position {
         (change * self.order.qty).round_dp(8)
     }
     fn maintenance(&self) -> D {
-        self.mark * self.order.qty * D::new(5, 3)
+        // Paper-only high tiers use half of initial margin as maintenance.
+        // A flat 0.5% would liquidate 500–2000x at an unchanged price.
+        let notional = self.mark * self.order.qty;
+        if self.order.high_leverage {
+            notional / (D::from(self.order.leverage) * D::from(2))
+        } else {
+            notional * D::new(5, 3)
+        }
     }
 }
 #[derive(Clone, Serialize, Deserialize, Debug)]

@@ -63,6 +63,8 @@ enum Update {
     Trade(Result<()>, String, bool),
 }
 enum Prompt {
+    EnableHigh,
+    Risk(Order),
     Trade(Operation),
     Restore(std::path::PathBuf),
     Reset,
@@ -103,6 +105,8 @@ impl Desk {
         let (feed, updates) = mpsc::channel();
         let book = store.get("book")?.context("账本不存在")?;
         let stars = store.get("stars")?.unwrap_or_default();
+        let lang = store.get::<i32>("language")?.unwrap_or_default();
+        ui.set_language(lang.clamp(0, 3));
         ui.set_sources(strings(SOURCES));
         ui.set_times(strings(BARS));
         ui.set_light(store.get("light")?.unwrap_or(false));
@@ -204,6 +208,10 @@ impl Desk {
         ui.set_sl("".into());
         ui.set_limit_price("".into());
         ui.set_amount("".into());
+        if ui.get_high_leverage() {
+            ui.set_gear("5".into());
+        }
+        ui.set_high_leverage(false);
     }
     fn choose(&mut self, ui: &MainWindow, key: String) {
         let tag = self.epoch.fetch_add(1, Ordering::Relaxed) + 1;
@@ -409,7 +417,7 @@ impl Desk {
                 }
             }
         }
-        if time >= self.details_at && ui.get_page() == 1 {
+        if time >= self.details_at && ui.get_show_chart() {
             self.fetch_detail(ui);
         }
         if self.session.is_some() && self.prompt.is_none() && time >= self.sync_at {
@@ -466,7 +474,7 @@ impl Desk {
                     bar.close = n;
                     bar.low = bar.low.min(n);
                     bar.high = bar.high.max(n);
-                    if ui.get_page() == 1 {
+                    if ui.get_show_chart() {
                         self.plot(ui);
                     }
                 }
@@ -614,7 +622,9 @@ impl Desk {
                 &a.positions
             };
             ui.set_rows(model(data.iter().map(row).collect()));
-        } else if page == 1 {
+        }
+        if page == 1 || page == 0 {
+            ui.set_selected(self.selected.clone().into());
             let t = self.tick();
             ui.set_star(self.stars.contains(&self.selected));
             ui.set_symbol(t.map_or("选择交易对", |t| t.label.as_str()).into());
@@ -656,6 +666,18 @@ impl Desk {
             "联网账户仅支持 OKX 永续合约，请切换市场"
         );
         let direct = ui.get_mode() >= 2;
+        let leverage = if swap {
+            ui.get_gear()
+                .trim()
+                .parse::<u32>()
+                .context("请输入有效杠杆倍数")?
+        } else {
+            1
+        };
+        if leverage > 50 {
+            ensure!(!direct, "直连不支持高倍模拟");
+            ensure!(ui.get_high_leverage(), "请先开启高倍模拟");
+        }
         let o = Order {
             id: 0,
             market: t.key.clone(),
@@ -667,11 +689,8 @@ impl Desk {
             } else {
                 None
             },
-            leverage: if swap {
-                ui.get_gear().trim().parse().context("请输入 1–50 倍杠杆")?
-            } else {
-                1
-            },
+            leverage,
+            high_leverage: leverage > 50,
             cross: swap && ui.get_cross(),
             tp: if swap && !direct {
                 optional(ui.get_tp())?
@@ -708,22 +727,35 @@ impl Desk {
                 fmt(o.margin(price), 6)
             )
         };
+        let warning = if o.high_leverage {
+            "\n高倍模拟，价格轻微波动即可强平。"
+        } else {
+            ""
+        };
         let text = format!(
-            "{} · {}\n{kind}{side}  {} {unit}  @  {price}\n{margin}",
+            "{} · {}\n{kind} {side}  {} {unit}  @  {price}\n{margin}{warning}",
             ui.get_scope(),
             t.label,
             o.qty
         );
         self.confirm_at = Instant::now();
-        self.prompt = Some(Prompt::Trade(Operation::Open(o)));
         ui.set_details(text.into());
-        ui.set_dialog("确认委托".into());
+        if o.high_leverage {
+            ui.set_risk(true);
+            ui.set_dialog("高倍风险确认 1/2".into());
+            self.prompt = Some(Prompt::Risk(o));
+        } else {
+            self.prompt = Some(Prompt::Trade(Operation::Open(o)));
+            ui.set_dialog("确认委托".into());
+        }
         Ok(())
     }
     fn select(&mut self, ui: &MainWindow, key: &str) -> Result<()> {
         if ui.get_page() == 0 {
             self.choose(ui, key.into());
-            ui.set_page(1);
+            if !ui.get_wide() {
+                ui.set_page(1);
+            }
             return Ok(());
         }
         if ui.get_page() != 2 || ui.get_tab() == 2 {
@@ -787,6 +819,10 @@ impl Desk {
     }
     fn execute(&mut self, ui: &MainWindow, op: Operation) -> Result<()> {
         if let Operation::Open(ref o) = op {
+            ensure!(
+                !o.high_leverage || (ui.get_mode() < 2 && ui.get_high_leverage()),
+                "直连不支持高倍模拟"
+            );
             self.current(&o.market)?;
         }
         if let Some(session) = self.session.clone() {
@@ -865,10 +901,35 @@ impl Desk {
             bail!("正在同步账户，请稍候")
         }
         match action {
+            "language" => {
+                let lang: i32 = arg.parse()?;
+                ensure!((0..=3).contains(&lang), "未知语言");
+                self.store.set("language", &lang)?;
+                ui.set_language(lang);
+            }
+            "leverage" => {
+                ensure!(
+                    ui.get_mode() < 2 && matches!(ui.get_source(), 0 | 2),
+                    "直连不支持高倍模拟"
+                );
+                if ui.get_high_leverage() {
+                    ui.set_high_leverage(false);
+                    ui.set_gear("5".into());
+                } else {
+                    ui.set_risk(true);
+                    ui.set_dialog("开启高倍模拟".into());
+                    ui.set_details(
+                        "仅限模拟盘。100 / 500 / 1000 / 2000× 下可能瞬间损失全部保证金。".into(),
+                    );
+                    self.prompt = Some(Prompt::EnableHigh);
+                }
+            }
             "dismiss" => {
                 ui.set_show_archives(false);
                 self.prompt = None;
                 ui.set_dialog("".into());
+                ui.set_risk(false);
+                ui.set_final_risk(false);
                 ui.set_need_amount(false);
                 ui.set_can_add(false);
                 ui.set_flash("".into());
@@ -1012,9 +1073,35 @@ impl Desk {
             "confirm" | "add" => {
                 let prompt = self.prompt.take().context("请重新确认操作")?;
                 ui.set_dialog("".into());
+                ui.set_risk(false);
+                ui.set_final_risk(false);
                 ui.set_need_amount(false);
                 ui.set_can_add(false);
                 match prompt {
+                    Prompt::EnableHigh => {
+                        ensure!(
+                            ui.get_mode() < 2 && action == "confirm",
+                            "直连不支持高倍模拟"
+                        );
+                        ui.set_high_leverage(true);
+                        ui.set_gear("100".into());
+                    }
+                    Prompt::Risk(order) => {
+                        ensure!(
+                            action == "confirm"
+                                && ui.get_mode() < 2
+                                && ui.get_high_leverage()
+                                && self.confirm_at.elapsed().as_secs() < 30,
+                            "确认超时，请重新核对订单"
+                        );
+                        ui.set_risk(true);
+                        ui.set_final_risk(true);
+                        ui.set_dialog("最终确认 2/2".into());
+                        ui.set_details(
+                            format!("{}\n再次确认将提交模拟委托。", ui.get_details()).into(),
+                        );
+                        self.prompt = Some(Prompt::Trade(Operation::Open(order)));
+                    }
                     Prompt::Restore(file) => {
                         ensure!(self.session.is_none(), "请先回到本地模拟");
                         self.book = self.store.restore(&file)?;
@@ -1055,5 +1142,172 @@ impl Desk {
 impl Drop for Desk {
     fn drop(&mut self) {
         self.epoch.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
+mod ui_tests {
+    use super::*;
+    use slint::{
+        platform::{self, software_renderer::MinimalSoftwareWindow, Platform, WindowAdapter},
+        ComponentHandle, LogicalSize,
+    };
+    struct Headless(Rc<MinimalSoftwareWindow>);
+    impl Platform for Headless {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    #[test]
+    fn mobile_controls_and_high_risk_order_flow() {
+        let dir =
+            std::env::temp_dir().join(format!("okx-ui-{}", chrono::Utc::now().timestamp_micros()));
+        let window = MinimalSoftwareWindow::new(Default::default());
+        platform::set_platform(Box::new(Headless(window))).unwrap();
+        let ui = MainWindow::new().unwrap();
+        crate::input::setup(&ui);
+        ui.global::<crate::Locale>()
+            .on_translate(|s, id| crate::language::translate(&s, id).into());
+        ui.show().unwrap();
+        let snap = |name: &str| {
+            if let Some(dir) = std::env::var_os("OKX_TEST_PREVIEWS") {
+                platform::update_timers_and_animations();
+                let buf = ui.window().take_snapshot().unwrap();
+                std::fs::write(
+                    std::path::PathBuf::from(dir).join(format!(
+                        "{name}-{}-{}.rgba",
+                        buf.width(),
+                        buf.height()
+                    )),
+                    buf.as_bytes(),
+                )
+                .unwrap();
+            }
+        };
+        let mut desk = Desk::new(Store::open(&dir).unwrap(), &ui).unwrap();
+        let key = "0:BTC-USDT-SWAP";
+        desk.selected = key.into();
+        desk.on_markets(
+            &ui,
+            0,
+            vec![Tick {
+                key: key.into(),
+                label: "BTC/USDT".into(),
+                price: D::from(2000),
+                change: 0.,
+                volume: 0.,
+                source: 0,
+            }],
+        )
+        .unwrap();
+        desk.render(&ui);
+        ui.set_quantity("1".into());
+        ui.window().set_size(LogicalSize::new(390., 844.));
+        let tap = |x: f32, y: f32| {
+            let position = slint::LogicalPosition::new(x, y);
+            let button = platform::PointerEventButton::Left;
+            ui.window()
+                .dispatch_event(platform::WindowEvent::PointerPressed { position, button });
+            ui.window()
+                .dispatch_event(platform::WindowEvent::PointerReleased { position, button });
+            platform::update_timers_and_animations();
+        };
+        tap(85., 139.);
+        assert!(ui.get_editing_text(), "search should focus");
+        tap(190., 557.);
+        assert!(!ui.get_editing_text(), "tap outside must dismiss input");
+        tap(85., 139.);
+        tap(344., 23.);
+        assert!(!ui.get_editing_text(), "Done should dismiss input");
+        for (width, height, wide) in [
+            (466., 678., false),
+            (951., 669., true),
+            (669., 951., true),
+            (469., 669., false),
+            (390., 844., false),
+        ] {
+            ui.set_right_inset(if width == 951. || width == 466. {
+                84.
+            } else {
+                0.
+            });
+            ui.window().set_size(LogicalSize::new(width, height));
+            desk.render(&ui);
+            snap(&format!("home{width}"));
+            assert_eq!(ui.get_wide(), wide);
+            assert_eq!(ui.get_show_chart(), wide);
+            if wide {
+                tap(65., 139.);
+                assert!(ui.get_editing_text(), "search must start in the left pane");
+                tap(65., height - 135.);
+                assert!(!ui.get_editing_text());
+            }
+            assert_eq!(ui.get_quantity(), "1");
+        }
+        for lang in 0..4 {
+            desk.action(&ui, "language", &lang.to_string()).unwrap();
+            assert_eq!(ui.get_language(), lang);
+            desk.action(&ui, "page", "4").unwrap();
+            snap(&format!("lang{lang}"));
+            assert_eq!(desk.store.get("language").unwrap(), Some(lang));
+        }
+        desk.action(&ui, "page", "1").unwrap();
+        let mut act = |op: &str| desk.action(&ui, op, "long").unwrap();
+        act("leverage");
+        act("dismiss");
+        assert!(!ui.get_high_leverage());
+        act("leverage");
+        act("confirm");
+        assert!(ui.get_high_leverage());
+        ui.set_gear("5".into());
+        for end in ["cancel", "done"] {
+            ui.global::<crate::Editing>()
+                .invoke_number("gear".into(), ui.get_gear());
+            for k in ["clear", "2", "0", ".", end] {
+                ui.invoke_pad_key(k.into());
+                if k == "." {
+                    snap("pad");
+                }
+            }
+            assert_eq!(
+                ui.get_gear().as_str(),
+                if end == "done" { "2000" } else { "5" }
+            );
+            assert_eq!(ui.get_pad_target(), "");
+        }
+        snap("phone");
+        ui.window().set_size(LogicalSize::new(951., 669.));
+        ui.set_right_inset(84.);
+        ui.set_language(0);
+        snap("unfolded");
+        for step in 0..=2 {
+            act("order");
+            assert!(ui.get_risk());
+            if step > 0 {
+                act("confirm");
+                assert!(ui.get_final_risk());
+                snap("risk");
+            }
+            if step < 2 {
+                act("dismiss");
+            } else {
+                act("confirm");
+            }
+            let b: Book = Store::open(&dir).unwrap().get("book").unwrap().unwrap();
+            assert_eq!(b.positions.len(), usize::from(step == 2));
+        }
+        act("local");
+        ui.set_mode(3);
+        assert!(desk.action(&ui, "leverage", "").is_err());
+        ui.set_quantity("1".into());
+        ui.set_gear("2000".into());
+        assert!(desk.action(&ui, "order", "long").is_err());
+        ui.set_mode(0);
+        ui.set_gear("5".into());
+        assert!(!ui.get_high_leverage());
+        assert_eq!(ui.get_gear(), "5");
+        drop(desk);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

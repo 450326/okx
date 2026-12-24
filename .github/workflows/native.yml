@@ -1,7 +1,7 @@
 name: Native mobile
 on:
   push:
-    branches: [codex/rust-native-mobile]
+    branches: ['Kaser[1-9]', 'Kaser[1-9][0-9]+']
     paths:
       - 'native/**'
       - '.github/workflows/native.yml'
@@ -22,12 +22,7 @@ env:
 
 jobs:
   ios:
-    # Keep a second SDK available when Xcode 27 capacity is limited.
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [xcode-27, macos-26]
-    runs-on: ${{ matrix.runner }}
+    runs-on: xcode-27
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v6
@@ -44,12 +39,14 @@ jobs:
           path: |
             ~/.cargo/registry
             native/target
-          key: native-ios-${{ matrix.runner }}-${{ hashFiles('native/Cargo.lock') }}-${{ github.run_id }}
-          restore-keys: native-ios-${{ matrix.runner }}-${{ hashFiles('native/Cargo.lock') }}-
+          key: native-ios-xcode-27-${{ hashFiles('native/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            native-ios-xcode-27-${{ hashFiles('native/Cargo.lock') }}-
+            native-ios-xcode-27-
       - run: bash ios/build.sh
       - uses: actions/upload-artifact@v6
         with:
-          name: Native-iOS-unsigned-${{ matrix.runner }}
+          name: Native-iOS-unsigned-xcode-27
           path: native/output/iphoneos/*.ipa*
           if-no-files-found: error
           retention-days: 14
@@ -60,7 +57,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: Native-iPhone-preview-${{ matrix.runner }}
+          name: Native-iPhone-preview-xcode-27
           path: native/output/previews/*.png
           retention-days: 7
 
@@ -82,7 +79,7 @@ jobs:
           rustup default stable
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libx11-dev xvfb xauth fonts-noto-cjk
-          cargo test --release --locked --test core
+          cargo test --release --locked --lib --test core
           cargo build --locked --release --bin okx-native
           export OKX_NATIVE_HOME="$RUNNER_TEMP/smoke"
           status=0
@@ -90,7 +87,7 @@ jobs:
           test "$status" = 124
           test -s "$OKX_NATIVE_HOME/native-v1.sqlite3"
           mkdir -p output
-          tar -C target/release -cJf output/OKX-Native-2.0.0-alpha-linux-x64.tar.xz okx-native
+          tar -C target/release -cJf output/OKX-Native-2.0.0-alpha.2-linux-x64.tar.xz okx-native
           cd output && sha256sum *.tar.xz >SHA256SUMS
       - uses: actions/upload-artifact@v6
         with:
@@ -120,7 +117,9 @@ jobs:
             ~/.cargo/bin/cargo-ndk
             native/target
           key: native-${{ matrix.abi }}-${{ hashFiles('native/Cargo.lock') }}-${{ github.run_id }}
-          restore-keys: native-${{ matrix.abi }}-${{ hashFiles('native/Cargo.lock') }}-
+          restore-keys: |
+            native-${{ matrix.abi }}-${{ hashFiles('native/Cargo.lock') }}-
+            native-${{ matrix.abi }}-
       - run: |
           rustup update stable --no-self-update
           rustup default stable

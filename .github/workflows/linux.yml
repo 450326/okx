@@ -2,13 +2,13 @@ name: Linux desktop
 
 on:
   push:
-    branches: ['codex/linux-*', 'codex/desktop-*']
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - '更改时间.txt/txt'
-      - '.github/workflows/linux-compat.yml'
-      - 'desktop/linux/distro.sh'
+    branches: ['Kaser[1-9]', 'Kaser[1-9][0-9]+']
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'desktop/**'
+      - '!desktop/linux/distro.sh'
+      - '!**/*.md'
   workflow_dispatch:
     inputs:
       publish:
@@ -69,7 +69,7 @@ jobs:
           compression-level: 0
 
   verify:
-    if: startsWith(github.ref, 'refs/heads/codex/desktop-') || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
     needs: build
     uses: ./.github/workflows/linux-compat.yml
     with:

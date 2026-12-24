@@ -327,3 +327,29 @@ iPhone Duo 全屏包验证完成
 
 2026.12.22
  - README.md 增加成功的 GitHub Actions 真机 IPA 下载入口和本轮验证范围。9c920d4 的 Intel macOS 备用任务通过，已确认 iOS arm64、最低系统 15.0、SDK 26.5、没有签名或描述文件。Windows、Linux、两种架构的 Android 包和 iOS 包均已在本地校验 SHA-256。原有 ARM 构建机容量不足，未完成最新版模拟器复测。
+
+2026.12.24
+ - native/ui/app.slint、build.rs、ui/fonts 和 src/desk.rs 按实时窗口与安全区域切换单栏、行情和图表双栏、图表和委托双栏。嵌入两种字重的 Noto Sans SC 与 KR 字形子集，附来源、OFL 许可和生成脚本。本机已核对可执行文件包含两份字体，检查了 5 种窗口尺寸，Duo 真机折叠仍需实测。
+ - native/src/language.rs、input.rs、lib.rs 和 ui/messages.tsv 恢复中英日韩语言选择及持久化，手机数量和价格弹出独立数字面板，普通输入支持完成、回车、点外部与切页取消焦点。已检查文字和数字输入、韩文面板、英文设置与中文订单弹窗。
+ - native/src/book.rs、store.rs、desk.rs、session.rs 及 tests/core.rs 允许模拟用户主动启用 100 / 500 / 1000 / 2000 倍。开启警告后每单两次风险确认，增加连点保护。高倍本地模拟维持保证金按标记名义价值除以杠杆的两倍计算，原有普通档算法不变。交易所直连拒绝高倍模拟。Windows 本机 13 项离线测试通过，含撤回、重启、键盘焦点和交易所模式拒绝。
+ - native/Cargo.toml、Cargo.lock、android、ios 和两个 native 工作流更新为 Alpha 2，检查 iOS SDK 及二进制链接版本不少于 27.1、最低部署 15.0、内嵌字体和模拟器截图，禁用旧 SDK 的兼容窗口产物。构建脚本通过 Bash 语法校验。
+
+2026.12.24
+ - native/ui/fonts/OFL.txt 清理上游授权文本行末空格，许可正文不变。复核 git diff --check。
+
+2026.12.24
+ - native/ui/app.slint 固定宽屏行情列表的左侧起点，避免默认居中后遮住右侧图表。native/src/desk.rs 增加两种宽屏下点击左侧搜索框并收起键盘的回归测试。修复前该测试失败，修复后 13 项离线测试通过，已复核 951×669 和 669×951 的渲染截图。
+
+2026.12.24
+ - README.md 将原生版下载入口从旧 SDK 的 IPA 更新到 8fc4d0f 对应的 Actions 构建，说明自签、Android 测试签名、Windows 本地便携包、Duo 分栏、四语与键盘、2000 倍模拟确认流程及验证边界。核对了工作流产物名和测试命令，保留稳定版下载说明。
+ - Windows 重新构建便携 ZIP，校验解压前后程序一致，独立数据目录启动、创建 SQLite、正常退出均通过。cargo fmt 与 Clippy 严格检查通过，两个 Android 架构的 APK 已校验 SHA-256、入口和内嵌字体。
+
+2026.12.24
+ - 复核 8fc4d0f 的 GitHub Actions 第 51396277781 次运行，Linux、Android 两架构和 iOS 构建任务全部通过。Linux 13 项离线测试和图形启动测试通过，五个本地包逐一核对 SHA-256、程序架构及两份嵌入字体。
+ - 核对原生 IPA 为未签名的 arm64 真机程序，SDK 27.1，最低部署目标 iOS 15.0。iPhone 18 Pro Max、Duo 模拟器均已启动应用，Duo 活动屏 1398×2034 截图中文正常，另一个显示端口为黑帧。展开布局使用本地窗口测试，未验证 Duo 真机开合。
+ - 在独立测试目录用 561 个公开行情条目及 200 根 K 线复查五种窗口的布局，逐步触发两个风险确认弹窗并检查 800 毫秒防连点，取消后账本无新增持仓。未连接私人账户或执行实盘操作。
+
+2026.12.24
+ - AGENTS.md 约定后续统一在已有 Kaser1 开发和推送，确需其他分支时按 Kaser2、Kaser3 顺序命名。README.md 的后续构建入口指向 Kaser1，保留已验证的 Alpha 2 下载链接。
+ - .github/workflows 下的 native、ios-duo、linux、linux-compat 和 windows 改为匹配 Kaser 正整数编号分支，根据对应平台源码路径触发。保留各工作流手动入口和 Linux 仅从 main 手动发布的条件。
+ - 本地解析 6 份工作流并验证分支匹配、手动触发入口、权限和发布条件。git diff --check 通过，native 目录与构建及测试通过的 8fc4d0f 一致。

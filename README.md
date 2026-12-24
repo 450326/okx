@@ -4,22 +4,32 @@
 
 > ⚠️ 实盘交易需自行承担风险，请先在 OKX 模拟环境验证。
 
-## Rust 原生版 2.0.0 Alpha
+## Rust 原生版 2.0.0 Alpha 2
 
-本分支的 [native](native/) 使用 Rust 与 Slint，行情、图表、模拟账本和网络会话都在客户端运行。下方 v1.1.x 是原有稳定版。两者使用独立的数据目录，启动原生版不会导入或替换旧版数据。
+本分支的 [原生客户端](native/) 使用 Rust 和 Slint，行情、图表、模拟账本和网络会话可在本机运行。原生版与下方的 v1.1.x 稳定版使用独立的数据目录，启动时不会导入或替换旧版数据。
 
 ### 下载与安装
 
-**本次可自签的 iPhone 安装包** 请从 [成功的 iOS 真机构建](https://github.com/450326/okx/actions/runs/51098142004) 下载 `Native-iOS-unsigned-device`，解压外层 ZIP 后对 IPA 自签。本次使用 Intel Mac 和 iOS SDK 26.5 交叉编译，已检查 arm64、最低 iOS 15.0、未签名状态和 SHA-256。常规任务的 macOS ARM 构建机容量不足，[同一份应用源码的 Android 和 Linux 包](https://github.com/450326/okx/actions/runs/51093632818) 仍可下载。最新版未完成真机与 Duo 折叠切换验证。
-
-打开 [原生版构建记录](https://github.com/450326/okx/actions/workflows/native.yml?query=branch%3Acodex%2Frust-native-mobile)，选择所需提交，在 Artifacts 下载对应压缩包，解压后对照同目录 SHA-256 校验文件。构建产物保留 14 天。这个分支不会更新正式发布页。
+登录 GitHub，打开 [Alpha 2 构建记录](https://github.com/450326/okx/actions/runs/51396277781)，在 Artifacts 下载对应的 ZIP。解压后先按包内 SHA-256 文件校验。安装包在 Actions 保留 14 天，后续构建可在[Kaser1 构建记录](https://github.com/450326/okx/actions/workflows/native.yml?query=branch%3AKaser1)查看。正式发布页仍提供稳定版。
 
 | 平台 | 构建产物 | 使用方式 |
 | --- | --- | --- |
-| iPhone | `Native-iOS-unsigned-xcode-27` | 优先使用此包。解压外层 ZIP，用自己的签名工具为 IPA 签名并安装。最低目标 iOS 15.0，arm64。无需向仓库上传证书或账号。 |
-| iPhone 备用 | `Native-iOS-unsigned-macos-26` | 旧版 SDK 构建，安装方式相同。Duo 优先使用 Xcode 27 版本。 |
-| Android | `Native-Android-arm64-v8a` 或 `Native-Android-armeabi-v7a` | Android 8.0 起。大多数设备用 arm64，32 位 ARM 系统用 armeabi-v7a。CI 使用临时测试签名，跨构建可能无法覆盖安装。卸载会删除本地数据，包括快照。 |
-| Linux x64 | `Native-Linux` | 在 Ubuntu 24.04 上构建。解压后运行 `./okx-native`。桌面需要中文字体、Fontconfig、X11 或 Wayland 及 xkbcommon 运行库。 |
+| iPhone | `Native-iOS-unsigned-xcode-27` | 解压后用自己的签名工具为 IPA 签名并安装。arm64，最低部署目标为 iOS 15.0。无需向仓库上传证书或账号。 |
+| Android | `Native-Android-arm64-v8a` 或 `Native-Android-armeabi-v7a` | Android 8.0 起。大多数设备用 arm64，32 位 ARM 系统用 armeabi-v7a。临时测试签名可能导致跨构建无法覆盖安装。卸载会删除本地账本及应用内快照，请先妥善保存数据。 |
+| Linux x64 | `Native-Linux` | 在 Ubuntu 24.04 上构建。解压后运行 `./okx-native`，桌面需有 Fontconfig、X11 或 Wayland 及 xkbcommon 运行库。 |
+| Windows x64 | 本地便携包 | 解压 ZIP，运行 `okx-native.exe`。Windows 便携包在本地构建，未上传到此次 Actions。 |
+
+### Duo、语言与键盘
+
+- iPhone Duo 请使用以 iOS 27.1 或更高 SDK 构建的新版 IPA。旧 SDK 的安装包可能在兼容窗口中运行。新版随包提供中日韩字体，布局随可用宽度与系统安全区域调整。窄屏点击交易对进入交易页，宽屏左侧选行情、右侧看图表，再点「去交易」。宽屏交易页将图表和委托分列显示。
+- 「设置 → 语言」可选择中文、English、日本語或 한국어，重启后保留选择。
+- 手机端输入价格、杠杆或数量时，点数字面板的「完成」保存，点「取消」放弃本次修改。文本输入时可点「完成」、按回车、点空白处或切换页面收起键盘。
+
+### 高倍模拟与确认
+
+1. 在本地模拟或支持高倍的服务器模拟账户中，进入永续合约的「交易」页。常规杠杆为 1–50 倍。点「高倍模拟」并确认首次警告后，才会显示 100、500、1000、2000 倍选项。切换交易对或账户后需重新开启。
+2. 每笔高倍开仓都要经过「高倍风险确认 1/2」和「最终确认 2/2」。每一步均有短暂的防连点等待，可点「返回」取消。点「提交模拟单」后才会发出模拟委托。OKX 直连模拟盘和实盘均禁用这些高倍档位。
+3. 本地高倍模拟按 `标记价格 × 数量 ÷ (2 × 杠杆倍数)` 计算维持保证金，常规档算法保持不变。服务器模拟使用后端规则。极小的价格变动就可能触发模拟强平，模拟结果不能用于推断交易所的实际清算价格。
 
 ### 首次使用
 
@@ -31,9 +41,9 @@
 
 ### 开发验证
 
-在 `native` 目录执行 `cargo test --locked --test core`。单独执行 `cargo test --locked --test core -- --ignored --nocapture` 可测试公开行情。桌面端使用 `cargo run --locked --release --bin okx-native`，环境变量 `OKX_NATIVE_HOME` 可指定独立测试目录。移动端工具链及打包参数见 [工作流](.github/workflows/native.yml)、[iOS 脚本](native/ios/build.sh) 和 [Android 脚本](native/android/build.sh)。
+在 `native` 目录执行 `cargo test --locked --lib --test core`，覆盖界面交互、尺寸切换和模拟账本。单独执行 `cargo test --locked --test core -- --ignored --nocapture` 可测试公开行情。桌面端使用 `cargo run --locked --release --bin okx-native`，环境变量 `OKX_NATIVE_HOME` 可指定独立测试目录。移动端工具链及打包参数见 [工作流](.github/workflows/native.yml)、[iOS 脚本](native/ios/build.sh) 和 [Android 脚本](native/android/build.sh)。
 
-该版本仍处于试用阶段。尚未做全系列真机、私人账户及实盘成交验证。原有后端的注册、找回密码及其他管理功能仍需使用稳定版。
+该版本仍处于试用阶段。自动化测试会切换五种窗口尺寸，模拟器截图仅能核对活动屏幕。Duo 真机开合、全系列真机、私人账户及实盘成交尚未验证。原有后端的注册、找回密码及其他管理功能仍需使用稳定版。
 
 ## 下载
 

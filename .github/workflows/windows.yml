@@ -2,11 +2,13 @@ name: Windows desktop
 
 on:
   push:
-    branches: ['codex/desktop-*']
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - '更改时间.txt/txt'
+    branches: ['Kaser[1-9]', 'Kaser[1-9][0-9]+']
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'desktop/**'
+      - 'scripts/build-installer.ps1'
+      - '!**/*.md'
   workflow_dispatch:
 
 permissions:
