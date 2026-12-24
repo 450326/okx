@@ -55,11 +55,13 @@
 | 平台 | 验收范围 | 当前证据与待办 |
 | --- | --- | --- |
 | Windows | x64，普通窗口和宽屏 | Alpha 4 的 22 项离线测试通过。便携包在独立数据目录启动并创建 SQLite 账本。未连接私人账户 |
-| Linux | x64 与 ARM64，主要桌面环境 | Alpha 3 在 Ubuntu x64 验证过启动。新版需复测，原生 ARM64 待构建验证 |
-| Android | arm64-v8a、armeabi-v7a，手机和平板 | Alpha 3 两个架构均构建过，新功能待实机验收 |
-| iOS | 常规屏、Pro Max、Duo 内外屏与开合 | Alpha 3 已验证 Pro Max 和 Duo 活动屏启动。新功能与真机开合待验收 |
+| Linux | x64 与 ARM64，主要桌面环境 | Alpha 4 在 Ubuntu 24.04 x64 完成原生测试、Xvfb 启动与账本创建检查。原生 ARM64 待构建验证 |
+| Android | arm64-v8a、armeabi-v7a，手机和平板 | Alpha 4 两种 APK 均通过签名和对齐检查，Android 8.0 起。不同厂商的键盘、前后台恢复和升级安装待实机验收 |
+| iOS | 常规屏、Pro Max、Duo 内外屏与开合 | Alpha 4 在 Pro Max 和 Duo 模拟器启动。Duo-1 活动屏的中文和行情可见，Duo-3 截图为黑屏，不能证明内屏或开合切换正常。宽屏布局另用固定数据测试 |
 
 [Alpha 3 构建记录](https://github.com/450326/okx/actions/runs/51483020660)和 [Alpha 4 构建记录](https://github.com/450326/okx/actions/runs/51517721391)分别对应各自的提交。后续将每个平台的提交号、设备、操作步骤、预期、实际结果和测试证据随功能更新。未完成全部验收前不标记为全量移植完成。
+
+原生构建对应提交 edcae67，后续仅更新说明。Windows x64 便携 ZIP、Linux x64 压缩包、两个 Android APK 及 iOS 未签名 IPA 均已核对 SHA-256 和目标架构。后端通过 37 项账务自测、3 组模拟邮件测试。另在临时数据库核对了游客、两步验证、通知隔离及全端注销。没有验证真实邮件服务和真实交易账户。原有桌面版的 [Windows 构建](https://github.com/450326/okx/actions/runs/51517721447) 和 [Linux 安装检查](https://github.com/450326/okx/actions/runs/51517721485)也通过了，运行结果与新版原生包分开记录。
 
 ## Alpha 4 复测步骤
 

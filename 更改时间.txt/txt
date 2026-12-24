@@ -384,3 +384,6 @@ iPhone Duo 全屏包验证完成
  - backend/scripts/auth-mail-selftest.cjs 在临时 SQLite 及模拟 SMTP 上完成注册验证、刷新与注销、密码重置、邮件失败和缺少配置三组测试，均通过。客户端复测 22 项通过、1 项联网跳过，cargo fmt、Clippy 严格检查和 Windows x64 优化构建通过。
 2026.12.24
  - README.md、docs/windows-parity.md 更新 Alpha 4 入口、SMTP 配置、服务端注销影响、模拟与直连差异及四端复测步骤。Windows x64 便携包在独立临时数据目录启动并成功生成 SQLite 账本，未连接个人账户。
+2026.12.24
+ - docs/windows-parity.md 补记原生构建 51517721391 的四端验收证据。五个包的架构及 SHA-256 均已验证，Pro Max 和 Duo 活动屏启动通过，另一个屏幕截图为黑屏，未将开合或内屏标为已通过。
+ - 后端 37 项模拟账务自测全部通过，临时数据库的游客、两步验证、通知隔离及多设备注销检查通过。原有 Windows 和 Linux 桌面工作流通过，未发布新正式版。
