@@ -301,3 +301,22 @@ fn language_tables_cover_all_ui_languages() {
         "OKX perp   /   Live   ·   12:34:56"
     );
 }
+
+#[test]
+fn equity_samples_are_bounded_and_backwards_compatible() {
+    let mut obj = serde_json::to_value(Book::default()).unwrap();
+    obj.as_object_mut().unwrap().remove("equity_samples");
+    let mut b: Book = serde_json::from_value(obj).unwrap();
+    assert!(b.equity_samples.is_empty());
+    for n in 0..=400 * 24 {
+        b.sample_equity(n * 3600);
+    }
+    let end = 400 * 86400;
+    b.balance = d("7999");
+    b.sample_equity(end);
+    b.sample_equity(end - 5);
+    assert_eq!(b.equity_samples.last(), Some(&(end, d("7999"))));
+    assert!(b.equity_samples.first().unwrap().0 >= end - 365 * 86400);
+    assert!(b.equity_samples.len() < 1100);
+    assert!(b.equity_samples.windows(2).all(|w| w[0].0 < w[1].0));
+}

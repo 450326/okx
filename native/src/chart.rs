@@ -6,7 +6,7 @@ struct Canvas(SharedPixelBuffer<Rgb8Pixel>);
 impl Canvas {
     fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: [u8; 3]) {
         let pixels = self.0.make_mut_slice();
-        for r in y.max(0)..(y + h).min(H) {
+        for r in y.max(0)..(y + h).min((pixels.len() as i32) / W) {
             let start = (r * W + x.clamp(0, W)) as usize;
             let end = (r * W + (x + w).clamp(0, W)) as usize;
             if start < end {
@@ -126,4 +126,92 @@ pub fn draw(ui: &MainWindow, data: &[Bar], count: usize, offset: usize) {
     ui.set_chart_low(price(lo).into());
     ui.set_chart_info(format!("{} ·{}", time_label(last.ts), info).into());
     ui.set_chart(Image::from_rgb8(canvas.0));
+}
+
+pub(crate) fn draw_equity(
+    ui: &MainWindow,
+    samples: &[(i64, rust_decimal::Decimal)],
+    current: rust_decimal::Decimal,
+    at: i64,
+) {
+    use rust_decimal::prelude::ToPrimitive;
+    let days = [1i64, 7, 30, 90, 365][ui.get_curve_range().clamp(0, 4) as usize];
+    let start = at - days * 86400;
+    let points = &samples[samples.partition_point(|(ts, _)| *ts < start)
+        ..samples.partition_point(|(ts, _)| *ts < at)];
+    let Some(&(first, base)) = points.first() else {
+        ui.set_curve(Image::default());
+        ui.set_curve_info("等待权益数据".into());
+        return;
+    };
+    let net = current.checked_sub(base);
+    let rate = net
+        .and_then(|v| v.checked_div(base))
+        .and_then(|r| r.checked_mul(100.into()));
+    let amount = |v: Option<rust_decimal::Decimal>| {
+        v.map(|n| crate::book::fmt(n, 2))
+            .unwrap_or_else(|| "—".into())
+    };
+    ui.set_curve_info(
+        format!(
+            "{}  ·  {} USDT  ·  {}",
+            crate::time_label(first),
+            amount(net),
+            if base > rust_decimal::Decimal::ZERO && rate.is_some() {
+                format!("{}%", amount(rate))
+            } else {
+                "—".into()
+            }
+        )
+        .into(),
+    );
+    const H_CURVE: i32 = 218;
+    let mut canvas = Canvas(SharedPixelBuffer::new(W as _, H_CURVE as _));
+    let light = ui.get_light();
+    canvas.rect(
+        0,
+        0,
+        W,
+        H_CURVE,
+        if light { [244, 246, 249] } else { [13, 16, 22] },
+    );
+    for i in 0..=3 {
+        canvas.rect(
+            0,
+            13 + i * 64,
+            W,
+            2,
+            if light { [221, 226, 235] } else { [38, 45, 56] },
+        );
+    }
+    let last = current.to_f64().unwrap_or_default();
+    let (low, high) = points.iter().fold((last, last), |(lo, hi), p| {
+        let n = p.1.to_f64().unwrap_or(last);
+        (lo.min(n), hi.max(n))
+    });
+    let color = if current >= base {
+        if light {
+            [0, 123, 85]
+        } else {
+            [50, 219, 158]
+        }
+    } else if light {
+        [192, 46, 76]
+    } else {
+        [255, 104, 125]
+    };
+    let mut prev = None;
+    for (ts, value) in points.iter().copied().chain(std::iter::once((at, current))) {
+        let x = ((ts - first) * i64::from(W - 5) / (at - first)) as i32;
+        let y = if high == low {
+            H_CURVE / 2
+        } else {
+            12 + ((high - value.to_f64().unwrap_or(last)) / (high - low) * 192.).round() as i32
+        };
+        if let Some((px, py)) = prev {
+            canvas.line(px, py, x, y, color);
+        }
+        prev = Some((x, y));
+    }
+    ui.set_curve(Image::from_rgb8(canvas.0));
 }

@@ -33,7 +33,7 @@
 挂单	Pending	注文中	미체결
 历史记录	History	履歴	내역
 事件  /  结果	Event / Outcome	イベント / 結果	이벤트 / 결과
-交易对  /  24H 成交额	Pair / 24h volume	銘柄 / 24h 売買代金	종목 / 24시간 거래대금
+交易对  /  24H 成交额	Pair / 24h value	銘柄 / 24h 売買代金	종목 / 24시간 거래대금
 概率	Odds	確率	확률
 最新价     /     24H 涨跌	Last / 24h change	現在値 / 24h 騰落率	현재가 / 24시간 등락
 资金与成交记录	Account activity	資金・約定履歴	자금 및 체결 내역
@@ -101,7 +101,7 @@ OKX 账户快照 · 数量单位为张	OKX balance · Size in contracts	OKX 残�
 冻结	Held	拘束中	동결
 手续费	Fees	手数料	수수료
 选择交易对	Choose a pair	銘柄を選択	종목 선택
-成交额	Vol	売買代金	거래대금
+成交额	Turnover	売買代金	거래대금
 拖动查看历史	Drag to pan	ドラッグで移動	드래그로 이동
 服务器模拟	Server demo	サーバー練習	서버 모의
 OKX 模拟盘	OKX demo	OKX 練習	OKX 모의
@@ -217,3 +217,23 @@ OKX 模拟盘	OKX demo	OKX 練習	OKX 모의
 备份校验未通过	Backup verification failed	バックアップ検証失敗	백업 검증 실패
 备份已失效	Backup expired	保存期限切れ	백업 만료
 备份校验失败	Invalid backup	バックアップが無効です	유효하지 않은 백업
+主流	Majors	主要	주요
+加密	Crypto	暗号	코인
+股票	Stocks	株式	주식
+行情排序	Sort markets	相場の並べ替え	시세 정렬
+升序	Ascending	昇順	오름차순
+降序	Descending	降順	내림차순
+涨跌幅	Change	騰落率	등락률
+最新价	Last	現在値	현재가
+成交量	Volume	出来高	거래량
+量价积	Price × vol	価格×量	가격×수량
+交易对  /  24H 成交量	Pair / 24h qty	銘柄 / 24h 数量	종목 / 24시간 수량
+交易对  /  量价积	Pair / Price × vol	銘柄 / 価格×量	종목 / 가격×수량
+分类暂不可用，请查看全部	Categories unavailable. Choose All.	分類を取得できません。「すべて」を選択してください	분류를 불러올 수 없습니다. 전체를 선택하세요
+无效的行情筛选条件	Invalid filter	絞り込み条件が無効です	필터 오류
+未获取合约分类	No contract categories	契約分類を取得できません	계약 분류 없음
+量价积为最新价乘以成交量，不代表市值。	Last price × volume is not market cap.	現在値×出来高は時価総額ではありません。	현재가와 거래량의 곱은 시가총액이 아닙니다.
+权益曲线	Equity	資産推移	자산 추이
+等待权益数据	Waiting for equity history	資産履歴を待機中	자산 기록 대기 중
+权益历史无效	Invalid equity history	資産履歴が無効です	잘못된 자산 기록
+仅支持模拟账户	Simulation only	模擬口座のみ	모의 계정 전용

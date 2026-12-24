@@ -1,0 +1,24 @@
+name: Windows feature inventory
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/src/router/index.ts'
+      - 'frontend/src/api/services.ts'
+      - 'docs/windows-parity.md'
+      - 'scripts/check-windows-parity.mjs'
+      - '.github/workflows/windows-parity.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checklist:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: node scripts/check-windows-parity.mjs

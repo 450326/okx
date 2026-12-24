@@ -72,7 +72,10 @@ pub struct Tick {
     pub label: String,
     pub price: D,
     pub change: f64,
+    // Quote-currency turnover is distinct from raw volume (contracts on OKX swaps).
     pub volume: f64,
+    #[serde(default)]
+    pub units: Option<f64>,
     pub source: usize,
 }
 impl Tick {
@@ -90,9 +93,44 @@ impl Tick {
 pub fn encoded(v: &str) -> String {
     url::form_urlencoded::byte_serialize(v.as_bytes()).collect()
 }
+pub fn instruments() -> Result<std::collections::HashMap<String, bool>> {
+    let data = get(&format!("{OKX}/api/v5/public/instruments?instType=SWAP"))?;
+    let classes = instrument_classes(list(&data["data"])?);
+    ensure!(!classes.is_empty(), "未获取合约分类");
+    Ok(classes)
+}
+fn instrument_classes(rows: &[V]) -> std::collections::HashMap<String, bool> {
+    rows.iter()
+        .filter_map(|inst| {
+            let id = inst["instId"].as_str()?;
+            let category = s(&inst["instCategory"]);
+            (id.ends_with("-USDT-SWAP")
+                && inst["ctType"] == "linear"
+                && matches!(category.as_str(), "1" | "3"))
+            .then(|| (id.to_owned(), category == "3"))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+#[test]
+fn classifies_okx_linear_instruments_by_metadata() {
+    let rows = json!([
+        {"instId":"BTC-USDT-SWAP","ctType":"linear","instCategory":"1"},
+        {"instId":"AAPL-USDT-SWAP","ctType":"linear","instCategory":"3"},
+        {"instId":"UNKNOWN-USDT-SWAP","ctType":"linear"},
+        {"instId":"OTHER-USDT-SWAP","ctType":"linear","instCategory":"4"},
+        {"instId":"ETH-USD-SWAP","ctType":"inverse","instCategory":"1"}
+    ]);
+    let classes = instrument_classes(rows.as_array().unwrap());
+    assert_eq!(classes.len(), 2);
+    assert!(classes["AAPL-USDT-SWAP"]);
+    assert!(!classes["BTC-USDT-SWAP"]);
+}
+
 pub fn quotes(src: usize) -> Result<Vec<Tick>> {
     let mut out = Vec::new();
-    let mut add = |id: String, label: String, price: D, open: D, vol: f64| {
+    let mut add = |id: String, label: String, price: D, open: D, vol: f64, units: Option<f64>| {
         if !id.is_empty() && number(&price.to_string()).is_ok() {
             let change = if open > D::ZERO {
                 ((price - open) / open * D::from(100))
@@ -108,7 +146,12 @@ pub fn quotes(src: usize) -> Result<Vec<Tick>> {
                 label,
                 price,
                 change,
-                volume: vol,
+                volume: if vol.is_finite() && vol >= 0. {
+                    vol
+                } else {
+                    0.
+                },
+                units: units.filter(|v| v.is_finite() && *v >= 0.),
                 source: src,
             });
         }
@@ -129,6 +172,7 @@ pub fn quotes(src: usize) -> Result<Vec<Tick>> {
                     dec(&t["last"]),
                     dec(&t["open24h"]),
                     float(&t["volCcy24h"]) * if src == 0 { float(&t["last"]) } else { 1. },
+                    s(&t["vol24h"]).parse().ok(),
                 );
             }
         }
@@ -142,6 +186,7 @@ pub fn quotes(src: usize) -> Result<Vec<Tick>> {
                         dec(&t["lastPrice"]),
                         dec(&t["openPrice"]),
                         float(&t["quoteVolume"]),
+                        s(&t["volume"]).parse().ok(),
                     );
                 }
             }
@@ -165,6 +210,7 @@ pub fn quotes(src: usize) -> Result<Vec<Tick>> {
                         price
                     },
                     float(&t["volume_24h"]) * float(&t["price"]),
+                    s(&t["volume_24h"]).parse().ok(),
                 );
             }
         }
@@ -188,6 +234,7 @@ pub fn quotes(src: usize) -> Result<Vec<Tick>> {
                         price,
                         price,
                         float(&t["volume24hr"]),
+                        None,
                     );
                 }
             }

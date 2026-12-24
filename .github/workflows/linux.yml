@@ -2,7 +2,7 @@ name: Linux desktop
 
 on:
   push:
-    branches: ['Kaser[1-9]', 'Kaser[1-9][0-9]+']
+    branches: ['Kaser[2-9]', 'Kaser[1-9][0-9]+']
     paths:
       - 'backend/**'
       - 'frontend/**'
