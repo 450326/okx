@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 rustup target add aarch64-apple-ios-sim
 bash ios/build.sh simulator
 mkdir -p output/previews
+hinge build-helper
 for kind in 'Pro Max' 'Duo'; do
   id=$(xcrun simctl list devices available -j | jq -r --arg kind "$kind" '
     [.devices | to_entries[] | .value[] | select(.name | startswith("iPhone") and endswith($kind))] | sort_by(.name) | last.udid // empty')
@@ -15,19 +16,21 @@ for kind in 'Pro Max' 'Duo'; do
     if xcrun simctl install "$id" output/iphonesimulator/OKXNative.app; then break; fi
     sleep 5
   done
+  if [[ "$kind" == Duo ]]; then
+    data=$(xcrun simctl get_app_container "$id" com.okx.trading.nativeapp data)
+    probe=$(mktemp -d "$data/tmp/okx-duo.XXXXXX")
+    export SIMCTL_CHILD_OKX_DUO_TEST_DIR="$probe"
+  fi
   launch=$(xcrun simctl launch --stdout=/tmp/okx.stdout --stderr=/tmp/okx.stderr "$id" com.okx.trading.nativeapp)
   echo "$launch"
   pid=${launch##*: }
   sleep 12
   if [[ "$kind" == Duo ]]; then
-    for display in 3 1; do
-      xcrun simctl io "$id" screenshot --display="$display" "output/previews/Duo-$display.png" || true
-    done
-    # simctl may return a completely black frame for the inactive display.
-    # At least one display must have a visible app before the test passes.
-    xcrun swift ios/verify-preview.swift output/previews/Duo-*.png
+    unset SIMCTL_CHILD_OKX_DUO_TEST_DIR
+    bash ios/duo.sh "$id" "$pid" "$probe"
   else
     xcrun simctl io "$id" screenshot output/previews/Pro-Max.png
+    xcrun swift ios/verify-preview.swift output/previews/Pro-Max.png
   fi
   if ! ps -p "$pid" -o comm= | grep -q 'OKXNative'; then
     tail -n 50 /tmp/okx.stderr || true

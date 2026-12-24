@@ -23,7 +23,7 @@ env:
 jobs:
   ios:
     runs-on: xcode-27
-    timeout-minutes: 55
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v6
         with:
@@ -51,14 +51,20 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Test native launch on iPhone simulators
+      - name: Install simulator-only hinge CLI
+        uses: artemnovichkov/hinge@ca8e26191a085807999f11224f4a858e8791bcac # v0.4.1
+        with:
+          boot: 'false'
+      - name: Test Pro Max and two iPhone Duo fold cycles
         run: bash ios/smoke.sh
-        timeout-minutes: 25
+        timeout-minutes: 35
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: Native-iPhone-preview-xcode-27
-          path: native/output/previews/*.png
+          path: |
+            native/output/previews/*.png
+            native/output/previews/*.json
           retention-days: 7
 
   linux:
