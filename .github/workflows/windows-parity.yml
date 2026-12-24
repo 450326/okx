@@ -1,5 +1,13 @@
 name: Windows feature inventory
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/src/router/index.ts'
+      - 'frontend/src/api/services.ts'
+      - 'docs/windows-parity.md'
+      - 'scripts/check-windows-parity.mjs'
+      - '.github/workflows/windows-parity.yml'
   pull_request:
     branches: [main]
     paths:

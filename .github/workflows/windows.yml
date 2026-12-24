@@ -2,7 +2,7 @@ name: Windows desktop
 
 on:
   push:
-    branches: ['Kaser[2-9]', 'Kaser[1-9][0-9]+']
+    branches: [main]
     paths:
       - 'backend/**'
       - 'frontend/**'

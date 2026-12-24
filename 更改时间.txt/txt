@@ -446,3 +446,8 @@ iPhone Duo 全屏包验证完成
  - scripts/package-native-windows.cjs 和 native-windows.nsi 为 Alpha 5 提供单独 Windows 安装程序，沿用已固定版本及哈希的 NSIS。和旧版目录隔离，不打包旧后端，卸载保留用户账本。
 2026.12.24
  - README.md 补充预发布入口与 Windows 安装方式。Windows x64 安装包已构建，安装程序提取的可执行文件与便携版一致。已用隔离数据目录启动验证，未替换本机安装。
+2026.12.24
+ - Kaser1 恢复 v1.1.1 正式版的应用源码、文档和打包脚本，移除新版 native 目录和两个新版构建任务。保留历史提交及全部历史变更记录。
+ - AGENTS.md 明确 Kaser1 用于旧版，main 用于新版。四个旧版工作流仅匹配 Kaser1 推送。已对照标签 4c1b9ae 核对，除分支约定、变更记录和工作流配置外全部文件一致。
+2026.12.24
+ - 依用户最新要求将 Kaser1 的历史与独有记录并入新版。核实其唯一额外提交只还原旧版，保留已验证的 Alpha 5 源码和 v1.1.1 标签。AGENTS.md、README.md、docs/windows-parity.md 和工作流改为仅维护 main，不再新建分支。

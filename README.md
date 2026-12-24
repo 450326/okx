@@ -4,7 +4,7 @@
 
 > ⚠️ 实盘交易需自行承担风险，请先在 OKX 模拟环境验证。
 
-新版 Rust 客户端在 `main` 维护，旧 Windows 正式版保留在 [Kaser1](https://github.com/450326/okx/tree/Kaser1)。[多端功能对照表](docs/windows-parity.md)逐项列出移植进度和待实测内容。Alpha 5 增加多模型行情分析、本地指标解读和分账户的七天自动交易授权。
+新版 Rust 客户端在 `main` 维护，旧 Windows 正式版保留在 [v1.1.1 标签](https://github.com/450326/okx/tree/v1.1.1)。[多端功能对照表](docs/windows-parity.md)逐项列出移植进度和待实测内容。Alpha 5 增加多模型行情分析、本地指标解读和分账户的七天自动交易授权。
 
 ## Rust 原生版 2.0.0 Alpha 5
 

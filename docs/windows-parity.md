@@ -1,6 +1,6 @@
 # Windows v1.1.1 多端移植对照表
 
-旧版基准固定为 [v1.1.1 · 4c1b9ae](https://github.com/450326/okx/tree/v1.1.1)。旧版的维护分支为 [Kaser1](https://github.com/450326/okx/tree/Kaser1)，新版 Rust 与 Slint 的目标分支为 [main](https://github.com/450326/okx/tree/main)。
+旧版基准固定为 [v1.1.1 · 4c1b9ae](https://github.com/450326/okx/tree/v1.1.1)。旧版源码和下载由标签及发布页保留，新版 Rust 与 Slint 统一在 [main](https://github.com/450326/okx/tree/main) 维护。
 
 目标是将原 Windows 端的全部用户功能移植到 Windows、Linux、Android 和 iOS。Duo 要分别验证外屏、内屏以及开合切换。下表中的“已有”只说明共享代码存在。每端还需验证设备上的实际操作。平台没有对应系统控件时，保留工作流程和操作结果，记录替代入口。未实现、未验证或依赖服务的项目均须保留在清单内。
 
