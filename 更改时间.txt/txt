@@ -408,3 +408,25 @@ iPhone Duo 全屏包验证完成
  - native/ios/verify-duo.py 根据首轮真实截图和设备记录更正内外屏识别。Duo 的 primary 标记对应外屏，改为对比两个活动面板候选的原生像素面积并核对显示编号、唯一活动屏、截图和应用窗口，继续要求进程与输入状态不变。
 2026.12.24
  - README.md 和 docs/windows-parity.md 更新 Duo 开合验证流程、七个检查点及真机验证边界，清理旧版账户说明。首轮模拟器实测在同一进程记录外屏 466×678、内屏 951×669，修正后的检查器回放七组数据均通过，15 组错误输入均被拒绝。
+2026.12.24
+ - native/Cargo.toml、lib.rs 及四端打包配置升级到 2.0.0 Alpha 5，复用已有 ring 库保护本机模型密钥。
+2026.12.24
+ - native/src/ai.rs 与 Cargo.lock 增加九家服务商预设、配置管理和本机授权密码，模型配置及提示词使用随机盐和独立随机数加密后写入 SQLite。
+2026.12.24
+ - native/src/ai/protocol.rs 统一处理 Chat Completions、Claude Messages 和 Gemini 的鉴权、SSE 流、JSON 回退、响应上限及中文错误，拒绝重定向和不完整输出。
+2026.12.24
+ - native/ui/app.slint、src/input.rs 加入交易图表与设置入口、分析结果、模型管理、自动交易参数、调用日志、授权验证及移动数字键盘。
+2026.12.24
+ - native/src/desk/assistant.rs 加入行情与 K 线上下文、可选的本品种持仓和挂单摘要、流式展示、测试及日志。自动委托绑定当前品种、账户、参数和授权时限，两次确认及重新验证密码后才允许执行。
+2026.12.24
+ - native/src/desk.rs、session.rs、market.rs 接入自动交易状态机和账户复核。直连 OKX 按交易所价格档位校验止盈止损，随开仓请求附带保护单，不自动重试。
+2026.12.24
+ - native/src/ai.rs、desk、session、app.slint 和 input.rs 依用户要求将授权设为 7 天，区分本地账本、服务器用户和 OKX 模拟/实盘 UID。支持暂停、继续和撤销，授权绑定参数并限制笔数与间隔。
+2026.12.24
+ - native/src/store.rs 和 ai.rs 防止并发窗口覆盖撤销结果。ai/protocol.rs 增加九种预设、鉴权隔离、流式解析、中断拒绝和错误脱敏测试。
+2026.12.24
+ - native/src/ai.rs、protocol.rs、desk/assistant.rs、app.slint 增加本机兼容模型入口，仅允许本机回环 IP 使用 HTTP 和空密钥。加入本机真实 HTTP 流式测试，不连接外部模型。
+2026.12.24
+ - native/src/desk/assistant.rs、desk.rs 及 session.rs 补充自动授权三步验证、七天边界、撤销、错误密码、订单隔离、模拟开仓止盈及直连保护单精度测试。
+2026.12.24
+ - native/src/ai.rs、desk/assistant.rs 与 app.slint 增加免密钥的本地行情统计、缓存时效标记和多行输入。加入密码错误、密文被改、多个窗口同时修改授权的拒绝测试。

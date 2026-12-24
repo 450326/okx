@@ -1,3 +1,4 @@
+mod ai;
 pub mod book;
 mod center;
 mod chart;

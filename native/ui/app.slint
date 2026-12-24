@@ -66,10 +66,11 @@ component Field inherits Rectangle {
     in property <string> hint;
     in property <bool> secret;
     in property <string> pad;
+    in property <bool> multiline;
     property <bool> numeric: root.pad != "";
     property <int> revision: Editing.revision;
     changed revision => { if (edit.has-focus) { edit.clear-focus(); } }
-    height: 43px;
+    height: root.multiline ? 85px : 43px;
     min-width: 30px;
     background: Colors.card;
     border-radius: 8px;
@@ -84,7 +85,8 @@ component Field inherits Rectangle {
         }
         accepted => { Editing.finish(); self.clear-focus(); }
         vertical-alignment: center; color: Colors.ink; font-size: 14px;
-        single-line: true;
+        single-line: !root.multiline;
+        wrap: root.multiline ? word-wrap : no-wrap;
         input-type: root.secret ? password : root.numeric ? decimal : text;
         read-only: root.numeric && Editing.use-pad;
     }
@@ -278,6 +280,38 @@ export component MainWindow inherits Window {
     in property <bool> editing-stops;
     in-out property <string> edit-tp;
     in-out property <string> edit-sl;
+    in property <bool> ai-open;
+    in property <bool> ai-new;
+    in property <bool> ai-unlocked;
+    in property <bool> ai-running;
+    in property <bool> ai-armed;
+    in property <string> ai-grant;
+    in-out property <string> ai-limit: "1";
+    in-out property <string> ai-interval: "15";
+    in property <bool> ai-verifying;
+    in property <bool> ai-edit;
+    in property <int> ai-tab;
+    in property <int> ai-provider;
+    in property <[string]> ai-providers;
+    in property <[Row]> ai-profiles;
+    in property <[Row]> ai-log;
+    in property <string> ai-current;
+    in property <string> ai-target;
+    in property <string> ai-output;
+    in property <string> ai-summary;
+    in property <string> ai-status;
+    in-out property <string> ai-alias;
+    in-out property <string> ai-url;
+    in-out property <string> ai-model;
+    in-out property <string> ai-key;
+    in-out property <string> ai-prompt;
+    in-out property <string> ai-pass;
+    in-out property <string> ai-again;
+    in-out property <string> ai-quantity;
+    in-out property <string> ai-gear: "1";
+    in-out property <string> ai-tp;
+    in-out property <string> ai-sl;
+    in-out property <bool> ai-share;
     in property <bool> busy;
     callback action(string,string);
     callback zoom(int);
@@ -438,7 +472,8 @@ export component MainWindow inherits Window {
                         HorizontalLayout {
                             height:32px;spacing:5px;
                             Caption {caption:root.change;}
-                            Btn {title:"指标";width:90px;size:12px;active:root.show-indicators;hit=>{root.show-indicators=!root.show-indicators;}}
+                            Btn {title:"AI 分析";width:68px;size:12px;active:true;hit=>{root.action("ai-open","0");}}
+                            Btn {title:"指标";width:62px;size:12px;active:root.show-indicators;hit=>{root.show-indicators=!root.show-indicators;}}
                         }
                         if root.show-indicators: VerticalLayout {
                             spacing:5px;
@@ -541,6 +576,7 @@ export component MainWindow inherits Window {
                     }
                     if root.rate-hint!="": Caption {height:22px;caption:root.rate-hint;}
                     if root.currency==2: Caption {height:28px;caption:"ExchangeRate-API · " + Locale.translate("仅供显示，交易仍以 USDT 计价",root.language);wrap:word-wrap;}
+                    Btn {height:40px;title:"AI 分析与模型配置";active:true;hit=>{root.action("ai-open","1");}}
                     Label { caption: "数据与交易模式"; font-size: 17px; font-weight: 700; height: 38px; }
                     Btn { height:44px; title: root.mode==0 ? "本地模拟 · 已启用" : root.mode==1 ? "退出服务器账户" : "退出当前会话，回到本地模拟"; active: root.mode==0; hit=>{root.action("local","");} }
                     if root.mode==0: VerticalLayout {
@@ -628,7 +664,7 @@ export component MainWindow inherits Window {
                     }
                     Btn {height:44px;title:root.light ? "切换为深色外观" : "切换为浅色外观";hit=>{root.action("theme","");}}
                     Btn {height:40px;title:"字体许可";bare:true;hit=>{root.show-license=true;}}
-                    Caption {height: 65px;wrap:word-wrap;caption:"OKX Native  2.0.0 α4    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
+                    Caption {height: 65px;wrap:word-wrap;caption:"OKX Native  2.0.0 α5    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
                 }
             }
             if root.flash!="": Rectangle { height: 44px; border-radius:8px; background: Colors.line;
@@ -638,6 +674,180 @@ export component MainWindow inherits Window {
             HorizontalLayout {
                 height: 47px; spacing: 3px;
                 for title[i] in ["行情","交易","持仓","资产","设置"]: Btn {title:title;active:i==root.page;bare:true;size:root.language==1 ? (pane.width < 330px ? 10px : 12px) : 14px;hit=>{root.action("page",i);}}
+            }
+        }
+    }
+    if root.ai-open: Rectangle {
+        background:Colors.bg;
+        TouchArea {clicked=>{Editing.finish();}}
+        VerticalLayout {
+            width:min(650px,pane.width); x:pane.x + (pane.width - self.width)/2;
+            y:pane.y; height:pane.height; spacing:8px;
+            HorizontalLayout {
+                height:39px;spacing:6px;
+                Btn {width:54px; title:"返回"; bare:true; hit=>{root.action("ai-close","");}}
+                Label {caption:"AI 行情分析";font-size:18px;font-weight:700;}
+                if root.ai-unlocked: Btn {width:68px;title:"锁定";hit=>{root.action("ai-lock","");}}
+                if root.editing-text: Btn {width:54px;title:"完成";active:true;hit=>{Editing.finish();}}
+            }
+            if root.ai-unlocked: HorizontalLayout {
+                height:36px;spacing:4px;
+                for t[i] in ["分析","模型","自动交易","日志"]:Btn {
+                    title:t;size:12px;active:root.ai-tab==i;blocked:root.ai-armed && i!=2;hit=>{root.action("ai-tab",i);}
+                }
+            }
+            if !root.ai-unlocked: ScrollView {
+                vertical-stretch:1;
+                VerticalLayout {
+                    spacing:10px;
+                    Label {height:35px;caption:root.ai-new ? "创建本机授权密码" : "解锁模型配置";font-size:16px;font-weight:700;}
+                    Caption {caption:"模型密钥和指令在本机加密保存。此密码也用于验证自动交易授权，请妥善保管，遗忘无法找回。";wrap:word-wrap;min-height:56px;}
+                    Field {hint:"本机授权密码（至少 8 位）";secret:true;value<=>root.ai-pass;}
+                    if root.ai-new: Field {hint:"再次输入授权密码";secret:true;value<=>root.ai-again;}
+                    Btn {height:43px;primary:true;title:root.ai-new ? "创建并继续" : "解锁";hit=>{root.action("ai-unlock","");}}
+                    Rectangle {height:1px;background:Colors.line;}
+                    Btn {height:39px;active:true;title:"本地指标解读 · 无需密钥";hit=>{root.action("ai-local","");}}
+                    if root.ai-summary!="":Text {text:root.ai-summary;color:Colors.ink;wrap:word-wrap;font-size:14px;vertical-alignment:top;}
+                    Rectangle {vertical-stretch:1;min-height:1px;}
+                }
+            }
+            if root.ai-unlocked && root.ai-tab==1: ScrollView {
+                vertical-stretch:1;
+                VerticalLayout {
+                    spacing:8px;
+                    HorizontalLayout {
+                        height:32px;
+                        Label {caption:"模型配置";font-weight:700;}
+                        Btn {width:85px;title:"新增配置";active:true;blocked:root.ai-running;hit=>{root.action("ai-new","");}}
+                    }
+                    for cfg in root.ai-profiles:VerticalLayout {
+                        spacing:4px;
+                        HorizontalLayout {height:26px;
+                            Label {caption:cfg.name;literal:true;color:cfg.flag ? Colors.accent : Colors.ink;font-weight:700;}
+                            Caption {caption:cfg.meta;literal:true;horizontal-alignment:right;}
+                        }
+                        HorizontalLayout {height:34px;spacing:5px;
+                            Btn {title:cfg.flag ? "已启用" : "启用";active:cfg.flag;blocked:root.ai-running;hit=>{root.action("ai-use",cfg.key);}}
+                            Btn {title:"编辑";blocked:root.ai-running;hit=>{root.action("ai-edit",cfg.key);}}
+                            Btn {title:"测试";blocked:root.ai-running;hit=>{root.action("ai-test",cfg.key);}}
+                            Btn {title:"删除";danger:true;blocked:root.ai-running;hit=>{root.action("ai-delete",cfg.key);}}
+                        }
+                        Rectangle {height:1px;background:Colors.line;}
+                    }
+                    if root.ai-edit:VerticalLayout {
+                        spacing:7px;
+                        Caption {height:24px;caption:"服务商";}
+                        for n in [0,3,6]:HorizontalLayout {height:34px;spacing:4px;
+                            for j in [0,1,2]:Btn {title:root.ai-providers[n+j];active:root.ai-provider==n+j;size:12px;hit=>{root.action("ai-provider",n+j);}}
+                        }
+                        Btn {height:34px;title:"本机模型 · OpenAI 兼容";active:root.ai-provider==9;hit=>{root.action("ai-provider","9");}}
+                        if root.ai-provider==9: Caption {min-height:40px;wrap:word-wrap;caption:"仅访问此设备的本机模型服务。需要单独运行模型，填写实际模型名。";}
+                        Field {hint:"配置别名";value<=>root.ai-alias;}
+                        Field {hint:"BaseURL · HTTPS";value<=>root.ai-url;}
+                        Field {hint:"模型名称";value<=>root.ai-model;}
+                        Field {hint:root.ai-provider==9 ? "本机密钥（可留空）" : "API Key（编辑时留空沿用）";secret:true;value<=>root.ai-key;}
+                        Caption {height:40px;wrap:word-wrap;caption:"只填写可信地址。测试会发出一次简短请求，可能产生费用。";}
+                        HorizontalLayout {height:42px;spacing:5px;
+                            Btn {title:"取消";hit=>{root.action("ai-discard","");}}
+                            Btn {title:"测试连接";blocked:root.ai-running;hit=>{root.action("ai-test","");}}
+                            Btn {title:"保存";primary:true;blocked:root.ai-running;hit=>{root.action("ai-save","");}}
+                        }
+                    }
+                }
+            }
+            if root.ai-unlocked && (root.ai-tab==0 || root.ai-tab==2): ScrollView {
+                vertical-stretch:1;
+                VerticalLayout {
+                    spacing:8px;
+                    Rectangle {
+                        height:78px;background:Colors.card;border-radius:12px;
+                        VerticalLayout {padding:11px;spacing:3px;
+                            Label {caption:root.symbol+"   ·   "+root.times[root.period]+"     "+root.price;literal:true;font-size:16px;font-weight:700;}
+                            Caption {caption:root.ai-current+"   /   "+root.scope;literal:true;color:root.mode==3 ? Colors.minus : Colors.accent;}
+                            Caption {caption:root.ai-target;literal:true;}
+                        }
+                    }
+                    if !root.ai-armed && root.ai-tab==0:VerticalLayout {
+                        spacing:7px;
+                        Label {height:23px;caption:"分析指令";font-weight:700;}
+                        Field {hint:"输入分析指令";value<=>root.ai-prompt;multiline:true;}
+                        HorizontalLayout {height:33px;spacing:5px;
+                            Btn {title:"恢复默认";bare:true;hit=>{root.action("ai-default","");}}
+                            Btn {title:"保存指令";hit=>{root.action("ai-template","");}}
+                        }
+                    }
+                    if root.ai-tab==2 && root.ai-grant!="":VerticalLayout {
+                        spacing:6px;
+                        Label {height:25px;caption:root.ai-armed ? "自动交易运行中" : "当前账户的 7 天授权";color:Colors.accent;font-weight:700;}
+                        Label {min-height:75px;wrap:word-wrap;caption:root.ai-grant;literal:true;}
+                        if !root.ai-armed:HorizontalLayout {
+                            height:42px;spacing:5px;
+                            Btn {title:"撤销授权";danger:true;blocked:root.ai-running;hit=>{root.action("ai-revoke","");}}
+                            Btn {title:"继续自动交易";primary:true;danger:root.mode==3;blocked:root.ai-running;hit=>{root.action("ai-resume","");}}
+                        }
+                    }
+                    if !root.ai-armed && root.ai-tab==2 && root.ai-grant=="":VerticalLayout {
+                        spacing:7px;
+                        Label {height:28px;caption:"逐仓市价单 · OKX USDT 永续";font-weight:700;}
+                        HorizontalLayout {height:43px;spacing:6px;
+                            Caption {caption:root.mode>=2 ? "数量（张）" : "数量（币）";width:96px;}
+                            Field {hint:"单笔数量";value<=>root.ai-quantity;pad:"ai-quantity";}
+                        }
+                        HorizontalLayout {height:43px;spacing:6px;
+                            Caption {caption:"杠杆倍数";width:96px;}
+                            Field {hint:"1–50";value<=>root.ai-gear;pad:"ai-gear";}
+                        }
+                        HorizontalLayout {height:43px;spacing:6px;
+                            Caption {caption:"止盈幅度 %";width:96px;}
+                            Field {hint:"价格涨跌幅";value<=>root.ai-tp;pad:"ai-tp";}
+                        }
+                        HorizontalLayout {height:43px;spacing:6px;
+                            Caption {caption:"止损幅度 %";width:96px;}
+                            Field {hint:"价格涨跌幅";value<=>root.ai-sl;pad:"ai-sl";}
+                        }
+                        HorizontalLayout {height:43px;spacing:6px;
+                            Caption {caption:"7 天最多笔数";width:100px;}
+                            Field {hint:"1–100";value<=>root.ai-limit;pad:"ai-limit";}
+                        }
+                        HorizontalLayout {height:43px;spacing:6px;
+                            Caption {caption:"间隔（分钟）";width:100px;}
+                            Field {hint:"1–1440";value<=>root.ai-interval;pad:"ai-interval";}
+                        }
+                        Caption {min-height:64px;wrap:word-wrap;caption:"7 天内按指定间隔判断多、空或观望。空仓才开单。离开本页暂停，回到本页可手动继续，已提交的订单不撤销。";}
+
+                    }
+                    if !root.ai-armed && (root.ai-tab==0 || root.ai-grant==""):Btn {
+                        height:36px;title:root.ai-share ? "已附带本品种持仓及挂单" : "附带本品种持仓及挂单（关闭）";active:root.ai-share;
+                        blocked:root.ai-running;hit=>{root.ai-share=!root.ai-share;}
+                    }
+                    Caption {height:40px;wrap:word-wrap;caption:"发送当前报价、最近 60 根 K 线和指令给所选服务商。模型可能出错，调用可能收费。";}
+                    if !root.ai-running && !root.ai-armed && (root.ai-tab==0 || root.ai-grant==""):Btn {
+                        height:43px;primary:true;danger:root.ai-tab==2;
+                        title:root.ai-tab==0 ? "开始分析" : "申请自动交易授权";
+                        hit=>{root.action(root.ai-tab==0 ? "ai-analyze" : "ai-authorize","");}
+                    }
+                    if root.ai-tab==0:Btn {title:"本地指标解读 · 无需密钥";bare:true;height:35px;blocked:root.ai-running;hit=>{root.action("ai-local","");}}
+                    if root.ai-tab==0 && root.ai-summary!="":Text {text:root.ai-summary;color:Colors.dim;wrap:word-wrap;font-size:13px;}
+                    if root.ai-output!="":Text {text:root.ai-output;color:Colors.ink;wrap:word-wrap;min-height:32px;font-size:14px;vertical-alignment:top;}
+                    Rectangle {min-height:1px;vertical-stretch:1;}
+                }
+            }
+            if root.ai-unlocked && root.ai-tab==3: ScrollView {
+                vertical-stretch:1;
+                VerticalLayout {
+                    spacing:6px;
+                    Caption {height:36px;caption:"最近 100 次调用 · 不记录密钥、指令和订单正文";wrap:word-wrap;}
+                    if root.ai-log.length==0:Caption {height:42px;caption:"暂无记录";}
+                    for item in root.ai-log:VerticalLayout {spacing:3px;
+                        Label {height:23px;literal:true;caption:item.name;}
+                        Caption {min-height:23px;wrap:word-wrap;literal:true;caption:item.detail;}
+                        Rectangle {height:1px;background:Colors.line;}
+                    }
+                }
+            }
+            if root.ai-running || root.ai-armed: Btn {height:40px;primary:true;danger:true;title:root.ai-armed ? "暂停自动交易" : "停止生成";hit=>{root.action("ai-stop","");}}
+            if root.ai-status!="" || root.flash!="":Label {
+                height:52px;wrap:word-wrap;font-size:12px;color:root.flash!="" ? Colors.minus : Colors.accent;caption:root.flash!="" ? root.flash : root.ai-status;
             }
         }
     }
@@ -667,6 +877,7 @@ export component MainWindow inherits Window {
                 padding:18px; spacing:12px;
                 Label { caption:root.dialog; color:root.risk ? Colors.minus : Colors.ink; height:29px; font-size:19px; font-weight:700; }
                 Label { caption:root.details; wrap:word-wrap; min-height:root.risk ? 132px : 84px; font-size:13px; color:Colors.ink; }
+                if root.ai-verifying: Field {value<=>root.ai-pass;secret:true;hint:"重新输入本机授权密码";}
                 if root.need-amount: Field { value <=> root.amount;hint:"数量（留空全部平仓）";pad:"amount"; }
                 if root.can-edit-stops: Btn {height:38px;title:"修改止盈止损";active:true;hit=>{root.action("edit-stops","");}}
                 if root.editing-stops: VerticalLayout {
@@ -678,7 +889,7 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     height: 43px; spacing:8px;
                     Btn { title:"返回"; hit=>{root.action("dismiss","");} }
-                    Btn { blocked: root.risk && risk-delay.running; title:root.final-risk ? "提交模拟单" : root.risk ? "确认风险" : root.mode==3 ? "确认实盘操作" : "确认"; primary:true;danger:root.mode==3 || root.risk;hit=>{root.action("confirm","");} }
+                    Btn { blocked: root.risk && risk-delay.running; title:root.ai-verifying ? "验证并授权" : root.final-risk ? "提交模拟单" : root.risk ? "确认风险" : root.mode==3 ? "确认实盘操作" : "确认"; primary:true;danger:root.mode==3 || root.risk;hit=>{root.action("confirm","");} }
                 }
             }
         }

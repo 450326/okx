@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.okx.trading.nativeapp" android:versionCode="20004" android:versionName="2.0.0-alpha.4">
+    package="com.okx.trading.nativeapp" android:versionCode="20005" android:versionName="2.0.0-alpha.5">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <application android:label="OKX Native" android:allowBackup="false" android:hasCode="false"
