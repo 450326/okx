@@ -1,6 +1,8 @@
 pub mod book;
+mod center;
 mod chart;
 mod desk;
+mod indicators;
 mod input;
 pub mod language;
 pub mod market;

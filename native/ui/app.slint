@@ -160,6 +160,10 @@ component OrderFields inherits VerticalLayout {
             hit=>{root.gear=n;}
         }
     }
+    if root.mode==0 || (root.mode==1 && root.source==0): HorizontalLayout {
+        height:34px;spacing:4px;
+        for n in [25,50,75,100]: Btn {title:n+"%";size:12px;hit=>{root.action("size",n);}}
+    }
     if root.high-leverage && root.mode<2: Caption {height:32px;wrap:word-wrap;color:Colors.minus;caption:"高倍模拟，价格轻微波动即可强平。";}
     if root.mode<2 && (root.source==0 || root.source==2): HorizontalLayout {
         height: 43px; spacing: 6px;
@@ -199,6 +203,15 @@ export component MainWindow inherits Window {
     in-out property <int> tab;
     in-out property <int> mode;
     in-out property <int> login-mode: 1;
+    in property <int> auth-step;
+    in property <int> panel;
+    in property <int> unread: -1;
+    in property <[Row]> records;
+    in property <string> profile;
+    in property <bool> verified;
+    in property <bool> guest;
+    in property <bool> two-factor;
+    in property <string> setup-secret;
     in-out property <int> period: 1;
     in-out property <bool> light <=> Colors.light;
     in-out property <bool> only-stars;
@@ -243,6 +256,11 @@ export component MainWindow inherits Window {
     in property <string> change;
     in property <bool> rising;
     in property <image> chart;
+    in property <string> chart-top;
+    in property <string> chart-bottom;
+    in property <[bool]> layers;
+    in property <[Row]> parameters;
+    in-out property <bool> show-indicators;
     in property <image> curve;
     in property <string> curve-info;
     in property <int> curve-range: 2;
@@ -255,6 +273,10 @@ export component MainWindow inherits Window {
     in property <string> details;
     in property <bool> need-amount;
     in property <bool> can-add;
+    in property <bool> can-edit-stops;
+    in property <bool> editing-stops;
+    in-out property <string> edit-tp;
+    in-out property <string> edit-sl;
     in property <bool> busy;
     callback action(string,string);
     callback zoom(int);
@@ -404,7 +426,32 @@ export component MainWindow inherits Window {
                             Label { caption: root.price; font-size: 20px; color: root.rising ? Colors.plus : Colors.minus; horizontal-alignment:right; }
                             Btn { width: 35px; title: root.star ? "★" : "☆"; bare:true; size: 20px; active: root.star; hit=>{root.action("star","");} }
                         }
-                        Caption { caption: root.change; height: 18px; }
+                        HorizontalLayout {
+                            height:32px;spacing:5px;
+                            Caption {caption:root.change;}
+                            Btn {title:"指标";width:90px;size:12px;active:root.show-indicators;hit=>{root.show-indicators=!root.show-indicators;}}
+                        }
+                        if root.show-indicators: VerticalLayout {
+                            spacing:5px;
+                            HorizontalLayout {height:34px;spacing:3px;
+                                for label[i] in ["MA","EMA","BOLL","VWAP"]: Btn {title:label;active:root.layers[i];size:12px;hit=>{root.action("layer",i);}}
+                            }
+                            HorizontalLayout {height:34px;spacing:3px;
+                                for label[i] in ["SAR","Supertrend","成交量"]: Btn {title:label;active:root.layers[i+4];size:12px;hit=>{root.action("layer",i+4);}}
+                            }
+                            for param[i] in root.parameters: Rectangle {
+                                height:param.flag ? 34px : 0px;
+                                clip:true;
+                                if param.flag: HorizontalLayout {
+                                    height:34px;spacing:4px;
+                                    Label {caption:param.name;}
+                                    Btn {width:46px;title:"−";hit=>{root.action("param-down",i);}}
+                                    Label {width:48px;horizontal-alignment:center;caption:param.value;}
+                                    Btn {width:46px;title:"+";hit=>{root.action("param-up",i);}}
+                                }
+                            }
+                            Btn {title:"恢复默认指标";height:34px;bare:true;hit=>{root.action("defaults","");}}
+                        }
                         HorizontalLayout {
                             height: 31px; spacing: 1px;
                             for t[i] in root.times: Btn { title: t; active: root.period==i; size: 11px; bare: true; hit=>{root.action("period",i);} }
@@ -417,12 +464,19 @@ export component MainWindow inherits Window {
                             Caption { x: parent.width - 56px; width: 56px; y: 2px; height: 16px; caption: root.chart-high; horizontal-alignment:right; }
                             Caption { x: parent.width - 56px; width: 56px; y: parent.height*0.69; height: 16px; caption: root.chart-low; horizontal-alignment:right; }
                             pan-area := TouchArea {
+                                width:parent.width - 56px;
                                 property <length> last;
-                                pointer-event(e) => { if (e.kind == down) { self.last = self.mouse-x; } }
-                                moved => { if (self.pressed && abs(self.mouse-x - self.last) > 5px) { root.pan((self.mouse-x - self.last)/self.width); self.last=self.mouse-x; } }
+                                property <length> start-y;
+                                property <bool> dragged;
+                                pointer-event(e) => { if (e.kind == down) { self.last = self.mouse-x; self.start-y=self.mouse-y; self.dragged=false; } }
+                                moved => {
+                                    if self.pressed && abs(self.mouse-y - self.start-y)>5px {self.dragged=true;}
+                                    if self.pressed && abs(self.mouse-x - self.last)>5px { self.dragged=true;root.pan((self.mouse-x - self.last)/self.width); self.last=self.mouse-x; }
+                                }
+                                clicked => { if !self.dragged && root.page==1 {root.action("pick",self.mouse-y/self.height);} }
                             }
                         }
-                        Caption { height: 20px; caption: root.chart-info; }
+                        Caption { min-height: 20px; wrap:word-wrap; caption: root.chart-info; }
                         if root.page==0: Btn {height:42px;primary:true;title:"去交易";hit=>{root.action("page","1");}}
                         if root.page==1 && !root.wide: OrderFields {
                             gear <=> root.gear; quantity <=> root.quantity;
@@ -473,16 +527,81 @@ export component MainWindow inherits Window {
                     }
                     Label { caption: "数据与交易模式"; font-size: 17px; font-weight: 700; height: 38px; }
                     Btn { height:44px; title: root.mode==0 ? "本地模拟 · 已启用" : "退出当前会话，回到本地模拟"; active: root.mode==0; hit=>{root.action("local","");} }
-                    HorizontalLayout {
-                        height: 40px; spacing: 4px;
-                        for title[i] in ["服务器","OKX 模拟","OKX 实盘"]: Btn {title:title; active:root.login-mode==i+1; danger:i==2;hit=>{root.action("login-mode",i+1);}}
+                    if root.mode==0: VerticalLayout {
+                        spacing: 8px;
+                        HorizontalLayout {
+                            height: 40px; spacing: 4px;
+                            for title[i] in ["服务器","OKX 模拟","OKX 实盘"]: Btn {title:title; active:root.login-mode==i+1; danger:i==2;blocked:root.busy;hit=>{root.action("login-mode",i+1);}}
+                        }
+                        if root.login-mode==1: VerticalLayout {
+                            spacing:6px;
+                            Field {value<=>root.host;hint:"https://api.example.com/api/v1";}
+                            HorizontalLayout {height:34px;spacing:4px;
+                                Btn {title:"测试连接";blocked:root.busy;hit=>{root.action("test-host","");}}
+                                Btn {title:"清空地址";bare:true;blocked:root.busy;hit=>{root.action("clear-host","");}}
+                                Btn {title:"游客登录";blocked:root.busy;hit=>{root.action("guest","");}}
+                            }
+                            HorizontalLayout {height:34px;spacing:3px;
+                                for op[i] in ["登录","注册","验证邮箱"]: Btn {title:op;active:root.auth-step==i;blocked:root.busy;hit=>{root.action("auth-step",i);}}
+                            }
+                            HorizontalLayout {height:34px;spacing:3px;
+                                for op[i] in ["找回密码","重置密码"]: Btn {title:op;active:root.auth-step==i+3;bare:true;blocked:root.busy;hit=>{root.action("auth-step",i+3);}}
+                            }
+                        }
+                        if root.auth-step!=2 && root.auth-step!=4: Field {value<=>root.login;hint:root.login-mode==1 ? "邮箱" : "API Key"; secret:root.login-mode!=1;}
+                        if root.auth-step!=2 && root.auth-step!=3: Field {value<=>root.secret;hint:root.login-mode!=1 ? "Secret" : root.auth-step==4 ? "新密码" : "密码"; secret:true;}
+                        if root.auth-step==0 || root.auth-step==2 || root.auth-step==4: Field {value<=>root.code;hint:root.login-mode!=1 ? "Passphrase" : root.auth-step==0 ? "两步验证码（可选）" : "邮件中的令牌或链接"; secret:true;}
+                        Caption {height:52px;wrap:word-wrap;caption:root.login-mode==1 ? "仅连接你信任的服务器。登录信息只在本次会话中使用。" : "密钥只用于本机签名，退出后清除。请勿启用提现权限。交易仅支持 OKX 单向持仓。"; }
+                        Btn {height:43px;blocked:root.busy; title:root.busy ? "连接中…" : root.login-mode==3 ? "连接实盘账户" : ["连接账户","注册","验证邮箱","发送重置邮件","重置密码"][root.auth-step]; primary:true;danger:root.login-mode==3;hit=>{root.action(root.auth-step==0 ? "connect" : "submit-form","");}}
                     }
-                    if root.login-mode==1: Field {value<=>root.host;hint:"https://api.example.com/api/v1";}
-                    Field {value<=>root.login;hint:root.login-mode==1 ? "邮箱" : "API Key"; secret:root.login-mode!=1;}
-                    Field {value<=>root.secret;hint:root.login-mode==1 ? "密码" : "Secret"; secret:true;}
-                    Field {value<=>root.code;hint:root.login-mode==1 ? "两步验证码（可选）" : "Passphrase"; secret:true;}
-                    Caption {height: 54px;wrap: word-wrap; caption: root.login-mode==1 ? "使用现有后端的模拟账户。登录信息只在本次会话中使用。" : "密钥只用于本机签名，退出后清除。请勿启用提现权限。交易仅支持 OKX 单向持仓。"; }
-                    Btn {height: 43px; title: root.busy ? "连接中…" : root.login-mode==3 ? "连接实盘账户" : "连接账户"; primary:true; danger:root.login-mode==3;hit=>{root.action("connect","");}}
+                    if root.mode==1: VerticalLayout {
+                        spacing:8px;
+                        Caption {height:20px;literal:true;caption:root.host;}
+                        HorizontalLayout {height:40px;spacing:4px;
+                            Btn {title:"账户安全";active:root.panel==4;blocked:root.busy;hit=>{root.action("profile","");}}
+                            Btn {title:root.unread<0 ? "通知" : "未读  " + root.unread;active:root.panel==1;blocked:root.busy;hit=>{root.action("inbox","");}}
+                        }
+                        HorizontalLayout {height:40px;spacing:4px;
+                            Btn {title:"资金流水";active:root.panel==2;blocked:root.busy;hit=>{root.action("ledger","");}}
+                            Btn {title:"风险事件";active:root.panel==3;blocked:root.busy;hit=>{root.action("events","");}}
+                        }
+                        if root.panel!=0: HorizontalLayout {height:35px;spacing:5px;
+                            if root.panel==1: Btn {title:"全部已读";blocked:root.busy || root.unread==0;hit=>{root.action("read-all","");}}
+                            Btn {title:"收起";bare:true;hit=>{root.action("close-center","");}}
+                        }
+                        if root.panel==4: VerticalLayout {
+                            spacing:7px;
+                            Label {height:24px;literal:true;caption:root.profile;font-weight:700;}
+                            Caption {height:24px;caption:root.guest ? "游客账户" : root.verified ? "邮箱已验证" : "邮箱未验证";}
+                            if !root.guest && !root.verified: Btn {height:40px;title:"重发验证邮件";blocked:root.busy;hit=>{root.action("resend","");}}
+                            if !root.guest && !root.two-factor && root.setup-secret=="": Btn {height:40px;title:"设置两步验证";blocked:root.busy;hit=>{root.action("setup","");}}
+                            if root.setup-secret!="": VerticalLayout {
+                                Caption {height:46px;wrap:word-wrap;caption:"在验证器中手动输入密钥。两分钟后隐藏，请勿分享。";}
+                                Label {height:60px;wrap:char-wrap;literal:true;caption:root.setup-secret;color:Colors.accent;}
+                            }
+                            if !root.guest && (root.two-factor || root.setup-secret!=""): VerticalLayout {
+                                spacing:7px;
+                                Field {value<=>root.code;secret:true;hint:"动态验证码";}
+                                Btn {height:42px;title:root.two-factor ? "停用两步验证" : "启用两步验证";danger:root.two-factor;blocked:root.busy;hit=>{root.action(root.two-factor ? "disable" : "enable","");}}
+                            }
+                        }
+                        if root.panel>0 && root.panel<4: VerticalLayout {
+                            spacing:8px;
+                            if root.records.length==0: Caption {height:36px;caption:"暂无记录";}
+                            for rec in root.records: VerticalLayout {
+                                spacing:3px;
+                                Rectangle {height:1px;background:Colors.line;}
+                                Label {caption:rec.name;literal:root.panel==1;font-weight:700;wrap:word-wrap;min-height:24px;}
+                                Caption {caption:rec.meta;literal:true;height:20px;}
+                                Label {caption:rec.detail;literal:root.panel==1;wrap:word-wrap;min-height:24px;}
+                                HorizontalLayout {height:35px;spacing:4px;
+                                    Caption {caption:rec.value;literal:true;color:rec.up ? Colors.accent : Colors.dim;}
+                                    if rec.up: Btn {title:"标为已读";width:110px;blocked:root.busy;hit=>{root.action("read",rec.key);}}
+                                }
+                            }
+                        }
+                        if root.panel==0: Btn {height:41px;title:"重置服务器模拟盘";danger:true;blocked:root.busy;hit=>{root.action("server-reset","");}}
+                    }
                     Label {height: 34px; caption:"本地数据";font-weight:700;}
                     Caption {height: 22px; caption: root.backup;}
                     HorizontalLayout {
@@ -493,7 +612,7 @@ export component MainWindow inherits Window {
                     }
                     Btn {height:44px;title:root.light ? "切换为深色外观" : "切换为浅色外观";hit=>{root.action("theme","");}}
                     Btn {height:40px;title:"字体许可";bare:true;hit=>{root.show-license=true;}}
-                    Caption {height: 65px;wrap:word-wrap;caption:"OKX Native  2.0.0 α3    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
+                    Caption {height: 65px;wrap:word-wrap;caption:"OKX Native  2.0.0 α4    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
                 }
             }
             if root.flash!="": Rectangle { height: 44px; border-radius:8px; background: Colors.line;
@@ -533,6 +652,12 @@ export component MainWindow inherits Window {
                 Label { caption:root.dialog; color:root.risk ? Colors.minus : Colors.ink; height:29px; font-size:19px; font-weight:700; }
                 Label { caption:root.details; wrap:word-wrap; min-height:root.risk ? 132px : 84px; font-size:13px; color:Colors.ink; }
                 if root.need-amount: Field { value <=> root.amount;hint:"数量（留空全部平仓）";pad:"amount"; }
+                if root.can-edit-stops: Btn {height:38px;title:"修改止盈止损";active:true;hit=>{root.action("edit-stops","");}}
+                if root.editing-stops: VerticalLayout {
+                    spacing:6px;
+                    HorizontalLayout {height:43px;spacing:6px;Caption {width:80px;caption:"止盈价";} Field {value<=>root.edit-tp;hint:"止盈价（选填）";pad:"edit-tp";} }
+                    HorizontalLayout {height:43px;spacing:6px;Caption {width:80px;caption:"止损价";} Field {value<=>root.edit-sl;hint:"止损价（选填）";pad:"edit-sl";} }
+                }
                 if root.can-add: Btn {height:44px;title:"用上述金额追加逐仓保证金";active:true;hit=>{root.action("add","");}}
                 HorizontalLayout {
                     height: 43px; spacing:8px;
@@ -592,7 +717,7 @@ export component MainWindow inherits Window {
                 padding:12px;spacing:6px;
                 HorizontalLayout {
                     height:36px;
-                    Label {caption:root.pad-target=="gear" ? "杠杆" : root.pad-target=="tp" ? "止盈价" : root.pad-target=="sl" ? "止损价" : root.pad-target=="limit-price" ? "委托价格" : root.pad-target=="amount" ? "数量 / 保证金" : "数量";font-weight:700;}
+                    Label {caption:root.pad-target=="gear" ? "杠杆" : (root.pad-target=="tp" || root.pad-target=="edit-tp") ? "止盈价" : (root.pad-target=="sl" || root.pad-target=="edit-sl") ? "止损价" : root.pad-target=="limit-price" ? "委托价格" : root.pad-target=="amount" ? "数量 / 保证金" : "数量";font-weight:700;}
                     Btn {width:70px;bare:true;title:"取消";hit=>{root.pad-key("cancel");}}
                 }
                 Label {height:42px; caption:root.draft=="" ? "—" : root.draft;horizontal-alignment:right;font-size:23px;}

@@ -1,6 +1,8 @@
 use crate::{
     book::{fmt, number, Book, Kind, Order},
+    center::Reply,
     chart,
+    indicators::{Indicators, LABELS},
     market::{self, Bar, Level, Tick, BARS, SOURCES},
     screener::View,
     session::{Account, Item, Operation, Session},
@@ -67,6 +69,9 @@ enum Update {
     Candles(String, i32, Result<Vec<Bar>>),
     Depth(String, Result<Vec<Level>>),
     Login(Result<(Session, Account)>),
+    Center(u64, Result<Reply>),
+    Logout(Result<()>),
+    Unread(u64, u64),
     Account(Result<Account>, Vec<String>),
     Trade(Result<()>, String, bool),
 }
@@ -76,6 +81,8 @@ enum Prompt {
     Trade(Operation),
     Restore(std::path::PathBuf),
     Reset,
+    ResetServer,
+    EditStops(String),
 }
 pub struct Desk {
     store: Store,
@@ -101,6 +108,7 @@ pub struct Desk {
     tx: Sender<(String, D)>,
     rx: Receiver<(String, D)>,
     bars: Vec<Bar>,
+    indicators: Indicators,
     count: usize,
     offset: usize,
     refresh_at: Instant,
@@ -111,6 +119,8 @@ pub struct Desk {
     prompt: Option<Prompt>,
     archives: Vec<std::path::PathBuf>,
     busy: bool,
+    panel_epoch: u64,
+    hide_at: Option<Instant>,
     confirm_at: Instant,
     account_at: Option<Instant>,
 }
@@ -142,7 +152,12 @@ impl Desk {
             }
         }
         let time = Instant::now();
+        let indicators = store
+            .get::<Indicators>("chart-indicators")?
+            .filter(Indicators::valid)
+            .unwrap_or_default();
         let mut d = Self {
+            indicators,
             store,
             book,
             stars,
@@ -176,9 +191,12 @@ impl Desk {
             prompt: None,
             archives: vec![],
             busy: false,
+            panel_epoch: 0,
+            hide_at: None,
             confirm_at: time,
             account_at: None,
         };
+        d.show_indicators(ui);
         d.default_tick(ui);
         d.render(ui);
         Ok(d)
@@ -268,7 +286,79 @@ impl Desk {
         self.plot(ui);
     }
     fn plot(&self, ui: &MainWindow) {
-        chart::draw(ui, &self.bars, self.count, self.offset);
+        chart::draw(ui, &self.bars, self.count, self.offset, &self.indicators);
+    }
+    fn show_indicators(&self, ui: &MainWindow) {
+        ui.set_layers(model(self.indicators.enabled.to_vec()));
+        ui.set_parameters(model(
+            LABELS
+                .iter()
+                .enumerate()
+                .map(|(i, name)| Row {
+                    name: (*name).into(),
+                    value: self.indicators.display(i).into(),
+                    flag: self.indicators.enabled[match i {
+                        0 | 1 => 0,
+                        2 | 3 => 1,
+                        4 | 5 => 2,
+                        _ => 5,
+                    }],
+                    ..Default::default()
+                })
+                .collect(),
+        ));
+    }
+    fn choose_price(&self, ui: &MainWindow, ratio: f64) -> Result<()> {
+        ensure!(ui.get_page() == 1 && !self.bars.is_empty(), "等待 K 线数据");
+        let y = (ratio * 448. - 12.) / 320.;
+        if !(0.0..=1.0).contains(&y) {
+            return Ok(());
+        }
+        let top = ui.get_chart_top().parse::<f64>()?;
+        let bottom = ui.get_chart_bottom().parse::<f64>()?;
+        let value = number(format!("{:.12}", top + (bottom - top) * y).as_str())?;
+        ui.set_limit_price(value.normalize().to_string().into());
+        ui.set_limit_order(true);
+        Ok(())
+    }
+    fn size_order(&self, ui: &MainWindow, percent: u32) -> Result<()> {
+        ensure!(
+            matches!(percent, 25 | 50 | 75 | 100) && ui.get_mode() < 2,
+            "仅支持模拟账户"
+        );
+        let t = self.current(&self.selected)?;
+        let available = if self.session.is_some() {
+            ensure!(
+                t.source == 0 && self.account_at.is_some_and(|t| t.elapsed().as_secs() < 60),
+                "请先刷新并确认账户状态"
+            );
+            self.account.available
+        } else {
+            self.book.free()
+        };
+        let price = if ui.get_limit_order() {
+            number(&ui.get_limit_price())?
+        } else {
+            t.price
+        };
+        let leverage = if t.kind() == Kind::Swap {
+            ui.get_gear()
+                .trim()
+                .parse::<u32>()
+                .context("请输入有效杠杆倍数")?
+        } else {
+            1
+        };
+        let order = Order {
+            kind: t.kind(),
+            long: true,
+            leverage,
+            high_leverage: leverage > 50 && ui.get_high_leverage(),
+            ..Default::default()
+        };
+        let qty = order.size_for_budget(available, price, percent)?;
+        ui.set_quantity(qty.normalize().to_string().into());
+        Ok(())
     }
     pub fn adjust(&mut self, ui: &MainWindow, zoom: i32, pan: f32) {
         self.count = (self.count as i32 - zoom * 12).clamp(16, 148) as usize;
@@ -348,6 +438,7 @@ impl Desk {
             return Ok(());
         };
         let ids = self.store.unresolved()?;
+        let tag = self.panel_epoch;
         let sender = self.feed.clone();
         self.set_busy(ui, true);
         self.sync_at = Instant::now() + Duration::from_secs(30);
@@ -359,6 +450,13 @@ impl Desk {
                 }
             }
             let _ = sender.send(Update::Account(session.account(), found));
+            if session.mode == 1 {
+                if let Ok(data) = session.call("/notifications/unread-count", None) {
+                    if let Some(count) = data["unreadCount"].as_u64() {
+                        let _ = sender.send(Update::Unread(tag, count));
+                    }
+                }
+            }
         });
         Ok(())
     }
@@ -422,10 +520,24 @@ impl Desk {
                         .collect(),
                 ));
             }
+            Update::Center(tag, result) => self.center_result(ui, tag, result)?,
+            Update::Unread(tag, count)
+                if tag == self.panel_epoch && ui.get_mode() == 1 && ui.get_panel() != 1 =>
+            {
+                ui.set_unread(count.min(i32::MAX as u64) as i32)
+            }
+            Update::Logout(result) => {
+                self.set_busy(ui, false);
+                if result.is_err() {
+                    self.note(ui, "本机已退出，服务器注销未确认");
+                }
+            }
             Update::Login(result) => {
                 self.set_busy(ui, false);
                 let (session, account) = result?;
                 Self::clear_order(ui);
+                self.close_center(ui);
+                ui.set_auth_step(0);
                 ui.set_mode(session.mode);
                 ui.set_scope(session.label().into());
                 self.clear_remote_curve();
@@ -471,6 +583,11 @@ impl Desk {
     pub fn pump(&mut self, ui: &MainWindow) -> Result<()> {
         let time = Instant::now();
         let src = ui.get_source() as usize;
+        if self.hide_at.is_some_and(|t| time >= t) {
+            ui.set_setup_secret("".into());
+            ui.set_code("".into());
+            self.hide_at = None;
+        }
         if self.flash_at.elapsed().as_secs() > 7 {
             ui.set_flash("".into());
         }
@@ -518,6 +635,20 @@ impl Desk {
             if let Err(err) = self.process(ui, update) {
                 self.note(ui, err);
             }
+            dirty = true;
+        }
+        if !self.busy && self.session.as_ref().is_some_and(Session::expired) {
+            self.prompt = None;
+            ui.set_dialog("".into());
+            ui.set_risk(false);
+            ui.set_final_risk(false);
+            ui.set_can_add(false);
+            ui.set_can_edit_stops(false);
+            ui.set_editing_stops(false);
+            ui.set_need_amount(false);
+            self.disconnect(ui);
+            ui.set_page(4);
+            self.note(ui, "会话已过期，请重新登录");
             dirty = true;
         }
         let mut quote = None;
@@ -604,6 +735,9 @@ impl Desk {
         };
         for p in &b.positions {
             let o = &p.order;
+            if o.kind == Kind::Swap {
+                a.stops.insert(o.id.to_string(), (o.tp, o.sl));
+            }
             a.positions.push(Item {
                 id: o.id.to_string(),
                 title: self.name(&o.market),
@@ -824,9 +958,10 @@ impl Desk {
             format!("{}× · 以 OKX 实际成交为准", o.leverage)
         } else {
             format!(
-                "{}× · 预计占用 {} USDT",
+                "{}× · 预计占用 {} USDT\n预估手续费  {} USDT",
                 o.leverage,
-                fmt(o.margin(price), 6)
+                fmt(o.margin(price), 6),
+                fmt(o.fee(price, false), 8)
             )
         };
         let warning = if o.high_leverage {
@@ -898,6 +1033,7 @@ impl Desk {
             .into(),
         );
         ui.set_dialog(title.into());
+        ui.set_can_edit_stops(close && ui.get_mode() < 2 && a.stops.contains_key(key));
         ui.set_need_amount(close);
         ui.set_amount("".into());
         ui.set_can_add(
@@ -962,6 +1098,14 @@ impl Desk {
                     let price = self.current(&o.market)?.price;
                     b.place(o, price)?;
                 }
+                Operation::Stops(id, tp, sl) => {
+                    let pos = b
+                        .positions
+                        .iter()
+                        .find(|p| p.order.id.to_string() == id)
+                        .context("持仓已关闭")?;
+                    b.change_stops(id.parse()?, self.current(&pos.order.market)?.price, tp, sl)?;
+                }
                 Operation::Cancel(id) => b.cancel(id.parse()?)?,
                 Operation::Margin(id, amount) => b.add_margin(id.parse()?, amount)?,
                 Operation::Close(id, qty) => {
@@ -983,13 +1127,30 @@ impl Desk {
         Ok(())
     }
     pub fn action(&mut self, ui: &MainWindow, action: &str, arg: &str) -> Result<()> {
-        if self.prompt.is_some() && !matches!(action, "dismiss" | "confirm" | "add") {
+        if self.prompt.is_some() && !matches!(action, "dismiss" | "confirm" | "add" | "edit-stops")
+        {
             bail!("请先完成或取消确认")
         }
         if self.busy
             && matches!(
                 action,
                 "connect"
+                    | "guest"
+                    | "submit-form"
+                    | "test-host"
+                    | "clear-host"
+                    | "auth-step"
+                    | "profile"
+                    | "inbox"
+                    | "ledger"
+                    | "events"
+                    | "read"
+                    | "read-all"
+                    | "setup"
+                    | "enable"
+                    | "disable"
+                    | "resend"
+                    | "server-reset"
                     | "local"
                     | "confirm"
                     | "order"
@@ -1003,6 +1164,30 @@ impl Desk {
             bail!("正在同步账户，请稍候")
         }
         match action {
+            "layer" | "param-up" | "param-down" | "defaults" => {
+                let mut next = self.indicators.clone();
+                match action {
+                    "defaults" => next = Indicators::default(),
+                    "layer" => {
+                        let item = next
+                            .enabled
+                            .get_mut(arg.parse::<usize>()?)
+                            .context("未知操作")?;
+                        *item = !*item;
+                    }
+                    _ => {
+                        let i = arg.parse::<usize>()?;
+                        ensure!(i < next.params.len(), "未知操作");
+                        next.change(i, action == "param-up");
+                    }
+                }
+                self.store.set("chart-indicators", &next)?;
+                self.indicators = next;
+                self.show_indicators(ui);
+                self.plot(ui);
+            }
+            "pick" => self.choose_price(ui, arg.parse()?)?,
+            "size" => self.size_order(ui, arg.parse()?)?,
             "language" => {
                 let lang: i32 = arg.parse()?;
                 ensure!((0..=3).contains(&lang), "未知语言");
@@ -1034,9 +1219,14 @@ impl Desk {
                 ui.set_final_risk(false);
                 ui.set_need_amount(false);
                 ui.set_can_add(false);
+                ui.set_can_edit_stops(false);
+                ui.set_editing_stops(false);
                 ui.set_flash("".into());
             }
             "page" => {
+                if ui.get_page() == 4 {
+                    self.close_center(ui);
+                }
                 ui.set_page(arg.parse()?);
                 if ui.get_page() == 1 {
                     self.details_at = Instant::now();
@@ -1160,44 +1350,143 @@ impl Desk {
             "select" => self.select(ui, arg)?,
             "order" => self.prepare(ui, arg == "long")?,
             "login-mode" | "local" => {
-                ui.set_login("".into());
-                ui.set_secret("".into());
-                ui.set_code("".into());
+                Self::clear_form(ui);
+                ui.set_auth_step(0);
                 if action == "local" {
-                    self.clear_remote_curve();
-                    self.session = None;
-                    self.account = Account::default();
-                    self.account_at = None;
-                    Self::clear_order(ui);
-                    ui.set_mode(0);
-                    ui.set_scope("本地模拟".into());
+                    let old = self.session.take();
+                    self.disconnect(ui);
                     self.note(ui, "本地模拟盘已启用");
+                    if let Some(server) = old.filter(|s| s.mode == 1) {
+                        let sender = self.feed.clone();
+                        self.set_busy(ui, true);
+                        std::thread::spawn(move || {
+                            let _ = sender.send(Update::Logout(server.logout()));
+                        });
+                    }
                 } else {
-                    ui.set_login_mode(arg.parse()?);
+                    ensure!(self.session.is_none(), "请先退出当前会话");
+                    let mode = arg.parse()?;
+                    ensure!((1..=3).contains(&mode), "未知操作");
+                    ui.set_login_mode(mode);
                 }
             }
-            "connect" => {
+            "close-center" => self.close_center(ui),
+            "auth-step" | "clear-host" => {
+                ensure!(
+                    self.session.is_none() && ui.get_login_mode() == 1,
+                    "未知操作"
+                );
+                Self::clear_form(ui);
+                if action == "clear-host" {
+                    self.store.set("server", &String::new())?;
+                    ui.set_host("".into());
+                    ui.set_auth_step(0);
+                } else {
+                    let step = arg.parse()?;
+                    ensure!((0..=4).contains(&step), "未知操作");
+                    ui.set_auth_step(step);
+                }
+            }
+            "profile" | "inbox" | "read-all" | "read" | "ledger" | "events" | "setup"
+            | "enable" | "disable" | "resend" => self.center_request(ui, action, arg)?,
+            "server-reset" => {
+                ensure!(
+                    self.session.as_ref().is_some_and(|s| s.mode == 1),
+                    "请先登录服务器模拟账户"
+                );
+                ui.set_dialog("重置服务器模拟盘".into());
+                ui.set_details("清除服务器模拟仓位、挂单和流水。此操作无法撤销。".into());
+                self.prompt = Some(Prompt::ResetServer);
+            }
+            "connect" | "guest" | "submit-form" | "test-host" => {
                 ensure!(self.session.is_none(), "请先退出当前会话");
                 let mode = ui.get_login_mode();
+                ensure!(action == "connect" || mode == 1, "未知操作");
                 let host = ui.get_host().to_string();
                 if mode == 1 {
-                    self.store.set("server", &crate::session::base(&host)?)?;
+                    let address = crate::session::base(&host)?;
+                    if action != "test-host" {
+                        self.store.set("server", &address)?;
+                    }
                 }
+                let step = if action == "test-host" {
+                    5
+                } else {
+                    ui.get_auth_step()
+                };
                 let name = ui.get_login().trim().to_string();
                 let pass = ui.get_secret().to_string();
                 let code = ui.get_code().to_string();
-                ui.set_login("".into());
-                ui.set_secret("".into());
-                ui.set_code("".into());
+                Self::clear_form(ui);
                 self.set_busy(ui, true);
                 let sender = self.feed.clone();
+                let guest = action == "guest";
+                let public = matches!(action, "submit-form" | "test-host");
+                let tag = self.panel_epoch;
                 std::thread::spawn(move || {
-                    let result = Session::login(mode, host, name, pass, code).and_then(|session| {
-                        let acct = session.account()?;
-                        Ok((session, acct))
-                    });
-                    let _ = sender.send(Update::Login(result));
+                    if public {
+                        let _ = sender.send(Update::Center(
+                            tag,
+                            crate::center::public(&host, step, &name, &pass, &code),
+                        ));
+                    } else {
+                        let session = if guest {
+                            Session::guest(&host)
+                        } else {
+                            Session::login(mode, host, name, pass, code)
+                        };
+                        let result = session.and_then(|s| match s.account() {
+                            Ok(account) => Ok((s, account)),
+                            Err(e) => {
+                                if s.mode == 1 {
+                                    let _ = s.logout();
+                                }
+                                Err(e)
+                            }
+                        });
+                        let _ = sender.send(Update::Login(result));
+                    }
                 });
+            }
+            "edit-stops" => {
+                let Some(Prompt::Trade(Operation::Close(id, _))) = &self.prompt else {
+                    bail!("持仓已关闭")
+                };
+                ensure!(ui.get_mode() < 2 && ui.get_can_edit_stops(), "仅支持合约");
+                let local;
+                let a = if self.session.is_some() {
+                    &self.account
+                } else {
+                    local = self.local_account();
+                    &local
+                };
+                let (tp, sl) = a.stops.get(id).context("持仓已关闭")?;
+                let item = a
+                    .positions
+                    .iter()
+                    .find(|v| v.id == *id)
+                    .context("持仓已关闭")?;
+                let display = |v: Option<D>| {
+                    v.map(|d| d.normalize().to_string())
+                        .unwrap_or_default()
+                        .into()
+                };
+                ui.set_edit_tp(display(*tp));
+                ui.set_edit_sl(display(*sl));
+                ui.set_need_amount(false);
+                ui.set_can_add(false);
+                ui.set_can_edit_stops(false);
+                ui.set_editing_stops(true);
+                ui.set_dialog("修改止盈止损".into());
+                ui.set_details(
+                    format!(
+                        "{}  {}\n留空将取消对应的止盈或止损。",
+                        item.title, item.caption
+                    )
+                    .into(),
+                );
+                self.prompt = Some(Prompt::EditStops(id.clone()));
+                self.confirm_at = Instant::now();
             }
             "confirm" | "add" => {
                 let prompt = self.prompt.take().context("请重新确认操作")?;
@@ -1206,7 +1495,25 @@ impl Desk {
                 ui.set_final_risk(false);
                 ui.set_need_amount(false);
                 ui.set_can_add(false);
+                ui.set_can_edit_stops(false);
+                ui.set_editing_stops(false);
                 match prompt {
+                    Prompt::EditStops(id) => {
+                        ensure!(
+                            action == "confirm"
+                                && ui.get_mode() < 2
+                                && self.confirm_at.elapsed().as_secs() < 120,
+                            "确认超时，请重新核对订单"
+                        );
+                        self.execute(
+                            ui,
+                            Operation::Stops(
+                                id,
+                                optional(ui.get_edit_tp())?,
+                                optional(ui.get_edit_sl())?,
+                            ),
+                        )?;
+                    }
                     Prompt::EnableHigh => {
                         ensure!(
                             ui.get_mode() < 2 && action == "confirm",
@@ -1238,6 +1545,7 @@ impl Desk {
                         self.refresh_at = Instant::now();
                         self.note(ui, "已恢复本地模拟账本");
                     }
+                    Prompt::ResetServer => self.center_request(ui, "reset-server", "")?,
                     Prompt::Reset => {
                         self.store.snapshot(true)?;
                         ui.set_backup(self.store.backup_note.clone().into());
@@ -1265,6 +1573,111 @@ impl Desk {
             _ => bail!("未知操作"),
         }
         self.render(ui);
+        Ok(())
+    }
+}
+
+impl Desk {
+    fn clear_form(ui: &MainWindow) {
+        ui.set_login("".into());
+        ui.set_secret("".into());
+        ui.set_code("".into());
+        ui.set_setup_secret("".into());
+    }
+    fn close_center(&mut self, ui: &MainWindow) {
+        Self::clear_form(ui);
+        ui.set_panel(0);
+        ui.set_profile("".into());
+        ui.set_records(Default::default());
+        self.panel_epoch = self.panel_epoch.wrapping_add(1);
+        self.hide_at = None;
+    }
+    fn disconnect(&mut self, ui: &MainWindow) {
+        self.close_center(ui);
+        self.clear_remote_curve();
+        self.session = None;
+        self.account = Account::default();
+        self.account_at = None;
+        Self::clear_order(ui);
+        ui.set_mode(0);
+        ui.set_scope("本地模拟".into());
+        ui.set_unread(-1);
+        ui.set_auth_step(0);
+        ui.set_curve(Default::default());
+        ui.set_curve_info("".into());
+    }
+    fn center_result(&mut self, ui: &MainWindow, tag: u64, result: Result<Reply>) -> Result<()> {
+        self.set_busy(ui, false);
+        if tag != self.panel_epoch && !matches!(result, Ok(Reply::Reset)) {
+            return Ok(());
+        }
+        match result? {
+            Reply::Form(next, notice) => {
+                ui.set_auth_step(next);
+                self.note(ui, notice);
+            }
+            Reply::Reset => {
+                self.account_at = None;
+                self.account = Account::default();
+                self.clear_remote_curve();
+                self.sync_at = Instant::now();
+                self.close_center(ui);
+                self.note(ui, "已重置服务器模拟账户");
+            }
+            Reply::Done(notice) => self.note(ui, notice),
+            Reply::Profile(email, guest, enabled, verified) => {
+                ui.set_panel(4);
+                ui.set_guest(guest);
+                ui.set_verified(verified);
+                ui.set_two_factor(enabled);
+                ui.set_profile(email.into());
+                ui.set_setup_secret("".into());
+                self.hide_at = None;
+            }
+            Reply::Setup(secret) => {
+                ui.set_setup_secret(secret.as_str().into());
+                self.hide_at = Some(Instant::now() + Duration::from_secs(120));
+            }
+            Reply::Listing(tab, items, unread) => {
+                ui.set_panel(tab);
+                ui.set_records(model(items.iter().map(row).collect()));
+                if let Some(n) = unread {
+                    ui.set_unread(n.min(i32::MAX as u64) as i32);
+                }
+            }
+        }
+        Ok(())
+    }
+    fn center_request(&mut self, ui: &MainWindow, action: &str, arg: &str) -> Result<()> {
+        let session = self
+            .session
+            .clone()
+            .filter(|s| s.mode == 1)
+            .context("请先登录服务器模拟账户")?;
+        if action == "read" {
+            use slint::Model;
+            ensure!(
+                ui.get_panel() == 1 && ui.get_records().iter().any(|r| r.up && r.key == arg),
+                "未知操作"
+            );
+        }
+        let value = if matches!(action, "enable" | "disable") {
+            let code = ui.get_code().trim().to_string();
+            ui.set_code("".into());
+            code
+        } else {
+            arg.to_owned()
+        };
+        if matches!(action, "inbox" | "ledger" | "events" | "profile") {
+            self.close_center(ui);
+        }
+        let op = action.to_owned();
+        let tag = self.panel_epoch;
+        let sender = self.feed.clone();
+        self.set_busy(ui, true);
+        std::thread::spawn(move || {
+            let _ = sender.send(Update::Center(tag, session.center(&op, &value)));
+        });
         Ok(())
     }
 }
@@ -1422,6 +1835,39 @@ mod ui_tests {
                 .contains(if r == 0 { "-10 USDT" } else { "110 USDT" }));
         }
         snap("equity");
+        desk.action(&ui, "page", "1").unwrap();
+        desk.bars = (0..55)
+            .map(|i| Bar {
+                ts: now - i,
+                open: 100.,
+                close: 101.,
+                high: 110.,
+                low: 90.,
+                volume: 10.,
+            })
+            .collect();
+        desk.action(&ui, "layer", "1").unwrap();
+        desk.action(&ui, "param-up", "2").unwrap();
+        assert_eq!(
+            desk.store
+                .get::<Indicators>("chart-indicators")
+                .unwrap()
+                .unwrap()
+                .params[2],
+            13
+        );
+        ui.set_show_indicators(true);
+        snap("indicators");
+        ui.set_show_indicators(false);
+        desk.action(&ui, "pick", "0.38392857142857145").unwrap();
+        assert!(ui.get_limit_order());
+        assert_eq!(ui.get_limit_price(), "100");
+        desk.action(&ui, "size", "100").unwrap();
+        assert!(number(&ui.get_quantity()).unwrap() > D::ZERO);
+        Desk::clear_order(&ui);
+        ui.set_limit_order(false);
+        desk.action(&ui, "defaults", "").unwrap();
+        desk.action(&ui, "page", "3").unwrap();
         desk.clear_remote_curve();
         desk.process(&ui, Update::Curve(0, Ok(vec![(now, D::ONE)])))
             .unwrap();
@@ -1434,6 +1880,7 @@ mod ui_tests {
             assert_eq!(desk.store.get("language").unwrap(), Some(lang));
         }
         desk.action(&ui, "page", "1").unwrap();
+        ui.set_quantity("1".into());
         let mut act = |op: &str| desk.action(&ui, op, "long").unwrap();
         act("leverage");
         act("dismiss");
@@ -1479,6 +1926,37 @@ mod ui_tests {
             assert_eq!(b.positions.len(), usize::from(step == 2));
         }
         act("local");
+        desk.action(&ui, "page", "2").unwrap();
+        ui.set_tab(0);
+        let id = desk.book.positions[0].order.id.to_string();
+        for (tp, sl, valid) in [
+            ("2100", "1900", true),
+            ("1800", "1900", false),
+            ("", "", true),
+        ] {
+            desk.action(&ui, "select", &id).unwrap();
+            desk.action(&ui, "edit-stops", "").unwrap();
+            assert!(ui.get_editing_stops());
+            ui.set_edit_tp(tp.into());
+            ui.set_edit_sl(sl.into());
+            assert_eq!(desk.action(&ui, "confirm", "").is_ok(), valid);
+            assert_eq!(
+                desk.book.positions[0].order.tp,
+                if tp.is_empty() {
+                    None
+                } else {
+                    Some(D::from(2100))
+                }
+            );
+            assert_eq!(
+                desk.book.positions[0].order.sl,
+                if sl.is_empty() {
+                    None
+                } else {
+                    Some(D::from(1900))
+                }
+            );
+        }
         ui.set_mode(3);
         assert!(desk.action(&ui, "leverage", "").is_err());
         ui.set_quantity("1".into());
@@ -1488,6 +1966,25 @@ mod ui_tests {
         ui.set_gear("5".into());
         assert!(!ui.get_high_leverage());
         assert_eq!(ui.get_gear(), "5");
+        desk.action(&ui, "page", "4").unwrap();
+        ui.set_login("person@example.org".into());
+        ui.set_secret("sample".into());
+        desk.action(&ui, "auth-step", "2").unwrap();
+        assert!(ui.get_login().is_empty() && ui.get_secret().is_empty());
+        ui.set_code("example".into());
+        let tag = desk.panel_epoch;
+        desk.action(&ui, "page", "0").unwrap();
+        desk.process(
+            &ui,
+            Update::Center(
+                tag,
+                Ok(Reply::Setup(zeroize::Zeroizing::new("hidden".to_owned()))),
+            ),
+        )
+        .unwrap();
+        assert!(ui.get_code().is_empty() && ui.get_setup_secret().is_empty());
+        assert!(desk.action(&ui, "inbox", "").is_err());
+        assert!(desk.action(&ui, "server-reset", "").is_err());
         drop(desk);
         std::fs::remove_dir_all(dir).unwrap();
     }

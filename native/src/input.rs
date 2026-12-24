@@ -49,6 +49,8 @@ pub fn setup(ui: &MainWindow) {
                 "sl" => ui.set_sl(value.into()),
                 "limit-price" => ui.set_limit_price(value.into()),
                 "amount" => ui.set_amount(value.into()),
+                "edit-tp" => ui.set_edit_tp(value.into()),
+                "edit-sl" => ui.set_edit_sl(value.into()),
                 _ => {}
             },
             "cancel" => (),

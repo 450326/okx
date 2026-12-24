@@ -19,6 +19,8 @@ pub struct Session {
     secret: String,
     pass: String,
     writable: bool,
+    #[zeroize(skip)]
+    tokens: Option<std::sync::Arc<crate::center::Tokens>>,
 }
 #[derive(Clone, Default)]
 pub struct Item {
@@ -35,6 +37,7 @@ pub struct Account {
     pub available: D,
     pub pnl: D,
     pub positions: Vec<Item>,
+    pub(crate) stops: std::collections::HashMap<String, (Option<D>, Option<D>)>,
     pub orders: Vec<Item>,
     pub history: Vec<Item>,
 }
@@ -44,6 +47,7 @@ pub enum Operation {
     Close(String, Option<D>),
     Cancel(String),
     Margin(String, D),
+    Stops(String, Option<D>, Option<D>),
     Sync,
 }
 pub fn base(value: &str) -> Result<String> {
@@ -83,30 +87,17 @@ impl Session {
         );
         if mode == 1 {
             let endpoint = base(&endpoint)?;
-            let login = |route: &str, payload: V| {
-                response(
-                    client().post(&format!("{endpoint}/auth/{route}")),
-                    Some(&payload.to_string()),
-                )
-            };
-            let mut data = login("login", json!({"email":key,"password":secret}))?;
-            if data["data"]["twoFactorRequired"] == true {
+            let mut data =
+                crate::center::post(&endpoint, "login", json!({"email":key,"password":secret}))?;
+            if data["twoFactorRequired"] == true {
                 ensure!(!pass.is_empty(), "请填写动态验证码");
-                data = login(
+                data = crate::center::post(
+                    &endpoint,
                     "2fa/verify",
-                    json!({"challengeToken":data["data"]["challengeToken"],"code":pass}),
+                    json!({"challengeToken":data["challengeToken"],"code":pass}),
                 )?;
             }
-            let token = s(&data["data"]["accessToken"]);
-            ensure!(!token.is_empty(), "登录未返回凭证");
-            return Ok(Self {
-                mode,
-                endpoint,
-                key: token,
-                secret: String::new(),
-                pass: String::new(),
-                writable: true,
-            });
+            return Self::server(endpoint, &data);
         }
         ensure!(!pass.is_empty(), "请填写 Passphrase");
         let mut session = Self {
@@ -116,6 +107,7 @@ impl Session {
             secret,
             pass,
             writable: false,
+            tokens: None,
         };
         let config = session.call("/api/v5/account/config", None)?;
         let perms = s(&config[0]["perm"]);
@@ -131,6 +123,34 @@ impl Session {
             perms.split(',').any(|p| p.trim() == "trade") && config[0]["posMode"] == "net_mode";
         Ok(session)
     }
+    fn server(endpoint: String, data: &V) -> Result<Self> {
+        Ok(Self {
+            mode: 1,
+            endpoint,
+            key: String::new(),
+            secret: String::new(),
+            pass: String::new(),
+            writable: true,
+            tokens: Some(std::sync::Arc::new(crate::center::Tokens::new(data)?)),
+        })
+    }
+    pub(crate) fn guest(host: &str) -> Result<Self> {
+        let endpoint = base(host)?;
+        let data = crate::center::post(&endpoint, "guest", json!({}))?;
+        ensure!(data["user"]["isGuest"] == true, "服务未返回游客账户");
+        Self::server(endpoint, &data)
+    }
+    pub(crate) fn expired(&self) -> bool {
+        self.tokens.as_ref().is_some_and(|t| t.expired())
+    }
+    pub(crate) fn logout(&self) -> Result<()> {
+        ensure!(self.mode == 1, "未知操作");
+        ensure!(
+            self.call("/auth/logout", Some(json!({})))?["loggedOut"] == true,
+            "服务未返回成功状态"
+        );
+        Ok(())
+    }
     pub fn can_trade(&self) -> bool {
         self.writable
     }
@@ -142,15 +162,19 @@ impl Session {
         };
         format!("{name}{}", if self.writable { "" } else { " · 只读" })
     }
-    fn call(&self, path: &str, body: Option<V>) -> Result<V> {
+    pub(crate) fn call(&self, path: &str, body: Option<V>) -> Result<V> {
+        if self.mode == 1 {
+            return self
+                .tokens
+                .as_ref()
+                .context("请重新登录")?
+                .request(&self.endpoint, path, body);
+        }
         let method = if body.is_some() { "POST" } else { "GET" };
         let text = body.map(|v| v.to_string());
         let mut req = client().request(method, &format!("{}{path}", self.endpoint));
-        if self.mode == 1 {
-            req = req
-                .set("Authorization", &format!("Bearer {}", self.key))
-                .set("X-Simulation-Overlay", "1");
-        } else {
+        ensure!(self.mode == 2 || self.mode == 3, "请重新登录");
+        {
             let stamp = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
             let sig = sign(
                 &self.secret,
@@ -304,6 +328,18 @@ impl Session {
                         item.id =
                             format!("{instrument}|{}|{qty}|{}", s(&r["mgnMode"]), s(&r["posId"]));
                     }
+                    if server {
+                        let price = |key: &str| -> Result<Option<D>> {
+                            if r[key].is_null() || r[key] == "" {
+                                return Ok(None);
+                            }
+                            Ok(Some(crate::book::number(&s(&r[key]))?))
+                        };
+                        a.stops.insert(
+                            item.id.clone(),
+                            (price("takeProfitPrice")?, price("stopLossPrice")?),
+                        );
+                    }
                     a.positions.push(item);
                 } else if kind == 1 {
                     if !server {
@@ -341,6 +377,22 @@ impl Session {
                     format!("/orders/{}/cancel", encoded(id)),
                     json!({"mode":"simulation"}),
                 ),
+                Operation::Stops(id, tp, sl) => {
+                    ensure!(
+                        !id.is_empty() && !matches!(id.as_str(), "." | ".."),
+                        "持仓已关闭"
+                    );
+                    let data = self.tokens.as_ref().context("请重新登录")?.put_risk(
+                        &self.endpoint,
+                        id,
+                        json!({"takeProfitPrice":tp,"stopLossPrice":sl}),
+                    )?;
+                    ensure!(
+                        data["id"] == id.as_str() || data["positionId"] == id.as_str(),
+                        "服务未返回成功状态"
+                    );
+                    return Ok(());
+                }
                 Operation::Margin(id, value) => (
                     format!("/positions/{}/margin", encoded(id)),
                     json!({"mode":"simulation","amount":value}),

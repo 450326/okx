@@ -34,7 +34,13 @@ fn price(v: f64) -> String {
         .trim_end_matches('.')
         .into()
 }
-pub fn draw(ui: &MainWindow, data: &[Bar], count: usize, offset: usize) {
+pub fn draw(
+    ui: &MainWindow,
+    data: &[Bar],
+    count: usize,
+    offset: usize,
+    indicators: &crate::indicators::Indicators,
+) {
     let end = data.len().saturating_sub(offset);
     let start = end.saturating_sub(count);
     let bars = &data[start..end];
@@ -45,8 +51,21 @@ pub fn draw(ui: &MainWindow, data: &[Bar], count: usize, offset: usize) {
         ui.set_chart_low("".into());
         return;
     };
-    let hi = bars.iter().map(|b| b.high).fold(f64::MIN, f64::max);
-    let lo = bars.iter().map(|b| b.low).fold(f64::MAX, f64::min);
+    let lines = indicators.calculate(&data[..end]);
+    let mut hi = bars.iter().map(|b| b.high).fold(f64::MIN, f64::max);
+    let mut lo = bars.iter().map(|b| b.low).fold(f64::MAX, f64::min);
+    for line in &lines {
+        for &v in line.values[start..end]
+            .iter()
+            .flatten()
+            .filter(|v| v.is_finite())
+        {
+            hi = hi.max(v);
+            lo = lo.min(v);
+        }
+    }
+    ui.set_chart_top(hi.to_string().into());
+    ui.set_chart_bottom(lo.to_string().into());
     let vol = bars.iter().map(|b| b.volume).fold(0.00001, f64::max);
     let light = ui.get_light();
     let mut canvas = Canvas(SharedPixelBuffer::new(W as _, H as _));
@@ -70,7 +89,7 @@ pub fn draw(ui: &MainWindow, data: &[Bar], count: usize, offset: usize) {
         }
     };
     let width = W / bars.len() as i32;
-    let mut prev = [None, None, None];
+    let mut prev = vec![None; lines.len()];
     let mut info = String::new();
     for (i, bar) in bars.iter().enumerate() {
         let x = ((i * 2 + 1) * W as usize / (bars.len() * 2)) as i32;
@@ -99,26 +118,22 @@ pub fn draw(ui: &MainWindow, data: &[Bar], count: usize, offset: usize) {
             color,
         );
         let volume = (bar.volume / vol * 84.) as i32;
-        canvas.rect(x - w / 2, H - volume, w, volume, color);
-        for (j, (period, c)) in [
-            (5, [220, 159, 55]),
-            (10, [122, 140, 245]),
-            (20, [186, 107, 221]),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let idx = start + i + 1;
-            if idx >= period {
-                let mean =
-                    data[idx - period..idx].iter().map(|b| b.close).sum::<f64>() / period as f64;
-                if let Some((px, py)) = prev[j] {
-                    canvas.line(px, py, x, y(mean), c);
-                }
-                prev[j] = Some((x, y(mean)));
-                if i + 1 == bars.len() {
-                    info.push_str(&format!("  MA{period} {} ", price(mean)));
-                }
+        if indicators.enabled[6] {
+            canvas.rect(x - w / 2, H - volume, w, volume, color);
+        }
+        for (j, line) in lines.iter().enumerate() {
+            let Some(v) = line.values[start + i].filter(|v| v.is_finite()) else {
+                prev[j] = None;
+                continue;
+            };
+            if line.dots {
+                canvas.rect(x - 2, y(v) - 2, 5, 5, line.color);
+            } else if let Some((px, py)) = prev[j] {
+                canvas.line(px, py, x, y(v), line.color);
+            }
+            prev[j] = Some((x, y(v)));
+            if i + 1 == bars.len() {
+                info.push_str(&format!("  {} {}", line.title, price(v)));
             }
         }
     }

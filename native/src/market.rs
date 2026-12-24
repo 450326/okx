@@ -23,6 +23,21 @@ pub fn client() -> ureq::Agent {
         .timeout(Duration::from_secs(12))
         .build()
 }
+#[derive(Debug)]
+pub(crate) struct HttpStatus(pub u16);
+impl std::fmt::Display for HttpStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let message = match self.0 {
+            401 => "请检查登录信息或验证码",
+            403 => "没有权限或邮箱尚未验证",
+            409 => "账户信息冲突",
+            429 => "操作过于频繁，请稍后重试",
+            _ => "请检查服务和权限",
+        };
+        write!(f, "HTTP {} · {message}", self.0)
+    }
+}
+impl std::error::Error for HttpStatus {}
 pub fn response(r: ureq::Request, body: Option<&str>) -> Result<V> {
     let reply = match body {
         Some(text) => r.set("Content-Type", "application/json").send_string(text),
@@ -30,7 +45,7 @@ pub fn response(r: ureq::Request, body: Option<&str>) -> Result<V> {
     };
     let res = match reply {
         Ok(v) => v,
-        Err(ureq::Error::Status(code, _)) => bail!("HTTP {code}，请检查服务和权限"),
+        Err(ureq::Error::Status(code, _)) => bail!(HttpStatus(code)),
         Err(ureq::Error::Transport(_)) => bail!("网络连接失败，请检查网络与证书"),
     };
     ensure!(res.status() / 100 == 2, "服务未返回成功状态");

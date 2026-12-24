@@ -4,15 +4,15 @@
 
 > ⚠️ 实盘交易需自行承担风险，请先在 OKX 模拟环境验证。
 
-新版 Rust 客户端在 `main` 维护，旧 Windows 正式版保留在 [Kaser1](https://github.com/450326/okx/tree/Kaser1)。[多端功能对照表](docs/windows-parity.md)逐项列出移植进度和待实测内容。Alpha 3 增加了行情分类、五种排序和模拟账户权益曲线。
+新版 Rust 客户端在 `main` 维护，旧 Windows 正式版保留在 [Kaser1](https://github.com/450326/okx/tree/Kaser1)。[多端功能对照表](docs/windows-parity.md)逐项列出移植进度和待实测内容。Alpha 4 增加了服务器账户管理、通知和流水、技术指标、模拟快捷数量和持仓止盈止损编辑。
 
-## Rust 原生版 2.0.0 Alpha 3
+## Rust 原生版 2.0.0 Alpha 4
 
 本分支的 [原生客户端](native/) 使用 Rust 和 Slint，行情、图表、模拟账本和网络会话可在本机运行。原生版与下方的 v1.1.x 稳定版使用独立的数据目录，启动时不会导入或替换旧版数据。
 
 ### 下载与安装
 
-登录 GitHub，在[原生版构建记录](https://github.com/450326/okx/actions/workflows/native.yml)中选择对应提交，打开 Artifacts 下载 ZIP。解压后检查安装包文件名含 `2.0.0-alpha.3`，按包内 SHA-256 文件校验。安装包在 Actions 保留 14 天。正式发布页仍提供稳定版。
+登录 GitHub，在[原生版构建记录](https://github.com/450326/okx/actions/workflows/native.yml)中选择对应提交，打开 Artifacts 下载 ZIP。解压后检查安装包文件名含 `2.0.0-alpha.4`，按包内 SHA-256 文件校验。安装包在 Actions 保留 14 天。正式发布页仍提供稳定版。
 
 | 平台 | 构建产物 | 使用方式 |
 | --- | --- | --- |
