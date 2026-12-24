@@ -500,3 +500,6 @@ iPhone Duo 全屏包验证完成
 - 合入用户 okx-Kaser1 工作区中相对 Alpha 5 的实际 UI 修改：native/ui/app.slint 的资产估值卡片缩略走势、点击打开估值走势弹窗、1D/7D/30D/90D/1Y 切换与移除资产页内嵌权益图；保留 main 的 Alpha 6 手机远程控制
 - native/src/desk.rs 接通 valuation open/close、行情页/资产页/弹窗的曲线绘制与服务器模拟账户历史刷新；native/src/chart.rs 输出曲线起止时间；OKX 直连不显示模拟估值历史
 - README.md、docs/windows-parity.md 同步资产估值缩略图和弹窗说明；未采用 Kaser1 工作区中回退 Alpha 5/Alpha 6 的版本号、文档和工作流改动
+
+2026.12.25
+- 验证：GitHub Actions 51625274151 的 Linux、Android arm64-v8a、Android armeabi-v7a 均编译成功（含 Rust 测试），Windows feature inventory 51625274352 成功；iOS job 因 xcode-27 runner 排队未启动被取消，未完成 iOS 实测
