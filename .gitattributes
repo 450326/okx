@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+deploy/https/*.sh text eol=lf
+deploy/https/Caddyfile text eol=lf

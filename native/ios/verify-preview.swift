@@ -2,10 +2,10 @@ import Foundation
 import CoreGraphics
 import ImageIO
 
-var visible = false
-for path in CommandLine.arguments.dropFirst() {
+guard CommandLine.arguments.count == 2 else { exit(2) }
+func check(_ path: String) -> Bool {
     guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
-          let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
+          let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return false }
     let width = 180, height = 180
     var pixels = [UInt8](repeating: 0, count: width * height * 4)
     pixels.withUnsafeMutableBytes { raw in
@@ -25,6 +25,6 @@ for path in CommandLine.arguments.dropFirst() {
         }
     }
     print("\(path) \(image.width)x\(image.height) green=\(green) light=\(light)")
-    if green > 4 && light > 12 { visible = true }
+    return green > 4 && light > 12
 }
-if !visible { fatalError("No visible app on either Duo display") }
+if !check(CommandLine.arguments[1]) { exit(1) }

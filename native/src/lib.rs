@@ -2,6 +2,8 @@ pub mod book;
 mod center;
 mod chart;
 mod desk;
+#[cfg(any(test, all(target_os = "ios", target_abi = "sim")))]
+mod duo_probe;
 mod indicators;
 mod input;
 pub mod language;
@@ -73,6 +75,9 @@ pub fn run(dir: Option<std::path::PathBuf>) -> Result<(), slint::PlatformError> 
             st.borrow_mut().adjust(&w, 0, step);
         }
     });
+    #[cfg(all(target_os = "ios", target_abi = "sim"))]
+    let duo =
+        std::env::var_os("OKX_DUO_TEST_DIR").map(|dir| duo_probe::Probe::new(&ui, dir.into()));
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
     timer.start(
@@ -80,6 +85,10 @@ pub fn run(dir: Option<std::path::PathBuf>) -> Result<(), slint::PlatformError> 
         std::time::Duration::from_millis(350),
         move || {
             if let Some(w) = weak.upgrade() {
+                #[cfg(all(target_os = "ios", target_abi = "sim"))]
+                if let Some(probe) = &duo {
+                    probe.sample(&w).expect("write Duo test frame");
+                }
                 let mut d = state.borrow_mut();
                 if let Err(e) = d.pump(&w) {
                     d.note(&w, e);

@@ -2108,6 +2108,50 @@ mod ui_tests {
         assert!(ui.get_code().is_empty() && ui.get_setup_secret().is_empty());
         assert!(desk.action(&ui, "inbox", "").is_err());
         assert!(desk.action(&ui, "server-reset", "").is_err());
+        // Exercise the same command and frame protocol as the iPhone Duo simulator.
+        let weak = ui.as_weak();
+        ui.on_action(move |action, arg| {
+            assert_eq!(action, "page");
+            weak.unwrap().set_page(arg.parse().unwrap());
+        });
+        let probe = crate::duo_probe::Probe::new(&ui, dir.clone());
+        for (i, (width, height, wide)) in [
+            (466., 678., false),
+            (951., 669., true),
+            (466., 678., false),
+            (466., 678., false),
+            (669., 951., true),
+            (951., 669., true),
+            (466., 678., false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if i == 3 {
+                std::fs::write(dir.join("trade"), []).unwrap();
+            }
+            ui.set_right_inset(if width == 669. { 0. } else { 84. });
+            ui.window().set_size(LogicalSize::new(width, height));
+            desk.render(&ui);
+            probe.sample(&ui).unwrap();
+            let state: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(dir.join("frame.json")).unwrap()).unwrap();
+            assert_eq!(state["wide"], wide);
+            assert_eq!(state["page"], i32::from(i >= 3));
+            assert_eq!(state["searchPreserved"], true);
+            if i >= 3 {
+                assert_eq!(state["draftPreserved"], true);
+            }
+            assert_eq!(state["serial"], i + 1);
+        }
+        ui.set_quantity("".into());
+        probe.sample(&ui).unwrap();
+        let last: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("frame.json")).unwrap()).unwrap();
+        assert_eq!(
+            last["draftPreserved"], false,
+            "probe must not refill a lost draft"
+        );
         drop(desk);
         std::fs::remove_dir_all(dir).unwrap();
     }

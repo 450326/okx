@@ -387,3 +387,24 @@ iPhone Duo 全屏包验证完成
 2026.12.24
  - docs/windows-parity.md 补记原生构建 51517721391 的四端验收证据。五个包的架构及 SHA-256 均已验证，Pro Max 和 Duo 活动屏启动通过，另一个屏幕截图为黑屏，未将开合或内屏标为已通过。
  - 后端 37 项模拟账务自测全部通过，临时数据库的游客、两步验证、通知隔离及多设备注销检查通过。原有 Windows 和 Linux 桌面工作流通过，未发布新正式版。
+
+2026.12.22
+- deploy/https/Caddyfile、setup.sh 为独立后端增加 Caddy 自动申请和续期证书、HTTP 跳转、HTTPS 与 WSS 转发。安装前检查后端和配置，在有 ss 时拒绝 3000 端口对外监听。支持预览、更新域名、备份及加载失败回滚。 .gitattributes 固定模板与安装脚本使用 LF。
+- deploy/https/check.mjs 检查可信证书、有效期、重定向、iOS 及 Android 来源健康检查与 Socket.IO 握手。README.md 补充域名、端口、生产环境、访问范围和排障说明。
+- 在本机用 Caddy 2.11.9、Pebble 2.10.3 和隔离数据的生产模式后端完成两轮 HTTP-01 自动签发和短期证书续期，均观察到证书序列号更新。续期前后 HTTPS、两种手机来源和 WSS 通过，未信任证书被拒绝。Caddy 配置验证、19 个无效域名输入、Bash 和 Node 语法检查通过。模拟系统服务验证配置合并、重复安装、更换域名、拒绝非本机监听和失败回滚，尚未在 Linux 实机或公网域名部署。
+
+2026.12.22
+- backend/src/app.module.ts 与 backend/src/backup/ 增加独立生产后端自动备份和手动创建、校验、恢复命令。启动补做、每 6 小时一份、同一密钥默认保留 28 份，失败 10 分钟后重试。开发默认关闭，桌面内置服务不启用。
+- 备份子进程用 SQLite 在线快照收集已提交数据，另附加密账户、交易模式和通知 JSON。通过独立锁避免并发，压缩并加密后试恢复，校验后才发布和清理旧文件。恢复只写新目录。backend/src/common/account-key.ts 与 account-crypto.service.ts 共用密钥解析规则，不改变原有账户密文格式。
+- backend/.env.example、README.md、.gitignore、backend/package.json 与 backend/scripts/backup-selftest.cjs 补充配置、恢复演练、备份文件忽略规则及回归命令。
+- 后端类型检查、Nest 构建、文档一致性和 6 组备份自测通过，覆盖生产启动与重启、持续运行定时触发、WAL 读写、恢复启动、损坏与错密钥拒绝、不同密钥保留、失败及并发保护。另通过 8 项 WebSocket 地址、14 项离线实盘逻辑和 37 项模拟账务回归。使用本机临时数据和密钥，未在公网服务器部署或配置异地存储。
+2026.12.24
+ - 整理并提交 deploy/https 的 Caddy 自动证书配置、后端自动备份功能、测试、配置示例和使用说明，保留现有实现。重新检查 Bash 和 Node 语法、Caddy 预览、Nest 构建、6 项备份与 3 项邮件测试及 37 项模拟账务测试，均通过。未修改公网服务器。
+2026.12.24
+ - native/src/duo_probe.rs、lib.rs、desk.rs 增加模拟器专用布局和状态采样，检查搜索词、限价和数量在连续窄宽切换后是否保留。采样只输出测试字段匹配结果，真机 IPA 不编译该模块。已核对模拟器目标 cfg，开始本地回归。
+2026.12.24
+ - native/ios/smoke.sh、duo.sh、verify-preview.swift、verify-duo.py 及 native.yml 改为在同一 iPhone Duo 模拟器进程上检查行情和交易两轮开合，分别保存活动屏画面、铰链角度、窗口尺寸和应用状态。使用固定版本的 hinge CLI，仅在 CI 模拟器阶段运行。Windows 本地 22 项原生离线测试通过。
+2026.12.24
+ - native/ios/verify-duo.py 根据首轮真实截图和设备记录更正内外屏识别。Duo 的 primary 标记对应外屏，改为对比两个活动面板候选的原生像素面积并核对显示编号、唯一活动屏、截图和应用窗口，继续要求进程与输入状态不变。
+2026.12.24
+ - README.md 和 docs/windows-parity.md 更新 Duo 开合验证流程、七个检查点及真机验证边界，清理旧版账户说明。首轮模拟器实测在同一进程记录外屏 466×678、内屏 951×669，修正后的检查器回放七组数据均通过，15 组错误输入均被拒绝。

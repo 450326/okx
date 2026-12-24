@@ -1,0 +1,6 @@
+{$OKX_DOMAIN} {
+	# 保留 API 前缀和 Socket.IO 握手路径，让 Caddy 管理证书、续期和 HTTP 跳转。
+	@other not path /api/v1/* /socket.io/*
+	respond @other 404
+	reverse_proxy 127.0.0.1:3000
+}
