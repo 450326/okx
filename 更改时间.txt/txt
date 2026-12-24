@@ -406,3 +406,5 @@ iPhone Duo 全屏包验证完成
  - native/ios/smoke.sh、duo.sh、verify-preview.swift、verify-duo.py 及 native.yml 改为在同一 iPhone Duo 模拟器进程上检查行情和交易两轮开合，分别保存活动屏画面、铰链角度、窗口尺寸和应用状态。使用固定版本的 hinge CLI，仅在 CI 模拟器阶段运行。Windows 本地 22 项原生离线测试通过。
 2026.12.24
  - native/ios/verify-duo.py 根据首轮真实截图和设备记录更正内外屏识别。Duo 的 primary 标记对应外屏，改为对比两个活动面板候选的原生像素面积并核对显示编号、唯一活动屏、截图和应用窗口，继续要求进程与输入状态不变。
+2026.12.24
+ - README.md 和 docs/windows-parity.md 更新 Duo 开合验证流程、七个检查点及真机验证边界，清理旧版账户说明。首轮模拟器实测在同一进程记录外屏 466×678、内屏 951×669，修正后的检查器回放七组数据均通过，15 组错误输入均被拒绝。

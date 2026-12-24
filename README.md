@@ -63,7 +63,7 @@
 
 在 `native` 目录执行 `cargo test --locked --lib --test core`，覆盖界面交互、尺寸切换和模拟账本。单独执行 `cargo test --locked --test core -- --ignored --nocapture` 可测试公开行情。桌面端使用 `cargo run --locked --release --bin okx-native`，环境变量 `OKX_NATIVE_HOME` 可指定独立测试目录。移动端工具链及打包参数见 [工作流](.github/workflows/native.yml)、[iOS 脚本](native/ios/build.sh) 和 [Android 脚本](native/android/build.sh)。
 
-该版本仍处于试用阶段。自动化测试会切换五种窗口尺寸，模拟器截图仅能核对活动屏幕。Duo 真机开合、全系列真机、私人账户及实盘成交尚未验证。原有后端的注册、找回密码及其他管理功能仍需使用稳定版。
+该版本仍处于试用阶段。iPhone Duo 模拟器已检查外屏单栏、展开双栏、半开和重新折叠。两轮切换分别检查行情搜索和未提交委托的保留情况，详见[开合验收记录](docs/windows-parity.md#iphone-duo-开合验收)。Duo 真机开合、全系列真机、私人账户及实盘成交尚未验证。注册、验证邮箱及找回密码可从原生版设置进入，邮件功能需要服务端配置。
 
 ## 下载
 
