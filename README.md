@@ -12,14 +12,14 @@
 
 ### 下载与安装
 
-登录 GitHub，在[原生版构建记录](https://github.com/450326/okx/actions/workflows/native.yml)中选择对应提交，打开 Artifacts 下载 ZIP。解压后检查安装包文件名含 `2.0.0-alpha.5`，按包内 SHA-256 文件校验。安装包在 Actions 保留 14 天。正式发布页仍提供稳定版。
+从 [v2.0.0-alpha.5 预发布下载页](https://github.com/450326/okx/releases/tag/v2.0.0-alpha.5)选择对应平台的安装包，并用 SHA256SUMS.txt 核对文件。也可登录 GitHub，在[原生版构建记录](https://github.com/450326/okx/actions/workflows/native.yml)中选择对应提交，打开 Artifacts 下载 ZIP。解压后检查安装包文件名含 `2.0.0-alpha.5`，按包内 SHA-256 文件校验。安装包在 Actions 保留 14 天。正式发布页仍提供稳定版。
 
 | 平台 | 构建产物 | 使用方式 |
 | --- | --- | --- |
 | iPhone | `Native-iOS-unsigned-xcode-27` | 解压后用自己的签名工具为 IPA 签名并安装。arm64，最低部署目标为 iOS 15.0。无需向仓库上传证书或账号。 |
 | Android | `Native-Android-arm64-v8a` 或 `Native-Android-armeabi-v7a` | Android 8.0 起。大多数设备用 arm64，32 位 ARM 系统用 armeabi-v7a。临时测试签名可能导致跨构建无法覆盖安装。卸载会删除本地账本及应用内快照，请先妥善保存数据。 |
 | Linux x64 | `Native-Linux` | 在 Ubuntu 24.04 上构建。解压后运行 `./okx-native`，桌面需有 Fontconfig、X11 或 Wayland 及 xkbcommon 运行库。 |
-| Windows x64 | 本地便携包 | 解压 ZIP，运行 `okx-native.exe`。Windows 便携包在本地构建，未上传到此次 Actions。 |
+| Windows x64 | 安装版或便携包 | 运行 `windows-x64-setup.exe` 结尾的安装程序，或解压 ZIP 运行 `okx-native.exe`。安装版使用独立目录，卸载保留本地数据。构建安装版可在仓库根目录运行 `node scripts/package-native-windows.cjs`。 |
 
 ### AI 行情分析与自动交易
 

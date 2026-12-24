@@ -442,3 +442,7 @@ iPhone Duo 全屏包验证完成
  - native/src/session.rs 和 desk/assistant.rs 去除 Clippy 标出的两处字符串切片多余引用，保持品种匹配逻辑不变。
 2026.12.24
  - README.md、docs/windows-parity.md 记录 Alpha 5 云模型及本机入口、数据共享范围、七天授权和四端验证边界。Windows 严格 Clippy 检查通过。
+2026.12.24
+ - scripts/package-native-windows.cjs 和 native-windows.nsi 为 Alpha 5 提供单独 Windows 安装程序，沿用已固定版本及哈希的 NSIS。和旧版目录隔离，不打包旧后端，卸载保留用户账本。
+2026.12.24
+ - README.md 补充预发布入口与 Windows 安装方式。Windows x64 安装包已构建，安装程序提取的可执行文件与便携版一致。已用隔离数据目录启动验证，未替换本机安装。
