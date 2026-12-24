@@ -440,3 +440,5 @@ iPhone Duo 全屏包验证完成
  - Windows 运行 Rust 19 项库测试、12 项集成测试通过。用合成行情检查 320×568、390×844、466×678 和 951×669 分析页，含宽屏图表、两次警告和密码验证。测试使用本机回环接口和模拟账本，未发送真实委托。
 2026.12.24
  - native/src/session.rs 和 desk/assistant.rs 去除 Clippy 标出的两处字符串切片多余引用，保持品种匹配逻辑不变。
+2026.12.24
+ - README.md、docs/windows-parity.md 记录 Alpha 5 云模型及本机入口、数据共享范围、七天授权和四端验证边界。Windows 严格 Clippy 检查通过。
