@@ -491,3 +491,7 @@ iPhone Duo 全屏包验证完成
  - native/src/desk/remote_control.rs 确认后保留最终成交回执，批量平仓保留首笔失败原因。store 和 remote/link 增加重启、恢复备份后额度及去重、断线重连不重放测试。
 2026.12.24
  - 对原生端新增远程模块执行最终格式化。Windows 上 25 项单元测试、12 项集成测试通过，含双端回环 WSS、鉴权失败、模拟开平仓、额度持久化、重新连接、超时与手机紧急切断。未接入真实交易凭据。
+2026.12.24
+ - docs/remote-control.md 说明同网及异地 Tailscale 配对、指令示例、策略边界、安全模式、紧急切断、日志隐私与排错。
+2026.12.24
+ - README.md、docs/windows-parity.md 增补 Alpha 6 下载与配对步骤、权限和实测边界。Windows 严格 Clippy 通过，安装版解包与便携版主程序哈希相同，隔离目录启动后未监听端口。

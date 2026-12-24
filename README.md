@@ -6,13 +6,19 @@
 
 新版 Rust 客户端在 `main` 维护，旧 Windows 正式版保留在 [v1.1.1 标签](https://github.com/450326/okx/tree/v1.1.1)。[多端功能对照表](docs/windows-parity.md)逐项列出移植进度和待实测内容。Alpha 5 增加多模型行情分析、本地指标解读和分账户的七天自动交易授权。
 
-## Rust 原生版 2.0.0 Alpha 5
+## Rust 原生版 2.0.0 Alpha 6
+
+### 手机远程控制
+
+手机用蜂窝网络或外地 Wi-Fi 连接自己的 Windows / Linux 电脑。异地可通过 [Tailscale](https://tailscale.com/download) 加入同一私网，不用自建公网服务器。局域网可直接使用电脑的内网地址。两端均需安装 Alpha 6 或更新版本，在「设置 → 远程控制」配对。电脑端必须保持运行。
+
+启动后默认只允许查询和暂停。开放交易需在电脑输入额度并手动允许，市价开仓和平仓默认要求手机再次确认。紧急切断会停止监听并撤销配对，已提交的委托需要另行核对。先用本地模拟盘测试。详见[连接、指令与风控说明](docs/remote-control.md)。
 
 本分支的 [原生客户端](native/) 使用 Rust 和 Slint，行情、图表、模拟账本和网络会话可在本机运行。原生版与下方的 v1.1.x 稳定版使用独立的数据目录，启动时不会导入或替换旧版数据。
 
 ### 下载与安装
 
-从 [v2.0.0-alpha.5 预发布下载页](https://github.com/450326/okx/releases/tag/v2.0.0-alpha.5)选择对应平台的安装包，并用 SHA256SUMS.txt 核对文件。也可登录 GitHub，在[原生版构建记录](https://github.com/450326/okx/actions/workflows/native.yml)中选择对应提交，打开 Artifacts 下载 ZIP。解压后检查安装包文件名含 `2.0.0-alpha.5`，按包内 SHA-256 文件校验。安装包在 Actions 保留 14 天。正式发布页仍提供稳定版。
+从 [v2.0.0-alpha.6 预发布下载页](https://github.com/450326/okx/releases/tag/v2.0.0-alpha.6)选择对应平台的安装包，用 SHA256SUMS.txt 核对文件。[本次跨端构建](https://github.com/450326/okx/actions/runs/51617882125)提供 Linux、Android 和 iOS 的构建记录。安装包和对应校验文件在 Actions 中保留 14 天。仍可下载 [Alpha 5](https://github.com/450326/okx/releases/tag/v2.0.0-alpha.5) 和 [v1.1.1 稳定版](https://github.com/450326/okx/releases/tag/v1.1.1)。
 
 | 平台 | 构建产物 | 使用方式 |
 | --- | --- | --- |
