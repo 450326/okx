@@ -15,8 +15,8 @@ export class AuthController {
 
   @Public()
   @Post('register')
-  register(@Body() body: { email: string; password: string; nickname?: string }) {
-    return ok(this.auth.register(body.email, body.password, body.nickname));
+  async register(@Body() body: { email: string; password: string; nickname?: string }) {
+    return ok(await this.auth.register(body.email, body.password, body.nickname));
   }
 
   @Public()

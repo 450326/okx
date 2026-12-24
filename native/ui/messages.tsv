@@ -303,3 +303,13 @@ OKX 模拟盘	OKX demo	OKX 練習	OKX 모의
 验证邮箱	Verify email	メール認証	이메일 인증
 邮件服务暂不可用	Mail service unavailable	メールを送信できません	메일 서비스를 사용할 수 없습니다
 已注册，请登录	Registered. Sign in.	登録しました。ログインしてください。	가입했습니다. 로그인하세요.
+账户权益	Equity	口座資産	계좌 자산
+退出服务器账户	Sign out of server	サーバーからログアウト	서버 로그아웃
+服务器将注销此账户在所有设备上的会话，当前设备将回到本地模拟。	This signs you out on every device. This device will switch to local simulation.	全端末でログアウトします。この端末はローカル模擬取引に戻ります。	모든 기기에서 로그아웃하고 이 기기는 로컬 모의 거래로 돌아갑니다.
+搜索交易对、编号或状态	Search symbol, ID or status	銘柄・番号・状態を検索	종목, 번호 또는 상태 검색
+权益显示	Equity	資産表示	자산 표시
+参考汇率	FX rate	参考レート	참고 환율
+缓存汇率	Cached	保存レート	저장 환율
+汇率不可用，显示 USDT	No rate available. Showing USDT.	レート未取得のため USDT 表示	환율 없음. USDT로 표시
+更新汇率中，显示 USDT	Updating rate. Showing USDT.	レート更新中は USDT 表示	환율 갱신 중. USDT로 표시
+仅供显示，交易仍以 USDT 计价	Display only. Trades use USDT.	表示専用。取引は USDT 建てです。	표시 전용. 거래는 USDT 기준입니다.

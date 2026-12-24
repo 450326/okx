@@ -71,6 +71,7 @@ enum Update {
     Login(Result<(Session, Account)>),
     Center(u64, Result<Reply>),
     Logout(Result<()>),
+    Rate(Result<D>),
     Unread(u64, u64),
     Account(Result<Account>, Vec<String>),
     Trade(Result<()>, String, bool),
@@ -82,6 +83,7 @@ enum Prompt {
     Restore(std::path::PathBuf),
     Reset,
     ResetServer,
+    Logout,
     EditStops(String),
 }
 pub struct Desk {
@@ -123,6 +125,10 @@ pub struct Desk {
     hide_at: Option<Instant>,
     confirm_at: Instant,
     account_at: Option<Instant>,
+    fx: Option<(D, i64)>,
+    fx_due: Instant,
+    fx_pending: bool,
+    fx_failed: bool,
 }
 impl Desk {
     pub fn new(store: Store, ui: &MainWindow) -> Result<Self> {
@@ -145,6 +151,10 @@ impl Desk {
         ui.set_times(strings(BARS));
         ui.set_light(store.get("light")?.unwrap_or(false));
         ui.set_host(store.get::<String>("server")?.unwrap_or_default().into());
+        ui.set_currency(store.get::<i32>("quote")?.unwrap_or(0).clamp(0, 2));
+        let fx = store.get::<(D, i64)>("usd-cny")?.filter(|(rate, ts)| {
+            *rate > D::ZERO && *rate <= D::from(100) && *ts <= crate::book::now()
+        });
         let mut ticks = HashMap::new();
         for i in 0..SOURCES.len() {
             if let Some(list) = store.get::<Vec<Tick>>(&format!("cache-{i}"))? {
@@ -195,6 +205,10 @@ impl Desk {
             hide_at: None,
             confirm_at: time,
             account_at: None,
+            fx,
+            fx_due: time,
+            fx_pending: false,
+            fx_failed: false,
         };
         d.show_indicators(ui);
         d.default_tick(ui);
@@ -526,6 +540,17 @@ impl Desk {
             {
                 ui.set_unread(count.min(i32::MAX as u64) as i32)
             }
+            Update::Rate(result) => {
+                self.fx_pending = false;
+                self.fx_failed = result.is_err();
+                self.fx_due =
+                    Instant::now() + Duration::from_secs(if self.fx_failed { 60 } else { 600 });
+                if let Ok(rate) = result {
+                    let value = (rate, crate::book::now());
+                    self.store.set("usd-cny", &value)?;
+                    self.fx = Some(value);
+                }
+            }
             Update::Logout(result) => {
                 self.set_busy(ui, false);
                 if result.is_err() {
@@ -538,6 +563,7 @@ impl Desk {
                 Self::clear_order(ui);
                 self.close_center(ui);
                 ui.set_auth_step(0);
+                ui.set_account_search("".into());
                 ui.set_mode(session.mode);
                 ui.set_scope(session.label().into());
                 self.clear_remote_curve();
@@ -623,6 +649,13 @@ impl Desk {
         }
         if self.session.is_some() && self.prompt.is_none() && time >= self.sync_at {
             self.sync(ui)?;
+        }
+        if ui.get_currency() == 2 && time >= self.fx_due && !self.fx_pending {
+            self.fx_pending = true;
+            let sender = self.feed.clone();
+            std::thread::spawn(move || {
+                let _ = sender.send(Update::Rate(market::usd_cny()));
+            });
         }
         self.update_equity(ui, time)?;
         if time >= self.backup_at && !ui.get_show_archives() && self.prompt.is_none() {
@@ -785,9 +818,46 @@ impl Desk {
             local = self.local_account();
             &local
         };
-        ui.set_equity(fmt(a.equity, 4).into());
+        let (unit, rate, hint) = match ui.get_currency() {
+            1 => ("USD", D::ONE, "1 USDT ≈ 1 USD".to_owned()),
+            2 => match self.fx {
+                Some((rate, ts)) => {
+                    let tag = if self.fx_failed || crate::book::now() - ts > 600 {
+                        "缓存汇率"
+                    } else {
+                        "参考汇率"
+                    };
+                    (
+                        "CNY",
+                        rate,
+                        format!("{tag}  1 USD ≈ {} CNY · {}", fmt(rate, 5), time_label(ts)),
+                    )
+                }
+                None => (
+                    "USDT",
+                    D::ONE,
+                    if self.fx_failed {
+                        "汇率不可用，显示 USDT"
+                    } else {
+                        "更新汇率中，显示 USDT"
+                    }
+                    .to_owned(),
+                ),
+            },
+            _ => ("USDT", D::ONE, String::new()),
+        };
+        let display = |v: D| {
+            v.checked_mul(rate)
+                .map(|v| fmt(v, 4))
+                .unwrap_or_else(|| "—".into())
+                .into()
+        };
+        ui.set_unit(unit.into());
+        ui.set_rate_hint(hint.into());
+        ui.set_equity(display(a.equity));
+        ui.set_card_free(display(a.available));
         ui.set_available(fmt(a.available, 4).into());
-        ui.set_pnl(fmt(a.pnl, 4).into());
+        ui.set_pnl(display(a.pnl));
         ui.set_profit(a.pnl >= D::ZERO);
         if page == 3 && ui.get_mode() < 2 {
             let samples = if ui.get_mode() == 1 {
@@ -857,7 +927,19 @@ impl Desk {
             } else {
                 &a.positions
             };
-            ui.set_rows(model(data.iter().map(row).collect()));
+            let q = ui.get_account_search().trim().to_lowercase();
+            ui.set_rows(model(
+                data.iter()
+                    .filter(|r| {
+                        page == 3
+                            || q.is_empty()
+                            || [&r.title, &r.caption, &r.detail, &r.id]
+                                .iter()
+                                .any(|field| field.to_lowercase().contains(&q))
+                    })
+                    .map(row)
+                    .collect(),
+            ));
         }
         if page == 1 || page == 0 {
             ui.set_selected(self.selected.clone().into());
@@ -1188,6 +1270,15 @@ impl Desk {
             }
             "pick" => self.choose_price(ui, arg.parse()?)?,
             "size" => self.size_order(ui, arg.parse()?)?,
+            "currency" => {
+                let index = arg.parse::<i32>()?;
+                ensure!((0..=2).contains(&index), "未知操作");
+                self.store.set("quote", &index)?;
+                ui.set_currency(index);
+                if index == 2 && self.fx_failed {
+                    self.fx_due = Instant::now();
+                }
+            }
             "language" => {
                 let lang: i32 = arg.parse()?;
                 ensure!((0..=3).contains(&lang), "未知语言");
@@ -1353,15 +1444,15 @@ impl Desk {
                 Self::clear_form(ui);
                 ui.set_auth_step(0);
                 if action == "local" {
-                    let old = self.session.take();
-                    self.disconnect(ui);
-                    self.note(ui, "本地模拟盘已启用");
-                    if let Some(server) = old.filter(|s| s.mode == 1) {
-                        let sender = self.feed.clone();
-                        self.set_busy(ui, true);
-                        std::thread::spawn(move || {
-                            let _ = sender.send(Update::Logout(server.logout()));
-                        });
+                    if self.session.as_ref().is_some_and(|s| s.mode == 1) {
+                        self.prompt = Some(Prompt::Logout);
+                        ui.set_dialog("退出服务器账户".into());
+                        ui.set_details(
+                            "服务器将注销此账户在所有设备上的会话，当前设备将回到本地模拟。".into(),
+                        );
+                    } else {
+                        self.disconnect(ui);
+                        self.note(ui, "本地模拟盘已启用");
                     }
                 } else {
                     ensure!(self.session.is_none(), "请先退出当前会话");
@@ -1435,14 +1526,10 @@ impl Desk {
                         } else {
                             Session::login(mode, host, name, pass, code)
                         };
-                        let result = session.and_then(|s| match s.account() {
-                            Ok(account) => Ok((s, account)),
-                            Err(e) => {
-                                if s.mode == 1 {
-                                    let _ = s.logout();
-                                }
-                                Err(e)
-                            }
+                        // A failed initial read must not revoke valid sessions on other devices.
+                        let result = session.and_then(|s| {
+                            let account = s.account()?;
+                            Ok((s, account))
                         });
                         let _ = sender.send(Update::Login(result));
                     }
@@ -1498,6 +1585,17 @@ impl Desk {
                 ui.set_can_edit_stops(false);
                 ui.set_editing_stops(false);
                 match prompt {
+                    Prompt::Logout => {
+                        ensure!(action == "confirm", "未知操作");
+                        let session = self.session.take().context("请重新登录")?;
+                        self.disconnect(ui);
+                        self.note(ui, "本地模拟盘已启用");
+                        let sender = self.feed.clone();
+                        self.set_busy(ui, true);
+                        std::thread::spawn(move || {
+                            let _ = sender.send(Update::Logout(session.logout()));
+                        });
+                    }
                     Prompt::EditStops(id) => {
                         ensure!(
                             action == "confirm"
@@ -1602,6 +1700,7 @@ impl Desk {
         ui.set_mode(0);
         ui.set_scope("本地模拟".into());
         ui.set_unread(-1);
+        ui.set_account_search("".into());
         ui.set_auth_step(0);
         ui.set_curve(Default::default());
         ui.set_curve_info("".into());
@@ -1835,6 +1934,23 @@ mod ui_tests {
                 .contains(if r == 0 { "-10 USDT" } else { "110 USDT" }));
         }
         snap("equity");
+        let available = ui.get_available();
+        let original = ui.get_equity();
+        desk.action(&ui, "currency", "2").unwrap();
+        assert_eq!(ui.get_unit(), "USDT");
+        desk.process(&ui, Update::Rate(Ok(D::from(7)))).unwrap();
+        desk.render(&ui);
+        assert_eq!(ui.get_unit(), "CNY");
+        assert_eq!(ui.get_available(), available);
+        assert_eq!(
+            number(&ui.get_equity()).unwrap(),
+            number(&original).unwrap() * D::from(7)
+        );
+        desk.process(&ui, Update::Rate(Err(anyhow::anyhow!("offline"))))
+            .unwrap();
+        desk.render(&ui);
+        assert!(ui.get_rate_hint().contains("缓存汇率"));
+        desk.action(&ui, "currency", "0").unwrap();
         desk.action(&ui, "page", "1").unwrap();
         desk.bars = (0..55)
             .map(|i| Bar {
@@ -1928,6 +2044,13 @@ mod ui_tests {
         act("local");
         desk.action(&ui, "page", "2").unwrap();
         ui.set_tab(0);
+        ui.set_account_search("ZZZ".into());
+        desk.render(&ui);
+        assert_eq!(slint::Model::row_count(&ui.get_rows()), 0);
+        ui.set_account_search("btc".into());
+        desk.render(&ui);
+        assert_eq!(slint::Model::row_count(&ui.get_rows()), 1);
+        ui.set_account_search("".into());
         let id = desk.book.positions[0].order.id.to_string();
         for (tp, sl, valid) in [
             ("2100", "1900", true),

@@ -376,3 +376,9 @@ iPhone Duo 全屏包验证完成
  - native/src/center.rs 增加回环模拟服务测试，用临时数据验证令牌轮换、注销、持仓风控 PUT 和未授权请求不重复提交。desk.rs 在切换面板时立即清掉两步验证密钥，新增语言字符已验证。
 2026.12.24
  - 原生 Alpha 4 在 Windows 完成 22 项离线测试及 Clippy 严格检查，另有 1 项公开网络测试未启用。检查窄屏设置页、指标面板和高倍交易界面截图。未使用真实账户。
+2026.12.24
+ - backend/src/modules/auth 及环境变量示例接入 SMTP 邮件，停用明文令牌日志，生产环境禁用开发令牌回显，未配置时允许无需验证的注册。更新 nodemailer 依赖及锁文件，开始检查后端编译和隔离测试。
+2026.12.24
+ - native/src/desk.rs、market.rs、ui/app.slint 和 messages.tsv 增加权益卡片 USDT、USD、CNY 显示、汇率缓存和持仓订单搜索。退出服务器账户前提示所有设备会话将失效，初始账户读取失败不再调用全端注销。默认不访问汇率服务。
+2026.12.24
+ - backend/scripts/auth-mail-selftest.cjs 在临时 SQLite 及模拟 SMTP 上完成注册验证、刷新与注销、密码重置、邮件失败和缺少配置三组测试，均通过。客户端复测 22 项通过、1 项联网跳过，cargo fmt、Clippy 严格检查和 Windows x64 优化构建通过。

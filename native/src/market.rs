@@ -65,6 +65,18 @@ fn get(url: &str) -> Result<V> {
     static HTTP: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
     response(HTTP.get_or_init(client).get(url), None)
 }
+pub(crate) fn usd_cny() -> Result<D> {
+    let data = response(client().get("https://open.er-api.com/v6/latest/USD"), None)?;
+    let rate = dec(&data["rates"]["CNY"]);
+    ensure!(
+        data["base_code"] == "USD"
+            && data["result"] == "success"
+            && rate > D::ZERO
+            && rate <= D::from(100),
+        "数据格式不匹配"
+    );
+    Ok(rate)
+}
 pub fn s(v: &V) -> String {
     match v {
         V::String(a) => a.clone(),

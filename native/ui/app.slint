@@ -97,6 +97,7 @@ component Field inherits Rectangle {
     }
 }
 component Balance inherits Rectangle {
+    in property <string> unit;
     in property <string> equity;
     in property <string> pnl;
     in property <string> available;
@@ -106,7 +107,7 @@ component Balance inherits Rectangle {
     background: @linear-gradient(125deg, #153531 0%, #172630 65%, #152332 100%);
     VerticalLayout {
         padding: root.compact ? 10px : 15px; spacing: 3px;
-        Caption { color: #b0c7c9; caption: "账户权益   /   USDT"; }
+        Caption { color: #b0c7c9; caption: "账户权益   /   " + root.unit; }
         Label { caption: root.equity; font-size: root.compact ? 23px : 29px; font-weight: 700; color: #f2fbff; }
         HorizontalLayout {
             Caption { caption: "可用  " + root.available; color: #c0d4d9; }
@@ -281,6 +282,12 @@ export component MainWindow inherits Window {
     callback action(string,string);
     callback zoom(int);
     callback pan(float);
+    in property <int> currency;
+    in property <string> rate-hint;
+    in property <string> unit;
+    in property <string> card-free;
+    in-out property <string> account-search;
+    changed account-search => {self.action("filter","");}
     changed search => { self.action("filter",""); }
     property <length> left-pad: max(14px, root.safe-area-insets.left + 8px);
     in property <length> right-inset: root.safe-area-insets.right;
@@ -348,7 +355,9 @@ export component MainWindow inherits Window {
                                 hit=>{root.show-sort=true;}
                             }
                         }
-                        if (root.page==0 && pane.height > 550px) || root.page==3: Balance { compact: pane.height < 740px; equity: root.equity; available: root.available; pnl: root.pnl; positive: root.profit; }
+                        if (root.page==0 && pane.height > 550px) || root.page==3: Balance { compact: pane.height < 740px; unit:root.unit;equity: root.equity; available: root.card-free; pnl: root.pnl; positive: root.profit; }
+                        if root.page==3 && root.rate-hint!="": Caption {height:20px;caption:root.rate-hint;}
+                        if root.page==2: Field {hint:"搜索交易对、编号或状态";value<=>root.account-search;}
                         if root.page==3: Caption { caption: root.extra; height: 25px; }
                         if root.page==2: HorizontalLayout {
                             height: 38px; spacing: 6px;
@@ -380,7 +389,7 @@ export component MainWindow inherits Window {
                                 font-size: 15px; horizontal-alignment: center;
                             }
                             list := ListView {
-                                property <string> filters: root.source+"|"+root.market-group+"|"+root.sort-key+"|"+(root.ascending ? "A" : "D")+(root.only-stars ? "S" : "N")+root.search;
+                                property <string> filters: root.source+"|"+root.market-group+"|"+root.sort-key+"|"+(root.ascending ? "A" : "D")+(root.only-stars ? "S" : "N")+root.search+"|"+root.account-search+"|"+root.tab;
                                 changed filters => {self.content-y=0px;}
                                 for row in root.rows: Rectangle {
                                     height: pane.height < 700px ? 57px : 64px;
@@ -525,8 +534,15 @@ export component MainWindow inherits Window {
                             hit => {root.action("language", i);}
                         }
                     }
+                    HorizontalLayout {
+                        height:36px;spacing:4px;
+                        Label {caption:"权益显示";font-weight:700;}
+                        for unit[i] in ["USDT","USD","CNY"]: Btn {title:unit;active:i==root.currency;hit=>{root.action("currency",i);}}
+                    }
+                    if root.rate-hint!="": Caption {height:22px;caption:root.rate-hint;}
+                    if root.currency==2: Caption {height:28px;caption:"ExchangeRate-API · " + Locale.translate("仅供显示，交易仍以 USDT 计价",root.language);wrap:word-wrap;}
                     Label { caption: "数据与交易模式"; font-size: 17px; font-weight: 700; height: 38px; }
-                    Btn { height:44px; title: root.mode==0 ? "本地模拟 · 已启用" : "退出当前会话，回到本地模拟"; active: root.mode==0; hit=>{root.action("local","");} }
+                    Btn { height:44px; title: root.mode==0 ? "本地模拟 · 已启用" : root.mode==1 ? "退出服务器账户" : "退出当前会话，回到本地模拟"; active: root.mode==0; hit=>{root.action("local","");} }
                     if root.mode==0: VerticalLayout {
                         spacing: 8px;
                         HorizontalLayout {
