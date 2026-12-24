@@ -506,7 +506,7 @@ impl Session {
                         .positions
                         .iter()
                         .chain(&account.orders)
-                        .any(|it| it.title == &o.market[2..]),
+                        .any(|it| it.title == o.market[2..]),
                     "存在持仓或委托"
                 );
                 g.check(o)?;

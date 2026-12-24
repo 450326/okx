@@ -675,7 +675,7 @@ impl Desk {
                 .positions
                 .iter()
                 .chain(&self.account.orders)
-                .any(|r| r.title == &g.market[2..])
+                .any(|r| r.title == g.market[2..])
         } else {
             self.book
                 .positions
