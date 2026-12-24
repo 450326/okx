@@ -1,3 +1,4 @@
+mod assistant;
 use crate::{
     book::{fmt, number, Book, Kind, Order},
     center::Reply,
@@ -74,9 +75,11 @@ enum Update {
     Rate(Result<D>),
     Unread(u64, u64),
     Account(Result<Account>, Vec<String>),
-    Trade(Result<()>, String, bool),
+    Trade(Result<()>, String, bool, bool),
 }
 enum Prompt {
+    Ai(Box<assistant::Permit>, u8),
+    AiDelete(usize),
     EnableHigh,
     Risk(Order),
     Trade(Operation),
@@ -87,6 +90,7 @@ enum Prompt {
     EditStops(String),
 }
 pub struct Desk {
+    ai: assistant::Assistant,
     store: Store,
     book: Book,
     session: Option<Session>,
@@ -167,6 +171,7 @@ impl Desk {
             .filter(Indicators::valid)
             .unwrap_or_default();
         let mut d = Self {
+            ai: assistant::Assistant::default(),
             indicators,
             store,
             book,
@@ -283,6 +288,7 @@ impl Desk {
         self.last_ws = None;
         self.offset = 0;
         self.bars.clear();
+        self.ai.bars_at = None;
         Self::clear_order(ui);
         ui.set_levels(model(vec![]));
         self.details_at = Instant::now();
@@ -517,6 +523,7 @@ impl Desk {
             }
             Update::Candles(key, p, res) if key == self.selected && p == ui.get_period() => {
                 self.bars = res?;
+                self.ai.bars_at = Some(Instant::now());
                 self.store.set(&format!("bars-{key}-{p}"), &self.bars)?;
                 self.offset = self.offset.min(self.bars.len().saturating_sub(self.count));
                 self.plot(ui);
@@ -560,6 +567,9 @@ impl Desk {
             Update::Login(result) => {
                 self.set_busy(ui, false);
                 let (session, account) = result?;
+                if ui.get_ai_open() {
+                    self.ai_leave(ui);
+                }
                 Self::clear_order(ui);
                 self.close_center(ui);
                 ui.set_auth_step(0);
@@ -583,7 +593,14 @@ impl Desk {
                 self.account = result?;
                 self.account_at = Some(Instant::now());
             }
-            Update::Trade(res, id, submitted) => {
+            Update::Trade(res, id, submitted, automatic) => {
+                if automatic {
+                    self.ai.pending_order = None;
+                    self.ai_render(ui);
+                }
+                if automatic && res.is_err() {
+                    let _ = self.ai_end(ui, "委托未确认，已暂停，请核对订单和保护单");
+                }
                 self.set_busy(ui, false);
                 self.sync_at = Instant::now();
                 self.account_at = None;
@@ -644,7 +661,7 @@ impl Desk {
                 }
             }
         }
-        if time >= self.details_at && ui.get_show_chart() {
+        if time >= self.details_at && (ui.get_show_chart() || ui.get_ai_open()) {
             self.fetch_detail(ui);
         }
         if self.session.is_some() && self.prompt.is_none() && time >= self.sync_at {
@@ -730,6 +747,7 @@ impl Desk {
                 dirty = true;
             }
         }
+        self.ai_pump(ui);
         if dirty {
             self.render(ui);
         }
@@ -941,7 +959,7 @@ impl Desk {
                     .collect(),
             ));
         }
-        if page == 1 || page == 0 {
+        if page == 1 || page == 0 || ui.get_ai_open() {
             ui.set_selected(self.selected.clone().into());
             let t = self.tick();
             ui.set_star(self.stars.contains(&self.selected));
@@ -1138,6 +1156,14 @@ impl Desk {
         Ok(())
     }
     fn execute(&mut self, ui: &MainWindow, op: Operation) -> Result<()> {
+        self.execute_inner(ui, op, None)
+    }
+    fn execute_inner(
+        &mut self,
+        ui: &MainWindow,
+        op: Operation,
+        protection: Option<crate::session::Protection>,
+    ) -> Result<()> {
         if let Operation::Open(ref o) = op {
             ensure!(
                 !o.high_leverage || (ui.get_mode() < 2 && ui.get_high_leverage()),
@@ -1168,10 +1194,13 @@ impl Desk {
             }
             self.set_busy(ui, true);
             let sender = self.feed.clone();
+            if let Some(g) = &protection {
+                self.ai.pending_order = Some(g.cancelled.clone());
+            }
             std::thread::spawn(move || {
                 let mut submitted = false;
-                let result = session.execute(&op, &id, &mut submitted);
-                let _ = sender.send(Update::Trade(result, id, submitted));
+                let result = session.execute_inner(&op, &id, &mut submitted, protection.as_ref());
+                let _ = sender.send(Update::Trade(result, id, submitted, protection.is_some()));
             });
         } else {
             let mut b = self.book.clone();
@@ -1212,6 +1241,14 @@ impl Desk {
         if self.prompt.is_some() && !matches!(action, "dismiss" | "confirm" | "add" | "edit-stops")
         {
             bail!("请先完成或取消确认")
+        }
+        if action.starts_with("ai-") {
+            self.ai_action(ui, action, arg)?;
+            self.render(ui);
+            return Ok(());
+        }
+        if ui.get_ai_open() && !matches!(action, "dismiss" | "confirm" | "filter") {
+            bail!("请先退出 AI 分析")
         }
         if self.busy
             && matches!(
@@ -1303,6 +1340,8 @@ impl Desk {
                 }
             }
             "dismiss" => {
+                ui.set_ai_verifying(false);
+                ui.set_ai_pass("".into());
                 ui.set_show_archives(false);
                 self.prompt = None;
                 ui.set_dialog("".into());
@@ -1373,6 +1412,7 @@ impl Desk {
             }
             "period" => {
                 ui.set_period(arg.parse()?);
+                self.ai.bars_at = None;
                 self.bars = self
                     .store
                     .get(&format!("bars-{}-{}", self.selected, ui.get_period()))?
@@ -1585,6 +1625,14 @@ impl Desk {
                 ui.set_can_edit_stops(false);
                 ui.set_editing_stops(false);
                 match prompt {
+                    Prompt::Ai(g, step) => {
+                        ensure!(action == "confirm", "无效授权");
+                        self.ai_confirm(ui, g, step)?;
+                    }
+                    Prompt::AiDelete(i) => {
+                        ensure!(action == "confirm", "无效操作");
+                        self.ai_delete(ui, i)?;
+                    }
                     Prompt::Logout => {
                         ensure!(action == "confirm", "未知操作");
                         let session = self.session.take().context("请重新登录")?;
@@ -1638,6 +1686,7 @@ impl Desk {
                     }
                     Prompt::Restore(file) => {
                         ensure!(self.session.is_none(), "请先回到本地模拟");
+                        self.rotate_local_authority()?;
                         self.book = self.store.restore(&file)?;
                         ui.set_backup(self.store.backup_note.clone().into());
                         self.refresh_at = Instant::now();
@@ -1647,6 +1696,7 @@ impl Desk {
                     Prompt::Reset => {
                         self.store.snapshot(true)?;
                         ui.set_backup(self.store.backup_note.clone().into());
+                        self.rotate_local_authority()?;
                         self.persist(Book::default())?;
                         self.note(ui, "已重置本地模拟账户");
                     }
@@ -1691,6 +1741,9 @@ impl Desk {
         self.hide_at = None;
     }
     fn disconnect(&mut self, ui: &MainWindow) {
+        if ui.get_ai_open() {
+            self.ai_leave(ui);
+        }
         self.close_center(ui);
         self.clear_remote_curve();
         self.session = None;
@@ -2108,6 +2161,7 @@ mod ui_tests {
         assert!(ui.get_code().is_empty() && ui.get_setup_secret().is_empty());
         assert!(desk.action(&ui, "inbox", "").is_err());
         assert!(desk.action(&ui, "server-reset", "").is_err());
+        assistant::exercise(&mut desk, &ui, &snap);
         // Exercise the same command and frame protocol as the iPhone Duo simulator.
         let weak = ui.as_weak();
         ui.on_action(move |action, arg| {

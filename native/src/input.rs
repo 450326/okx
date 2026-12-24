@@ -48,6 +48,12 @@ pub fn setup(ui: &MainWindow) {
                 "tp" => ui.set_tp(value.into()),
                 "sl" => ui.set_sl(value.into()),
                 "limit-price" => ui.set_limit_price(value.into()),
+                "ai-quantity" => ui.set_ai_quantity(value.into()),
+                "ai-tp" => ui.set_ai_tp(value.into()),
+                "ai-sl" => ui.set_ai_sl(value.into()),
+                "ai-gear" => ui.set_ai_gear(value.into()),
+                "ai-limit" => ui.set_ai_limit(value.into()),
+                "ai-interval" => ui.set_ai_interval(value.into()),
                 "amount" => ui.set_amount(value.into()),
                 "edit-tp" => ui.set_edit_tp(value.into()),
                 "edit-sl" => ui.set_edit_sl(value.into()),
@@ -55,7 +61,14 @@ pub fn setup(ui: &MainWindow) {
             },
             "cancel" => (),
             k => {
-                edit(&mut value, k, field == "gear");
+                edit(
+                    &mut value,
+                    k,
+                    matches!(
+                        field.as_str(),
+                        "gear" | "ai-gear" | "ai-limit" | "ai-interval"
+                    ),
+                );
                 ui.set_draft(value.into());
                 return;
             }

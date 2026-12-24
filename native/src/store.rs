@@ -110,6 +110,22 @@ impl Store {
         self.db.execute("INSERT INTO kv(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![k,serde_json::to_string(value)?])?;
         Ok(())
     }
+    // Atomically replace an encrypted snapshot. An old window cannot resurrect revoked permits.
+    pub(crate) fn compare_set(&self, key: &str, expected: Option<&str>, next: &str) -> Result<()> {
+        let changed = if let Some(value) = expected {
+            self.db.execute(
+                "UPDATE kv SET value=?1 WHERE key=?2 AND value=?3",
+                params![next, key, value],
+            )?
+        } else {
+            self.db.execute(
+                "INSERT OR IGNORE INTO kv(key,value) VALUES(?1,?2)",
+                params![key, next],
+            )?
+        };
+        ensure!(changed == 1, "模型配置或授权已变更，请锁定后重新解锁");
+        Ok(())
+    }
     pub fn reserve(&self, id: &str, market: &str) -> Result<()> {
         let inserted = self.db.execute(
             "INSERT INTO intent SELECT ?1,?2,'pending',?3

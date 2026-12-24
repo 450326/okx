@@ -65,6 +65,32 @@ fn get(url: &str) -> Result<V> {
     static HTTP: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
     response(HTTP.get_or_init(client).get(url), None)
 }
+pub(crate) fn protection_quote(id: &str, qty: D) -> Result<(D, D)> {
+    let param = encoded(id);
+    let spec = get(&format!(
+        "{OKX}/api/v5/public/instruments?instType=SWAP&instId={param}"
+    ))?;
+    let row = &spec["data"][0];
+    let lot = dec(&row["lotSz"]);
+    let min = dec(&row["minSz"]);
+    ensure!(
+        row["instId"] == id
+            && row["state"] == "live"
+            && min > D::ZERO
+            && qty >= min
+            && lot > D::ZERO
+            && (qty % lot).is_zero(),
+        "合约不可交易或张数不符合最小量和精度"
+    );
+    let quote = get(&format!("{OKX}/api/v5/market/ticker?instId={param}"))?;
+    let q = &quote["data"][0];
+    let ts = s(&q["ts"]).parse::<i64>().context("行情时间无效")?;
+    ensure!(
+        q["instId"] == id && chrono::Utc::now().timestamp_millis().abs_diff(ts) < 10000,
+        "交易所报价过期"
+    );
+    Ok((dec(&q["last"]), dec(&row["tickSz"])))
+}
 pub(crate) fn usd_cny() -> Result<D> {
     let data = response(client().get("https://open.er-api.com/v6/latest/USD"), None)?;
     let rate = dec(&data["rates"]["CNY"]);

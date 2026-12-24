@@ -11,6 +11,73 @@ use serde_json::{json, Value as V};
 use sha2::Sha256;
 use zeroize::ZeroizeOnDrop;
 
+pub(crate) struct Protection {
+    pub cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub tp: D,
+    pub sl: D,
+    pub expires: std::time::Instant,
+    pub until: i64,
+    pub reference: D,
+}
+impl Protection {
+    fn check(&self, o: &Order) -> Result<()> {
+        ensure!(
+            !self.cancelled.load(std::sync::atomic::Ordering::Acquire),
+            "自动交易已暂停"
+        );
+        ensure!(
+            std::time::Instant::now() < self.expires && crate::book::now() < self.until,
+            "自动交易授权已超时"
+        );
+        ensure!(
+            o.kind == Kind::Swap
+                && o.market.starts_with("0:")
+                && o.market.ends_with("-USDT-SWAP")
+                && o.limit.is_none()
+                && !o.high_leverage
+                && (1..=50).contains(&o.leverage)
+                && !o.cross
+                && o.tp.is_some()
+                && o.sl.is_some()
+                && self.tp > D::ZERO
+                && self.tp < D::from(100)
+                && self.sl > D::ZERO
+                && self.sl * D::from(o.leverage) < D::from(100),
+            "自动交易必须使用逐仓市价和双向保护"
+        );
+        Ok(())
+    }
+    // Round toward entry. If the venue tick collapses either stop, reject the entire order.
+    fn attached(&self, o: &Order, last: D, tick: D) -> Result<V> {
+        self.check(o)?;
+        ensure!(last > D::ZERO && tick > D::ZERO, "交易所价格或精度无效");
+        ensure!(
+            (last - self.reference).abs() <= self.reference * D::new(5, 3),
+            "交易所价格变化过大，停止委托"
+        );
+        let tp = o.tp.context("缺少止盈")?;
+        let sl = o.sl.context("缺少止损")?;
+        let round = |v: D, up: bool| -> Result<D> {
+            let n = v.checked_div(tick).context("保护价格异常")?;
+            (if up { n.ceil() } else { n.floor() })
+                .checked_mul(tick)
+                .context("保护价格异常")
+        };
+        let tp = round(tp, !o.long)?;
+        let sl = round(sl, o.long)?;
+        let protected = Order {
+            tp: Some(tp),
+            sl: Some(sl),
+            ..o.clone()
+        };
+        protected.validate(last)?;
+        Ok(
+            json!([{"tpTriggerPx":tp.normalize().to_string(),"tpOrdPx":"-1","tpTriggerPxType":"last",
+                   "slTriggerPx":sl.normalize().to_string(),"slOrdPx":"-1","slTriggerPxType":"last"}]),
+        )
+    }
+}
+
 #[derive(Clone, ZeroizeOnDrop)]
 pub struct Session {
     pub mode: i32,
@@ -19,6 +86,7 @@ pub struct Session {
     secret: String,
     pass: String,
     writable: bool,
+    account_id: String,
     #[zeroize(skip)]
     tokens: Option<std::sync::Arc<crate::center::Tokens>>,
 }
@@ -107,9 +175,11 @@ impl Session {
             secret,
             pass,
             writable: false,
+            account_id: String::new(),
             tokens: None,
         };
         let config = session.call("/api/v5/account/config", None)?;
+        session.account_id = s(&config[0]["uid"]);
         let perms = s(&config[0]["perm"]);
         ensure!(
             !perms.split(',').any(|p| p.trim() == "withdraw"),
@@ -131,6 +201,7 @@ impl Session {
             secret: String::new(),
             pass: String::new(),
             writable: true,
+            account_id: s(&data["user"]["id"]),
             tokens: Some(std::sync::Arc::new(crate::center::Tokens::new(data)?)),
         })
     }
@@ -150,6 +221,20 @@ impl Session {
             "服务未返回成功状态"
         );
         Ok(())
+    }
+    pub(crate) fn ai_identity(&self) -> Result<String> {
+        ensure!(
+            !self.account_id.is_empty(),
+            "无法核实账户身份，禁止自动交易"
+        );
+        use sha2::Digest;
+        Ok(format!(
+            "{:x}",
+            Sha256::digest(format!(
+                "{}|{}|{}",
+                self.mode, self.endpoint, self.account_id
+            ))
+        ))
     }
     pub fn can_trade(&self) -> bool {
         self.writable
@@ -354,7 +439,22 @@ impl Session {
         Ok(a)
     }
     pub fn execute(&self, op: &Operation, client_id: &str, submitted: &mut bool) -> Result<()> {
+        self.execute_inner(op, client_id, submitted, None)
+    }
+    pub(crate) fn execute_inner(
+        &self,
+        op: &Operation,
+        client_id: &str,
+        submitted: &mut bool,
+        guard: Option<&Protection>,
+    ) -> Result<()> {
         ensure!(self.writable, "只读模式。交易需要单向持仓和交易权限");
+        if let Some(g) = guard {
+            let Operation::Open(o) = op else {
+                bail!("自动交易只允许开仓")
+            };
+            g.check(o)?;
+        }
         if self.mode == 1 {
             let (url, body) = match op {
                 Operation::Open(o) => {
@@ -399,6 +499,18 @@ impl Session {
                 ),
                 _ => return Ok(()),
             };
+            if let (Some(g), Operation::Open(o)) = (guard, op) {
+                let account = self.account()?;
+                ensure!(
+                    !account
+                        .positions
+                        .iter()
+                        .chain(&account.orders)
+                        .any(|it| it.title == o.market[2..]),
+                    "存在持仓或委托"
+                );
+                g.check(o)?;
+            }
             self.call(&url, Some(body))?;
             return Ok(());
         }
@@ -409,8 +521,7 @@ impl Session {
                         && o.market.starts_with("0:")
                         && !o.high_leverage
                         && o.leverage <= 50
-                        && o.tp.is_none()
-                        && o.sl.is_none(),
+                        && (guard.is_some() || (o.tp.is_none() && o.sl.is_none())),
                     "交易所直连仅支持 OKX 永续，止盈止损请在交易所配置"
                 );
                 let instrument = &o.market[2..];
@@ -433,7 +544,7 @@ impl Session {
                 ensure!(
                     !active.as_array().context("持仓数据缺失")?.iter().any(|p| {
                         let q = dec(&p["pos"]);
-                        !q.is_zero() && (q > D::ZERO) != o.long
+                        !q.is_zero() && (guard.is_some() || (q > D::ZERO) != o.long)
                     }),
                     "存在反向持仓，请先平仓"
                 );
@@ -441,6 +552,21 @@ impl Session {
                     "side":if o.long{"buy"}else{"sell"},"ordType":if o.limit.is_some(){"limit"}else{"market"}});
                 if let Some(px) = o.limit {
                     data["px"] = json!(px.to_string());
+                }
+                if let Some(g) = guard {
+                    let pending = self.call(
+                        &format!(
+                            "/api/v5/trade/orders-pending?instId={}",
+                            encoded(instrument)
+                        ),
+                        None,
+                    )?;
+                    ensure!(
+                        pending.as_array().is_some_and(Vec::is_empty),
+                        "有挂单或无法核实订单，已停止自动开仓"
+                    );
+                    let (last, tick) = crate::market::protection_quote(instrument, o.qty)?;
+                    data["attachAlgoOrds"] = g.attached(o, last, tick)?;
                 }
                 ("/api/v5/trade/order", data)
             }
@@ -465,6 +591,9 @@ impl Session {
             }
             _ => bail!("请在交易所管理保证金"),
         };
+        if let (Some(g), Operation::Open(o)) = (guard, op) {
+            g.check(o)?;
+        }
         *submitted = true;
         let result = self.call(route, Some(body))?;
         ensure!(
@@ -484,5 +613,79 @@ impl Session {
             None,
         )?;
         Ok(s(&list[0]["clOrdId"]) == id)
+    }
+}
+
+#[cfg(test)]
+mod ai_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+    #[test]
+    fn protected_long_and_short_attach_only_complete_tick_aligned_brackets() {
+        let mut g = Protection {
+            cancelled: Default::default(),
+            tp: D::from(2),
+            sl: D::ONE,
+            reference: D::from(100),
+            expires: Instant::now() + Duration::from_secs(5),
+            until: crate::book::now() + 30,
+        };
+        for long in [true, false] {
+            let mut o = Order {
+                market: "0:BTC-USDT-SWAP".into(),
+                kind: Kind::Swap,
+                leverage: 2,
+                qty: D::ONE,
+                long,
+                tp: Some(D::new(if long { 1022 } else { 978 }, 1)),
+                sl: Some(D::new(if long { 988 } else { 1012 }, 1)),
+                ..Default::default()
+            };
+            let data = g.attached(&o, D::from(100), D::ONE).unwrap();
+            assert_eq!(data[0]["tpTriggerPx"], if long { "102" } else { "98" });
+            assert_eq!(data[0]["slTriggerPx"], if long { "99" } else { "101" });
+            assert_eq!(data[0]["slOrdPx"], "-1");
+            assert!(g.attached(&o, D::from(100), D::from(5)).is_err());
+            assert!(g.attached(&o, D::from(104), D::ONE).is_err());
+            g.cancelled
+                .store(true, std::sync::atomic::Ordering::Release);
+            assert!(g.check(&o).is_err());
+            g.cancelled
+                .store(false, std::sync::atomic::Ordering::Release);
+            o.sl = None;
+            assert!(g.check(&o).is_err());
+        }
+        g.until = crate::book::now();
+        let order = Order {
+            market: "0:BTC-USDT-SWAP".into(),
+            leverage: 1,
+            qty: D::ONE,
+            tp: Some(D::from(102)),
+            sl: Some(D::from(99)),
+            ..Default::default()
+        };
+        assert!(g.check(&order).is_err());
+    }
+    #[test]
+    fn account_scopes_are_distinct_and_fail_closed() {
+        let mut s = Session {
+            mode: 2,
+            endpoint: OKX.into(),
+            key: String::new(),
+            secret: String::new(),
+            pass: String::new(),
+            writable: false,
+            account_id: "A".into(),
+            tokens: None,
+        };
+        let demo = s.ai_identity().unwrap();
+        s.mode = 3;
+        let live = s.ai_identity().unwrap();
+        assert_ne!(demo, live);
+        s.account_id = "B".into();
+        assert_ne!(live, s.ai_identity().unwrap());
+        s.account_id.clear();
+        assert!(s.ai_identity().is_err());
+        assert!(s.execute(&Operation::Sync, "", &mut false).is_err());
     }
 }
