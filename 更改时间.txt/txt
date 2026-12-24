@@ -353,3 +353,7 @@ iPhone Duo 全屏包验证完成
  - AGENTS.md 约定后续统一在已有 Kaser1 开发和推送，确需其他分支时按 Kaser2、Kaser3 顺序命名。README.md 的后续构建入口指向 Kaser1，保留已验证的 Alpha 2 下载链接。
  - .github/workflows 下的 native、ios-duo、linux、linux-compat 和 windows 改为匹配 Kaser 正整数编号分支，根据对应平台源码路径触发。保留各工作流手动入口和 Linux 仅从 main 手动发布的条件。
  - 本地解析 6 份工作流并验证分支匹配、手动触发入口、权限和发布条件。git diff --check 通过，native 目录与构建及测试通过的 8fc4d0f 一致。
+
+2026.12.24
+ - Kaser1 恢复 v1.1.1 正式版的应用源码、文档和打包脚本，移除新版 native 目录和两个新版构建任务。保留历史提交及全部历史变更记录。
+ - AGENTS.md 明确 Kaser1 用于旧版，main 用于新版。四个旧版工作流仅匹配 Kaser1 推送。已对照标签 4c1b9ae 核对，除分支约定、变更记录和工作流配置外全部文件一致。
