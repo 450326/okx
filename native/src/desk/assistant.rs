@@ -41,6 +41,7 @@ pub(super) struct Assistant {
     permit: Option<Permit>,
     pub(super) bars_at: Option<Instant>,
     last_pump: Option<Instant>,
+    pub(super) pending_order: Option<Arc<AtomicBool>>,
 }
 pub(super) struct Permit {
     rule: Grant,
@@ -102,11 +103,11 @@ impl Desk {
     fn vault(&self) -> Result<&Vault> {
         self.ai.vault.as_ref().context("请先解锁模型配置")
     }
-    fn ai_render(&self, ui: &MainWindow) {
+    pub(super) fn ai_render(&self, ui: &MainWindow) {
         ui.set_ai_unlocked(self.ai.vault.is_some());
         ui.set_ai_running(self.ai.job.is_some());
-        ui.set_ai_armed(self.ai.permit.is_some());
-        ui.set_ai_grant(self.saved_grant().map(|g|format!("{} · {} · {}\n{} × {} · 止盈 {}% / 止损 {}%\n已用 {}/{} 笔 · 每 {} 分钟 · {} 到期",g.alias,&g.market[2..],BARS[g.period as usize],g.qty,g.gear,g.tp,g.sl,g.used,g.limit,g.interval,time_label(g.issued+ai::WEEK))).unwrap_or_default().into());
+        ui.set_ai_armed(self.ai.permit.is_some() || self.ai.pending_order.is_some());
+        ui.set_ai_grant(self.saved_grant().map(|g|format!("{} · {} · {}\n{} {} · {}× · 止盈 {}% / 止损 {}%\n已用 {}/{} 笔 · 间隔 {} 分钟 · {}\n{} 到期",g.alias,&g.market[2..],BARS[g.period as usize],g.qty,if g.mode>=2{"张"}else{"币"},g.gear,g.tp,g.sl,g.used,g.limit,g.interval,if g.share{"附带订单"}else{"不附带订单"},time_label(g.issued+ai::WEEK))).unwrap_or_default().into());
         ui.set_ai_log(model(
             self.ai
                 .log
@@ -168,6 +169,9 @@ impl Desk {
     }
     pub(super) fn ai_end(&mut self, ui: &MainWindow, status: &str) -> Result<()> {
         let job = self.ai.job.take();
+        if let Some(stop) = self.ai.pending_order.take() {
+            stop.store(true, Ordering::Release);
+        }
         self.ai.permit = None;
         ui.set_ai_status(status.into());
         self.ai_render(ui);
@@ -192,6 +196,8 @@ impl Desk {
         ui.set_ai_status("".into());
         ui.set_ai_share(false);
         ui.set_ai_verifying(false);
+        ui.set_ai_limit("1".into());
+        ui.set_ai_interval("15".into());
         ui.set_ai_quantity("".into());
         ui.set_ai_gear("1".into());
         ui.set_ai_tp("".into());
@@ -267,6 +273,7 @@ impl Desk {
         self.ai_clear(ui);
         ui.set_ai_output("".into());
         ui.set_ai_status("已保存".into());
+        ui.set_ai_summary("".into());
         Ok(())
     }
     pub(super) fn ai_action(&mut self, ui: &MainWindow, action: &str, arg: &str) -> Result<()> {
@@ -335,8 +342,9 @@ impl Desk {
                     Self::preset(ui, 0)?;
                 }
                 self.ai.vault = Some(v);
+                ui.set_ai_summary("".into());
             }
-            "ai-stop" => self.ai_end(ui, "已暂停，未继续执行")?,
+            "ai-stop" => self.ai_end(ui, "已暂停，已发出的委托不会撤销")?,
             _ => {
                 self.vault()?;
                 match action {
@@ -518,6 +526,7 @@ impl Desk {
             period: ui.get_period(),
         });
         if !test {
+            ui.set_ai_summary("".into());
             ui.set_ai_output("".into());
         }
         ui.set_ai_status(format!("{} · {} · 请求中", kind, p.alias).into());
@@ -820,6 +829,7 @@ impl Desk {
         ensure!(in_range(job.price, price), "报价变动过大，自动交易已停止");
         let order = g.order(price, s.action)?;
         let protection = crate::session::Protection {
+            cancelled: Arc::new(AtomicBool::new(false)),
             tp: g.tp,
             sl: g.sl,
             expires: g.expires.min(job.start + Duration::from_secs(60)),
@@ -924,6 +934,9 @@ impl Desk {
     }
     pub(super) fn ai_pump(&mut self, ui: &MainWindow) {
         if self.ai.job.is_none() && self.ai.permit.is_none() {
+            if ui.get_ai_open() && !ui.get_ai_grant().is_empty() && self.saved_grant().is_none() {
+                self.ai_render(ui);
+            }
             return;
         }
         if let Err(err) = self.poll_ai(ui) {
@@ -1024,6 +1037,16 @@ pub(super) fn exercise(d: &mut Desk, ui: &MainWindow, snap: &dyn Fn(&str)) {
     assert_eq!(d.ai_context(ui).unwrap()["orders"], json!([]));
     ui.set_ai_output("行情分析\n\n最近 60 根 K 线的高低区间较窄。成交量没有明显放大，暂时缺少趋势确认。\n\n风险提示\n若波动突然放大，盘口深度可能不足。".into());
     snap("ai-text");
+    for (w, h, inset) in [(466., 678., 84.), (951., 669., 84.), (320., 568., 0.)] {
+        ui.set_right_inset(inset);
+        ui.window().set_size(LogicalSize::new(w, h));
+        d.render(ui);
+        snap("ai-layout");
+        assert!(ui.get_ai_output().contains("行情分析"));
+    }
+    ui.window().set_size(LogicalSize::new(390., 844.));
+    ui.set_right_inset(0.);
+
     run(d, "ai-tab", "2");
     ui.set_ai_quantity("0.1".into());
     ui.set_ai_tp("2".into());
@@ -1069,6 +1092,9 @@ pub(super) fn exercise(d: &mut Desk, ui: &MainWindow, snap: &dyn Fn(&str)) {
     }
     snap("ai-active");
     let rule = d.saved_grant().unwrap().clone();
+    let mut expired = rule.clone();
+    expired.used = expired.limit;
+    assert!(expired.remaining(expired.issued).is_none());
     assert_eq!(rule.remaining(rule.issued), Some(604800));
     assert_eq!(rule.remaining(rule.issued - 1), None);
     assert_eq!(rule.remaining(rule.issued + 604799), Some(1));
@@ -1119,6 +1145,14 @@ pub(super) fn exercise(d: &mut Desk, ui: &MainWindow, snap: &dyn Fn(&str)) {
     assert_eq!(order.tp, Some(D::from(2040)));
     assert_eq!(order.sl, Some(D::from(1980)));
     assert_eq!(d.saved_grant().unwrap().used, 1);
+    assert_eq!(
+        d.ai_context(ui).unwrap()["positions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(!d.ai_context(ui).unwrap().to_string().contains("account_id"));
     assert!(d.complete_ai(ui, &make_job(true), Ok(long.into())).is_err());
     d.book.mark(&d.selected, D::from(2041)).unwrap();
     assert!(d.book.positions.is_empty());

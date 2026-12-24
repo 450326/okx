@@ -430,3 +430,11 @@ iPhone Duo 全屏包验证完成
  - native/src/desk/assistant.rs、desk.rs 及 session.rs 补充自动授权三步验证、七天边界、撤销、错误密码、订单隔离、模拟开仓止盈及直连保护单精度测试。
 2026.12.24
  - native/src/ai.rs、desk/assistant.rs 与 app.slint 增加免密钥的本地行情统计、缓存时效标记和多行输入。加入密码错误、密文被改、多个窗口同时修改授权的拒绝测试。
+2026.12.24
+ - native/src/desk、session.rs 在提交前二次检查撤销和过期，保存的授权显示单位及订单共享范围。native/ui/fonts/subset.py 纳入所有子模块和常用中文，正文覆盖动态分析内容。
+2026.12.24
+ - native/ui/messages.tsv 增加英日韩模型设置、分析、授权和交易操作文案，并重新生成 TradeSans 两种字重。
+2026.12.24
+ - native/ui/app.slint 和 src/desk/assistant.rs 优化展开屏，左侧保留行情和图表，右侧查看 AI。增加 320、466 和 951 宽度下切换及订单摘要回归。
+2026.12.24
+ - Windows 运行 Rust 19 项库测试、12 项集成测试通过。用合成行情检查 320×568、390×844、466×678 和 951×669 分析页，含宽屏图表、两次警告和密码验证。测试使用本机回环接口和模拟账本，未发送真实委托。

@@ -12,6 +12,7 @@ use sha2::Sha256;
 use zeroize::ZeroizeOnDrop;
 
 pub(crate) struct Protection {
+    pub cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub tp: D,
     pub sl: D,
     pub expires: std::time::Instant,
@@ -20,6 +21,10 @@ pub(crate) struct Protection {
 }
 impl Protection {
     fn check(&self, o: &Order) -> Result<()> {
+        ensure!(
+            !self.cancelled.load(std::sync::atomic::Ordering::Acquire),
+            "自动交易已暂停"
+        );
         ensure!(
             std::time::Instant::now() < self.expires && crate::book::now() < self.until,
             "自动交易授权已超时"
@@ -586,6 +591,9 @@ impl Session {
             }
             _ => bail!("请在交易所管理保证金"),
         };
+        if let (Some(g), Operation::Open(o)) = (guard, op) {
+            g.check(o)?;
+        }
         *submitted = true;
         let result = self.call(route, Some(body))?;
         ensure!(
@@ -615,6 +623,7 @@ mod ai_tests {
     #[test]
     fn protected_long_and_short_attach_only_complete_tick_aligned_brackets() {
         let mut g = Protection {
+            cancelled: Default::default(),
             tp: D::from(2),
             sl: D::ONE,
             reference: D::from(100),
@@ -638,6 +647,11 @@ mod ai_tests {
             assert_eq!(data[0]["slOrdPx"], "-1");
             assert!(g.attached(&o, D::from(100), D::from(5)).is_err());
             assert!(g.attached(&o, D::from(104), D::ONE).is_err());
+            g.cancelled
+                .store(true, std::sync::atomic::Ordering::Release);
+            assert!(g.check(&o).is_err());
+            g.cancelled
+                .store(false, std::sync::atomic::Ordering::Release);
             o.sl = None;
             assert!(g.check(&o).is_err());
         }

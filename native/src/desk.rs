@@ -594,6 +594,10 @@ impl Desk {
                 self.account_at = Some(Instant::now());
             }
             Update::Trade(res, id, submitted, automatic) => {
+                if automatic {
+                    self.ai.pending_order = None;
+                    self.ai_render(ui);
+                }
                 if automatic && res.is_err() {
                     let _ = self.ai_end(ui, "委托未确认，已暂停，请核对订单和保护单");
                 }
@@ -1190,6 +1194,9 @@ impl Desk {
             }
             self.set_busy(ui, true);
             let sender = self.feed.clone();
+            if let Some(g) = &protection {
+                self.ai.pending_order = Some(g.cancelled.clone());
+            }
             std::thread::spawn(move || {
                 let mut submitted = false;
                 let result = session.execute_inner(&op, &id, &mut submitted, protection.as_ref());

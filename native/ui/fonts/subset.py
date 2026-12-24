@@ -13,10 +13,16 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 out = Path(__file__).resolve().parent
 native = out.parents[1]
-sources = [*native.glob('src/*.rs'), *native.glob('ui/*.slint'), *native.glob('ui/*.tsv')]
+sources = [*native.glob('src/**/*.rs'), *native.glob('ui/*.slint'), *native.glob('ui/*.tsv')]
 chars = {ord(c) for p in sources for c in p.read_text(encoding='utf-8') if ord(c) >= 128}
 chars.update(range(32, 127))
+# Model text is dynamic. Include common simplified Chinese in the regular face.
+regular = chars.copy()
+for lead in range(0xb0, 0xd8):
+    for low in range(0xa1, 0xff):
+        regular.update(map(ord,bytes((lead,low)).decode('gb2312',errors='ignore')))
 chars.update(map(ord, '←→−—…×★☆«»'))
+regular.update(chars)
 def load(path, digest, points):
     if hashlib.sha256(Path(path).read_bytes()).hexdigest() != digest:
         raise ValueError(f'Unexpected font version: {path}')
@@ -26,12 +32,16 @@ def load(path, digest, points):
     cutter.subset(font)
     return font
 
-sc = load(sys.argv[1], 'a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da', chars)
+sc = load(sys.argv[1], 'a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da', regular)
 missing = chars - sc.getBestCmap().keys()
 kr = load(sys.argv[2], '194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252', missing)
 if missing - kr.getBestCmap().keys():
     raise ValueError(f'Missing glyphs: {sorted(map(chr, missing-kr.getBestCmap().keys()))}')
 for weight, style in [(400,'Regular'), (700,'Bold')]:
+    if weight == 700:
+        cutter = subset.Subsetter()
+        cutter.populate(unicodes=chars)
+        cutter.subset(sc)
     font = instantiateVariableFont(sc, {'wght':weight}, inplace=False)
     alt = instantiateVariableFont(kr, {'wght':weight}, inplace=False)
     assert font['head'].unitsPerEm == alt['head'].unitsPerEm
@@ -55,5 +65,6 @@ for weight, style in [(400,'Regular'), (700,'Bold')]:
     font['head'].macStyle = 1 if weight==700 else 0
     dest = out / f'TradeSans-{style}.ttf'
     font.save(dest)
-    assert chars <= TTFont(dest).getBestCmap().keys()
-    print(dest.name, len(chars), 'codepoints', dest.stat().st_size, 'bytes')
+    coverage = regular if weight == 400 else chars
+    assert coverage <= TTFont(dest).getBestCmap().keys()
+    print(dest.name, len(coverage), 'codepoints', dest.stat().st_size, 'bytes')

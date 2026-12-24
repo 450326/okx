@@ -313,3 +313,60 @@ OKX 模拟盘	OKX demo	OKX 練習	OKX 모의
 汇率不可用，显示 USDT	No rate available. Showing USDT.	レート未取得のため USDT 表示	환율 없음. USDT로 표시
 更新汇率中，显示 USDT	Updating rate. Showing USDT.	レート更新中は USDT 表示	환율 갱신 중. USDT로 표시
 仅供显示，交易仍以 USDT 计价	Display only. Trades use USDT.	表示専用。取引は USDT 建てです。	표시 전용. 거래는 USDT 기준입니다.
+AI 分析	AI	AI 分析	AI 분석
+AI 分析与模型配置	AI analysis & model settings	AI 分析とモデル設定	AI 분석 및 모델 설정
+AI 行情分析	AI markets	AI 市況分析	AI 시장 분석
+分析	Analysis	分析	분석
+模型	Models	モデル	모델
+自动交易	Auto trade	自動取引	자동 거래
+日志	Logs	ログ	로그
+锁定	Lock	ロック	잠금
+创建本机授权密码	Set a device password	端末用パスワードを設定	기기 비밀번호 설정
+本机授权密码（至少 8 位）	Device password, 8+ characters	端末用パスワード（8 文字以上）	기기 비밀번호 8자 이상
+再次输入授权密码	Confirm password	パスワードを再入力	비밀번호 다시 입력
+解锁模型配置	Unlock models	モデル設定を解除	모델 잠금 해제
+创建并继续	Save and continue	設定して続行	저장 후 계속
+解锁	Unlock	解除	잠금 해제
+模型配置	Model profiles	モデル設定	모델 설정
+新增配置	Add model	追加	추가
+已启用	Active	使用中	사용 중
+启用	Enable	有効化	사용
+测试	Test	テスト	테스트
+编辑	Edit	編集	편집
+服务商	Provider	プロバイダー	제공자
+配置别名	Profile alias	表示名	별칭
+模型名称	Model name	モデル名	모델 이름
+本机模型 · OpenAI 兼容	On-device model · OpenAI compatible	端末内モデル · OpenAI 互換	기기 내 모델 · OpenAI 호환
+本机密钥（可留空）	Local API key (optional)	ローカルキー（任意）	로컬 키 (선택)
+API Key（编辑时留空沿用）	API key (leave blank to keep)	API キー（空欄で保持）	API 키 (비우면 유지)
+本地指标解读 · 无需密钥	Local indicators · No API key	端末で指標を表示 · キー不要	로컬 지표 · 키 불필요
+分析指令	Instructions	分析の指示	분석 지시
+输入分析指令	Enter instructions	指示を入力	분석 지시 입력
+保存指令	Save prompt	指示を保存	지시 저장
+开始分析	Analyze	分析を開始	분석 시작
+停止生成	Stop generating	生成停止	생성 중지
+申请自动交易授权	Authorize auto trading	自動取引の承認へ	자동 거래 승인
+暂停自动交易	Pause auto trading	自動取引を一時停止	자동 거래 일시 정지
+继续自动交易	Resume trading	自動取引を再開	자동 거래 재개
+撤销授权	Revoke	許可を取り消す	승인 취소
+止盈幅度 %	Take profit %	利確幅 %	익절 폭 %
+止损幅度 %	Stop loss %	損切り幅 %	손절 폭 %
+杠杆倍数	Leverage	レバレッジ	레버리지
+7 天最多笔数	7-day limit	7 日間の上限	7일 한도
+间隔（分钟）	Minutes	間隔（分）	간격 (분)
+已附带本品种持仓及挂单	Share positions & orders · On	建玉と注文を共有中	포지션 및 주문 공유 켬
+附带本品种持仓及挂单（关闭）	Share positions & orders · Off	建玉と注文を共有しない	포지션 및 주문 공유 끔
+验证并授权	Authorize	認証して許可	인증 후 승인
+重新输入本机授权密码	Re-enter device password	端末用パスワードを再入力	기기 비밀번호 다시 입력
+自动交易运行中	Auto trading active	自動取引中	자동 거래 작동 중
+当前账户的 7 天授权	7-day account authorization	7 日間のアカウント許可	계정 7일 승인
+价格涨跌幅	Price change %	価格変動率	가격 변동률
+单笔数量	Size per order	1 回の数量	건당 수량
+自动交易风险 1/2	Trading risks 1/2	取引リスク 1/2	거래 위험 1/2
+核对交易范围 2/2	Review limits 2/2	条件の確認 2/2	범위 확인 2/2
+验证自动交易授权	Verify authorization	自動取引を認証	거래 승인 확인
+逐仓市价单 · OKX USDT 永续	Isolated market · OKX USDT swap	分離成行 · OKX USDT 無期限	격리 시장가 · OKX USDT 무기한
+模型密钥和指令在本机加密保存。此密码也用于验证自动交易授权，请妥善保管，遗忘无法找回。	Keys and prompts are encrypted on this device. Keep this password for auto trading. It cannot be recovered.	キーと指示を端末内で暗号化します。自動取引にも使うパスワードは再発行できません。	키와 지시는 이 기기에서 암호화됩니다. 자동 거래 승인 비밀번호는 복구할 수 없습니다.
+发送当前报价、最近 60 根 K 线和指令给所选服务商。模型可能出错，调用可能收费。	Sends price, 60 candles and prompt. The model can be wrong. Fees may apply.	価格、直近 60 本と指示を送信。誤答や料金が生じる場合があります。	현재가, 60개 봉, 지시를 보냅니다. 오답 및 비용이 발생할 수 있습니다.
+只填写可信地址。测试会发出一次简短请求，可能产生费用。	Use a trusted URL. Test calls may cost money.	信頼できる URL のみ。テストは有料の場合があります。	신뢰하는 주소만 사용하세요. 테스트 요금이 발생할 수 있습니다.
+7 天内按指定间隔判断多、空或观望。空仓才开单。离开本页暂停，回到本页可手动继续，已提交的订单不撤销。	For 7 days, open only when flat. Leaving pauses automation. Resume manually. Submitted orders remain active.	7 日間、建玉がない場合のみ発注。画面を離れると停止し、手動で再開します。発注済み注文は残ります。	7일간 포지션이 없을 때만 주문합니다. 화면을 나가면 일시 정지되며 직접 재개합니다. 기존 주문은 유지됩니다.

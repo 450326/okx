@@ -679,9 +679,27 @@ export component MainWindow inherits Window {
     }
     if root.ai-open: Rectangle {
         background:Colors.bg;
+        if root.wide:Rectangle {
+            width:root.left-col;x:pane.x;y:pane.y;height:pane.height;
+            VerticalLayout {
+                spacing:12px;
+                HorizontalLayout {
+                    height:40px;spacing:10px;
+                    Label {font-size:20px;font-weight:700;literal:true;caption:root.symbol;}
+                    Label {caption:root.price;literal:true;color:root.rising ? Colors.plus : Colors.minus;font-size:20px;horizontal-alignment:right;}
+                }
+                Caption {height:23px;caption:root.sources[root.source]+"   ·   "+root.times[root.period]+"   ·   "+root.change;literal:true;}
+                if root.chart.width>0: Image {height:min(250px,pane.height*0.39);source:root.chart;image-fit:contain;}
+                Caption {height:32px;wrap:word-wrap;literal:true;caption:root.chart-info;}
+                Rectangle {height:1px;background:Colors.line;}
+                Caption {height:22px;caption:root.status;}
+                Label {height:28px;caption:root.scope;color:root.mode==3 ? Colors.minus : Colors.accent;font-weight:700;}
+                Rectangle {vertical-stretch:1;min-height:0px;}
+            }
+        }
         TouchArea {clicked=>{Editing.finish();}}
         VerticalLayout {
-            width:min(650px,pane.width); x:pane.x + (pane.width - self.width)/2;
+            width:root.wide ? root.right-col : pane.width; x:pane.x + root.right-x;
             y:pane.y; height:pane.height; spacing:8px;
             HorizontalLayout {
                 height:39px;spacing:6px;
@@ -770,16 +788,17 @@ export component MainWindow inherits Window {
                     if !root.ai-armed && root.ai-tab==0:VerticalLayout {
                         spacing:7px;
                         Label {height:23px;caption:"分析指令";font-weight:700;}
+                        if root.ai-grant!="":Caption {height:34px;wrap:word-wrap;caption:"更改并保存指令会撤销所有账户的自动交易授权。";color:Colors.minus;}
                         Field {hint:"输入分析指令";value<=>root.ai-prompt;multiline:true;}
                         HorizontalLayout {height:33px;spacing:5px;
                             Btn {title:"恢复默认";bare:true;hit=>{root.action("ai-default","");}}
-                            Btn {title:"保存指令";hit=>{root.action("ai-template","");}}
+                            Btn {title:"保存指令";blocked:root.ai-running;hit=>{root.action("ai-template","");}}
                         }
                     }
                     if root.ai-tab==2 && root.ai-grant!="":VerticalLayout {
                         spacing:6px;
                         Label {height:25px;caption:root.ai-armed ? "自动交易运行中" : "当前账户的 7 天授权";color:Colors.accent;font-weight:700;}
-                        Label {min-height:75px;wrap:word-wrap;caption:root.ai-grant;literal:true;}
+                        Label {min-height:91px;wrap:word-wrap;caption:root.ai-grant;literal:true;}
                         if !root.ai-armed:HorizontalLayout {
                             height:42px;spacing:5px;
                             Btn {title:"撤销授权";danger:true;blocked:root.ai-running;hit=>{root.action("ai-revoke","");}}
