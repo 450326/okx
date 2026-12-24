@@ -364,3 +364,26 @@ iPhone Duo 全屏包验证完成
  - docs/windows-parity.md 以 v1.1.1 为基准列出 12 个界面、59 个接口方法、跨页行为和四端验收缺口。scripts/check-windows-parity.mjs 与 windows-parity.yml 校验清单遗漏，已实测删去路由或接口会报错，清单通过不代表功能已经全部完成。
  - native/src/desk.rs 和 ui/app.slint 在宽屏筛选结果不含原选中项时隐藏该项图表及交易入口。小额成交量避免被显示为 0.0K。原生各端标识及打包脚本更新至 2.0.0 Alpha 3，旧版发布及其下载未改动。
  - 最终检查包括 17 项离线测试、cargo fmt、Clippy 严格检查、工作流 YAML 和筛选规则、iOS 及 Android 构建号、两套字体的字符覆盖，均已通过。
+2026.12.24
+ - native/src/center.rs、session.rs、market.rs、desk.rs 及 ui/app.slint 接入服务器注册、邮箱验证、游客、密码找回和重置、会话续期与退出、两步验证、通知、资金流水、风险事件和确认重置。已按后端接口核对请求字段，正在运行隔离测试。
+2026.12.24
+ - native/src/indicators.rs、chart.rs、desk.rs、book.rs 和 ui/app.slint 增加 EMA、BOLL、VWAP、SAR、Supertrend、指标参数记忆、图表点价、模拟快捷数量及费用预估。原账户流程首轮离线测试通过，新增指标和界面用例进入回归。
+2026.12.24
+ - native/src/book.rs、center.rs、session.rs、desk.rs、input.rs 和 ui/app.slint 支持本地及服务器模拟合约持仓编辑、移除止盈止损，直连账户禁用此入口。指标参考计算已通过，回归测试已隔离快捷数量和高倍模拟的输入数据。
+2026.12.24
+ - native/ui/messages.tsv 及两套 Trade Sans 字体补齐新增的简中、英文、日文、韩文文案和字符。原生清单、打包脚本、工作流和 README 更新至 2.0.0 Alpha 4（iOS 4、Android 20004）。21 项离线测试通过，1 项公开行情联网测试未启用。
+2026.12.24
+ - native/src/center.rs 增加回环模拟服务测试，用临时数据验证令牌轮换、注销、持仓风控 PUT 和未授权请求不重复提交。desk.rs 在切换面板时立即清掉两步验证密钥，新增语言字符已验证。
+2026.12.24
+ - 原生 Alpha 4 在 Windows 完成 22 项离线测试及 Clippy 严格检查，另有 1 项公开网络测试未启用。检查窄屏设置页、指标面板和高倍交易界面截图。未使用真实账户。
+2026.12.24
+ - backend/src/modules/auth 及环境变量示例接入 SMTP 邮件，停用明文令牌日志，生产环境禁用开发令牌回显，未配置时允许无需验证的注册。更新 nodemailer 依赖及锁文件，开始检查后端编译和隔离测试。
+2026.12.24
+ - native/src/desk.rs、market.rs、ui/app.slint 和 messages.tsv 增加权益卡片 USDT、USD、CNY 显示、汇率缓存和持仓订单搜索。退出服务器账户前提示所有设备会话将失效，初始账户读取失败不再调用全端注销。默认不访问汇率服务。
+2026.12.24
+ - backend/scripts/auth-mail-selftest.cjs 在临时 SQLite 及模拟 SMTP 上完成注册验证、刷新与注销、密码重置、邮件失败和缺少配置三组测试，均通过。客户端复测 22 项通过、1 项联网跳过，cargo fmt、Clippy 严格检查和 Windows x64 优化构建通过。
+2026.12.24
+ - README.md、docs/windows-parity.md 更新 Alpha 4 入口、SMTP 配置、服务端注销影响、模拟与直连差异及四端复测步骤。Windows x64 便携包在独立临时数据目录启动并成功生成 SQLite 账本，未连接个人账户。
+2026.12.24
+ - docs/windows-parity.md 补记原生构建 51517721391 的四端验收证据。五个包的架构及 SHA-256 均已验证，Pro Max 和 Duo 活动屏启动通过，另一个屏幕截图为黑屏，未将开合或内屏标为已通过。
+ - 后端 37 项模拟账务自测全部通过，临时数据库的游客、两步验证、通知隔离及多设备注销检查通过。原有 Windows 和 Linux 桌面工作流通过，未发布新正式版。

@@ -96,20 +96,27 @@ export class AuthService {
     return this.issue(user);
   }
 
-  register(emailInput: string, passwordInput: string, nickname?: string) {
+  async register(emailInput: string, passwordInput: string, nickname?: string) {
     const email = String(emailInput || '').trim();
     const password = String(passwordInput || '');
     if (!email || !email.includes('@')) throw new ConflictException('邮箱格式不正确');
     if (!password || password.length < 6) throw new ConflictException('密码至少 6 位');
     if (this.store.findByEmail(email)) throw new ConflictException('该邮箱已注册');
+    const verificationToken = this.email.configured() ? randomToken() : undefined;
+    if (this.requireEmailVerification()) this.email.requireDelivery();
+    if (verificationToken) {
+      // No account is left behind if the required email cannot be delivered.
+      await this.email.sendVerification(email, verificationToken);
+      if (this.store.findByEmail(email)) throw new ConflictException('该邮箱已注册');
+    }
     const user = this.store.createUser({
       email,
       nickname: nickname || email.split('@')[0],
       password,
     });
-    const verificationToken = this.issueVerificationToken(user);
+    if (verificationToken) this.saveVerificationToken(user, verificationToken);
     return {
-      verificationRequired: true,
+      verificationRequired: Boolean(verificationToken),
       email: user.email,
       ...(this.email.isDevExposeTokens() ? { devVerificationToken: verificationToken } : {}),
     };
@@ -129,7 +136,9 @@ export class AuthService {
     const user = this.store.findById(userId);
     if (!user) throw new UnauthorizedException('用户不存在');
     if (user.emailVerified) return { verified: true };
-    const token = this.issueVerificationToken(user);
+    const token = randomToken();
+    await this.email.sendVerification(user.email, token);
+    this.saveVerificationToken(user, token);
     return {
       sent: true,
       ...(this.email.isDevExposeTokens() ? { devVerificationToken: token } : {}),
@@ -147,14 +156,21 @@ export class AuthService {
   async forgotPassword(emailInput: string) {
     const email = String(emailInput || '').trim();
     const user = this.store.findByEmail(email);
-    if (!user) return { sent: true };
+    this.email.requireDelivery();
+    if (!user || user.isGuest) return { sent: true };
     const token = randomToken();
+    try {
+      await this.email.sendPasswordReset(user.email, token);
+    } catch {
+      // Always return the same result for an unknown address or an undeliverable message.
+      this.logger.warn('重置邮件未投递，已保留之前的重置令牌');
+      return { sent: true };
+    }
     this.store.setPasswordResetToken(
       user.id,
       sha256(token),
       new Date(Date.now() + RESET_TTL_MS).toISOString(),
     );
-    await this.email.sendPasswordReset(user.email, token);
     return {
       sent: true,
       ...(this.email.isDevExposeTokens() ? { devResetToken: token } : {}),
@@ -267,15 +283,12 @@ export class AuthService {
     return parsed;
   }
 
-  private issueVerificationToken(user: AuthUser): string {
-    const token = randomToken();
+  private saveVerificationToken(user: AuthUser, token: string): void {
     this.store.setVerificationToken(
       user.id,
       sha256(token),
       new Date(Date.now() + VERIFY_TTL_MS).toISOString(),
     );
-    void this.email.sendVerification(user.email, token);
-    return token;
   }
 
   private signChallenge(user: AuthUser): string {

@@ -53,6 +53,39 @@ impl Order {
             _ => false,
         }
     }
+    pub(crate) fn size_for_budget(&self, available: D, price: D, percent: u32) -> Result<D> {
+        ensure!(
+            matches!(percent, 25 | 50 | 75 | 100) && self.valid_leverage(),
+            "请输入有效杠杆倍数"
+        );
+        number(&price.to_string())?;
+        // Reserve two rounding units for the independent fee and margin roundings.
+        let budget = available
+            .checked_mul(D::new(percent.into(), 2))
+            .filter(|v| *v > D::new(2, 8))
+            .ok_or_else(|| anyhow::anyhow!("可用余额不足"))?;
+        let fee = if self.kind == Kind::Event {
+            D::ZERO
+        } else {
+            D::new(5, 4)
+        };
+        let unit_cost = price * (D::ONE / D::from(self.leverage) + fee);
+        let qty = (budget - D::new(2, 8))
+            .checked_div(unit_cost)
+            .ok_or_else(|| anyhow::anyhow!("数量或价格超出范围"))?
+            .trunc_with_scale(8);
+        let qty = number(&qty.to_string())?;
+        let order = Self {
+            qty,
+            ..self.clone()
+        };
+        order.validate(price)?;
+        ensure!(
+            order.margin(price) + order.fee(price, false) <= budget,
+            "可用余额不足"
+        );
+        Ok(qty)
+    }
     pub fn margin(&self, price: D) -> D {
         (self.qty * price / D::from(self.leverage.max(1))).round_dp(8)
     }
@@ -326,6 +359,26 @@ impl Book {
             .ok_or_else(|| anyhow::anyhow!("委托已变更"))?;
         let o = self.pending.remove(i);
         self.record(&o, "已撤销".into(), D::ZERO);
+        Ok(())
+    }
+    pub(crate) fn change_stops(
+        &mut self,
+        id: u64,
+        price: D,
+        tp: Option<D>,
+        sl: Option<D>,
+    ) -> Result<()> {
+        let pos = self
+            .positions
+            .iter_mut()
+            .find(|p| p.order.id == id)
+            .ok_or_else(|| anyhow::anyhow!("持仓已关闭"))?;
+        ensure!(pos.order.kind == Kind::Swap, "仅支持合约");
+        let mut order = pos.order.clone();
+        order.tp = tp;
+        order.sl = sl;
+        order.validate(price)?;
+        pos.order = order;
         Ok(())
     }
     pub fn add_margin(&mut self, id: u64, amount: D) -> Result<()> {

@@ -4,15 +4,15 @@
 
 > ⚠️ 实盘交易需自行承担风险，请先在 OKX 模拟环境验证。
 
-新版 Rust 客户端在 `main` 维护，旧 Windows 正式版保留在 [Kaser1](https://github.com/450326/okx/tree/Kaser1)。[多端功能对照表](docs/windows-parity.md)逐项列出移植进度和待实测内容。Alpha 3 增加了行情分类、五种排序和模拟账户权益曲线。
+新版 Rust 客户端在 `main` 维护，旧 Windows 正式版保留在 [Kaser1](https://github.com/450326/okx/tree/Kaser1)。[多端功能对照表](docs/windows-parity.md)逐项列出移植进度和待实测内容。Alpha 4 增加了服务器账户管理、通知和流水、技术指标、模拟快捷数量和持仓止盈止损编辑。
 
-## Rust 原生版 2.0.0 Alpha 3
+## Rust 原生版 2.0.0 Alpha 4
 
 本分支的 [原生客户端](native/) 使用 Rust 和 Slint，行情、图表、模拟账本和网络会话可在本机运行。原生版与下方的 v1.1.x 稳定版使用独立的数据目录，启动时不会导入或替换旧版数据。
 
 ### 下载与安装
 
-登录 GitHub，在[原生版构建记录](https://github.com/450326/okx/actions/workflows/native.yml)中选择对应提交，打开 Artifacts 下载 ZIP。解压后检查安装包文件名含 `2.0.0-alpha.3`，按包内 SHA-256 文件校验。安装包在 Actions 保留 14 天。正式发布页仍提供稳定版。
+登录 GitHub，在[原生版构建记录](https://github.com/450326/okx/actions/workflows/native.yml)中选择对应提交，打开 Artifacts 下载 ZIP。解压后检查安装包文件名含 `2.0.0-alpha.4`，按包内 SHA-256 文件校验。安装包在 Actions 保留 14 天。正式发布页仍提供稳定版。
 
 | 平台 | 构建产物 | 使用方式 |
 | --- | --- | --- |
@@ -31,6 +31,19 @@
 
 - 在 OKX 永续行情选择全部、主流、加密或股票。搜索和自选可以叠加，分类数据缺失的合约仍可在全部中查看。点分类右边的排序按钮，可按成交额、涨跌幅、最新价、成交量或量价积排序。再次选择同一项切换升降序。各行情源分别保存选择。
 - 在模拟盘「资产」页切换 1 天、7 天、30 天、90 天或 1 年。图下方显示第一条观测的时间、区间权益变化和收益率。初次升级从当前账本开始记录，未采集的历史不会补造。服务器模拟账户从后端读取历史，OKX 直连不会显示本地模拟曲线。
+
+### Alpha 4 常用入口
+
+- 在「设置 → 服务器」输入可信的 HTTPS 地址，点「测试连接」。这里可使用游客、注册、验证邮箱、找回密码或重置密码。登录后可查看通知、资金流水和风险事件。在「账户安全」中设置两步验证，密钥两分钟后隐藏。确认退出服务器账户会让这个账号在其他设备上的会话也失效。
+- 在「交易 → 指标」中开关 MA、EMA、BOLL、VWAP、SAR、Supertrend 和成交量，调整周期、倍数并自动保存。轻点 K 线价格区会填入限价，拖动用于平移。模拟盘可按 25%、50%、75%、100% 估算数量，提交前核对金额和预估手续费。
+- 在「持仓」中可按交易对、编号、状态文本过滤持仓、挂单和记录。点模拟合约持仓再选「修改止盈止损」，留空会移除对应条件。OKX 直连仍在交易所管理止盈止损。
+- 「设置 → 权益显示」只影响权益卡片。USD 沿用旧版的 1:1 估算，CNY 按 [ExchangeRate-API](https://www.exchangerate-api.com/) 的美元参考汇率折算。无法刷新时标注缓存时间，无缓存则显示 USDT。下单、曲线和账本仍使用 USDT。
+
+### 服务器验证邮件
+
+在运行新版后端的环境中填写 backend/.env.example 列出的 SMTP_HOST、SMTP_PORT、SMTP_USER、SMTP_PASS、SMTP_FROM。465 端口使用 TLS，其他端口要求 STARTTLS。请将密码保存在服务器环境变量或密钥管理器中，勿提交到仓库。[Nodemailer SMTP 配置](https://nodemailer.com/smtp)列出了传输选项。
+
+启用 AUTH_REQUIRE_EMAIL_VERIFICATION 前先确认邮件可以送达。未配置 SMTP 且不强制验证时仍可注册登录，强制验证和找回密码需要可用的邮件服务。开发令牌回显默认关闭，生产环境强制关闭。升级后端后可在 backend 目录执行 pnpm run build 和 node --test scripts/auth-mail-selftest.cjs。测试使用临时数据库和模拟邮件，不向外发信。
 
 ### 高倍模拟与确认
 
