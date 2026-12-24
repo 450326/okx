@@ -2,7 +2,10 @@ name: iPhone and Duo IPA
 
 on:
   push:
-    branches: ['codex/ios-duo-*']
+    branches: ['Kaser[1-9]', 'Kaser[1-9][0-9]+']
+    paths:
+      - 'frontend/**'
+      - 'build-ios.sh'
   workflow_dispatch:
 
 permissions:

@@ -1,7 +1,7 @@
 name: Native mobile
 on:
   push:
-    branches: [codex/duo-adaptive-alpha2, 'codex/native-*']
+    branches: ['Kaser[1-9]', 'Kaser[1-9][0-9]+']
     paths:
       - 'native/**'
       - '.github/workflows/native.yml'

@@ -348,3 +348,8 @@ iPhone Duo 全屏包验证完成
  - 复核 8fc4d0f 的 GitHub Actions 第 51396277781 次运行，Linux、Android 两架构和 iOS 构建任务全部通过。Linux 13 项离线测试和图形启动测试通过，五个本地包逐一核对 SHA-256、程序架构及两份嵌入字体。
  - 核对原生 IPA 为未签名的 arm64 真机程序，SDK 27.1，最低部署目标 iOS 15.0。iPhone 18 Pro Max、Duo 模拟器均已启动应用，Duo 活动屏 1398×2034 截图中文正常，另一个显示端口为黑帧。展开布局使用本地窗口测试，未验证 Duo 真机开合。
  - 在独立测试目录用 561 个公开行情条目及 200 根 K 线复查五种窗口的布局，逐步触发两个风险确认弹窗并检查 800 毫秒防连点，取消后账本无新增持仓。未连接私人账户或执行实盘操作。
+
+2026.12.24
+ - AGENTS.md 约定后续统一在已有 Kaser1 开发和推送，确需其他分支时按 Kaser2、Kaser3 顺序命名。README.md 的后续构建入口指向 Kaser1，保留已验证的 Alpha 2 下载链接。
+ - .github/workflows 下的 native、ios-duo、linux、linux-compat 和 windows 改为匹配 Kaser 正整数编号分支，根据对应平台源码路径触发。保留各工作流手动入口和 Linux 仅从 main 手动发布的条件。
+ - 本地解析 6 份工作流并验证分支匹配、手动触发入口、权限和发布条件。git diff --check 通过，native 目录与构建及测试通过的 8fc4d0f 一致。

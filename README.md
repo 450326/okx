@@ -10,7 +10,7 @@
 
 ### 下载与安装
 
-登录 GitHub，打开 [Alpha 2 构建记录](https://github.com/450326/okx/actions/runs/51396277781)，在 Artifacts 下载对应的 ZIP。解压后先按包内 SHA-256 文件校验。安装包在 Actions 保留 14 天，后续构建可在[独立分支的工作流记录](https://github.com/450326/okx/actions/workflows/native.yml?query=branch%3Acodex%2Fduo-adaptive-alpha2)查看。正式发布页仍提供稳定版。
+登录 GitHub，打开 [Alpha 2 构建记录](https://github.com/450326/okx/actions/runs/51396277781)，在 Artifacts 下载对应的 ZIP。解压后先按包内 SHA-256 文件校验。安装包在 Actions 保留 14 天，后续构建可在[Kaser1 构建记录](https://github.com/450326/okx/actions/workflows/native.yml?query=branch%3AKaser1)查看。正式发布页仍提供稳定版。
 
 | 平台 | 构建产物 | 使用方式 |
 | --- | --- | --- |
