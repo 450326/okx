@@ -3120,7 +3120,7 @@ dependencies = [
 
 [[package]]
 name = "okx-native"
-version = "2.0.0-alpha.2"
+version = "2.0.0-alpha.3"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

@@ -206,6 +206,12 @@ export component MainWindow inherits Window {
     in-out property <bool> cross;
     in-out property <bool> limit-order;
     in-out property <string> search;
+    in property <int> market-group;
+    in property <int> sort-key;
+    in property <bool> ascending;
+    in property <bool> no-classes;
+    private property <bool> show-sort;
+    private property <[string]> metrics: ["成交额","涨跌幅","最新价","成交量","量价积"];
     in-out property <string> quantity;
     in-out property <string> limit-price;
     in-out property <string> gear: "5";
@@ -237,6 +243,9 @@ export component MainWindow inherits Window {
     in property <string> change;
     in property <bool> rising;
     in property <image> chart;
+    in property <image> curve;
+    in property <string> curve-info;
+    in property <int> curve-range: 2;
     in property <string> chart-info;
     in property <string> chart-high;
     in property <string> chart-low;
@@ -257,7 +266,8 @@ export component MainWindow inherits Window {
     property <length> top-pad: max(6px,root.safe-area-insets.top);
     property <length> bottom-pad: max(6px,root.safe-area-insets.bottom);
     out property <bool> wide: pane.width >= 606px && pane.height >= 430px;
-    out property <bool> show-chart: root.page == 1 || (root.page == 0 && root.wide);
+    in property <bool> selection-visible;
+    out property <bool> show-chart: root.page == 1 || (root.page == 0 && root.wide && root.selection-visible);
     property <length> gap: pane.width >= 748px ? 54px : 18px;
     property <length> left-col: root.wide ? clamp(root.width / 2 - pane.x - root.gap / 2, 290px, pane.width - root.gap - 290px) : pane.width;
     property <length> right-x: root.wide ? root.left-col + root.gap : 0px;
@@ -305,7 +315,18 @@ export component MainWindow inherits Window {
                             Field { hint: "搜索交易对或事件"; value <=> root.search; }
                             Btn { title: root.only-stars ? "全部" : "自选"; active: root.only-stars; width: 60px; hit => {root.only-stars=!root.only-stars;root.action("filter","");} }
                         }
-                        if (root.page==0 && pane.height > 510px) || root.page==3: Balance { compact: pane.height < 740px; equity: root.equity; available: root.available; pnl: root.pnl; positive: root.profit; }
+                        if root.page==0 && root.source!=4: HorizontalLayout {
+                            height: 34px; spacing: 3px;
+                            for group[i] in (root.source==0 ? ["全部","主流","加密","股票"] : ["全部","主流"]): Btn {
+                                title:group; active:i==root.market-group;bare:true;size:11px;
+                                hit=>{root.action("group",i);}
+                            }
+                            Btn {width: min(92px,parent.width * 0.29); size:11px;
+                                title:root.metrics[root.sort-key]+" "+(root.ascending ? "↑" : "↓");
+                                hit=>{root.show-sort=true;}
+                            }
+                        }
+                        if (root.page==0 && pane.height > 550px) || root.page==3: Balance { compact: pane.height < 740px; equity: root.equity; available: root.available; pnl: root.pnl; positive: root.profit; }
                         if root.page==3: Caption { caption: root.extra; height: 25px; }
                         if root.page==2: HorizontalLayout {
                             height: 38px; spacing: 6px;
@@ -313,17 +334,32 @@ export component MainWindow inherits Window {
                         }
                         if root.page==0: HorizontalLayout {
                             height: 23px;
-                            Caption { caption: root.source==4 ? "事件  /  结果" : "交易对  /  24H 成交额"; }
+                            Caption { caption: root.source==4 ? "事件  /  结果" : root.sort-key==3 ? "交易对  /  24H 成交量" : root.sort-key==4 ? "交易对  /  量价积" : "交易对  /  24H 成交额"; }
                             Caption { caption: root.source==4 ? "概率" : "最新价     /     24H 涨跌"; horizontal-alignment:right; }
+                        }
+                        if root.page==3 && root.mode<2 && pane.height>=465px: VerticalLayout {
+                            spacing:3px;
+                            HorizontalLayout {
+                                height:32px;spacing:3px;
+                                Label {width: min(94px,parent.width*0.25);caption:"权益曲线";font-weight:700;}
+                                for range[i] in ["1D","7D","30D","90D","1Y"]: Btn {
+                                    title:range;size:11px;active:root.curve-range==i;bare:true;
+                                    hit=>{root.action("curve",i);}
+                                }
+                            }
+                            if root.curve.width>0: Image {height:clamp(pane.height*0.14,62px,128px);image-fit:fill;source:root.curve;}
+                            Caption {height:20px;caption:root.curve-info;}
                         }
                         if root.page==3: Label { caption: "资金与成交记录"; font-weight: 700; height: 30px; }
                         if root.page==0 || root.page==2 || root.page==3: Rectangle {
                             vertical-stretch: 1;
                             if root.rows.length==0: Caption {
-                                caption: root.page==0 ? "暂无匹配行情" : "暂无记录";
+                                caption: root.page==0 ? (root.no-classes ? "分类暂不可用，请查看全部" : "暂无匹配行情") : "暂无记录";
                                 font-size: 15px; horizontal-alignment: center;
                             }
                             list := ListView {
+                                property <string> filters: root.source+"|"+root.market-group+"|"+root.sort-key+"|"+(root.ascending ? "A" : "D")+(root.only-stars ? "S" : "N")+root.search;
+                                changed filters => {self.content-y=0px;}
                                 for row in root.rows: Rectangle {
                                     height: pane.height < 700px ? 57px : 64px;
                                     background: touch.pressed || (root.wide && root.page==0 && root.selected==row.key) ? Colors.card : transparent;
@@ -352,6 +388,10 @@ export component MainWindow inherits Window {
                             }
                         }
                     }
+                }
+                if root.page==0 && root.wide && !root.selection-visible: Caption {
+                    x:root.right-x; width:root.right-col; height:parent.height;
+                    caption:"选择交易对";horizontal-alignment:center;font-size:15px;
                 }
                 if root.show-chart: ScrollView {
                     x: root.page==0 ? root.right-x : 0px;
@@ -453,7 +493,7 @@ export component MainWindow inherits Window {
                     }
                     Btn {height:44px;title:root.light ? "切换为深色外观" : "切换为浅色外观";hit=>{root.action("theme","");}}
                     Btn {height:40px;title:"字体许可";bare:true;hit=>{root.show-license=true;}}
-                    Caption {height: 65px;wrap:word-wrap;caption:"OKX Native  2.0.0 α2    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
+                    Caption {height: 65px;wrap:word-wrap;caption:"OKX Native  2.0.0 α3    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
                 }
             }
             if root.flash!="": Rectangle { height: 44px; border-radius:8px; background: Colors.line;
@@ -503,6 +543,29 @@ export component MainWindow inherits Window {
         }
     }
 
+    if root.show-sort: Rectangle {
+        background: #000a;
+        TouchArea { clicked=>{ root.show-sort=false; } }
+        Rectangle {
+            width:min(380px,root.left-col); height:min(366px,pane.height);
+            x:pane.x+(root.left-col - self.width)/2; y:pane.y+(pane.height - self.height)/2;
+            border-radius:16px; background:Colors.card;
+            VerticalLayout {
+                padding:12px;spacing:6px;
+                HorizontalLayout {
+                    height:36px;
+                    Label {caption:"行情排序";font-weight:700;font-size:17px;}
+                    Btn {width:76px; active:true; title:root.ascending ? "升序" : "降序";hit=>{root.action("direction","");}}
+                }
+                for key[i] in root.metrics: Btn {
+                    title:key; active:root.sort-key==i;
+                    hit=>{root.action("sort",i);root.show-sort=false;}
+                }
+                Caption {caption:"量价积为最新价乘以成交量，不代表市值。";wrap:word-wrap;height:32px;}
+                Btn {height:36px;title:"完成";primary:true;hit=>{root.show-sort=false;}}
+            }
+        }
+    }
     if root.show-license: Rectangle {
         background:#000b;
         TouchArea {clicked=>{root.show-license=false;}}

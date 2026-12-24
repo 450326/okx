@@ -71,6 +71,16 @@ impl Store {
             b.positions.len() + b.pending.len() <= 200 && b.sequence < u64::MAX,
             "账本超出限制"
         );
+        ensure!(
+            b.equity_samples.len() <= 2048
+                && b.equity_samples
+                    .windows(2)
+                    .all(|pair| pair[0].0 < pair[1].0)
+                && b.equity_samples
+                    .iter()
+                    .all(|(ts, _)| (0..253402300800).contains(ts)),
+            "权益历史无效"
+        );
         for pos in &b.positions {
             ensure!(
                 pos.order.qty > D::ZERO

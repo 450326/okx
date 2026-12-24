@@ -138,6 +138,8 @@ pub struct Book {
     pub positions: Vec<Position>,
     pub pending: Vec<Order>,
     pub history: Vec<Record>,
+    #[serde(default)]
+    pub equity_samples: Vec<(i64, D)>,
     pub sequence: u64,
 }
 impl Default for Book {
@@ -149,6 +151,7 @@ impl Default for Book {
             positions: vec![],
             pending: vec![],
             history: vec![],
+            equity_samples: vec![],
             sequence: 0,
         }
     }
@@ -180,6 +183,38 @@ impl Book {
     }
     pub fn equity(&self) -> D {
         self.balance + self.pnl()
+    }
+    // Samples belong to the book so snapshots and resets keep the same timeline.
+    // Keep recent observations at a higher resolution and compact older periods.
+    pub fn sample_equity(&mut self, at: i64) {
+        let value = self.equity();
+        let points = &mut self.equity_samples;
+        if let Some(last) = points.last_mut() {
+            if last.0 > at {
+                return;
+            }
+            if last.0 == at {
+                last.1 = value;
+                return;
+            }
+        }
+        points.push((at, value));
+        let mut slot = None;
+        points.retain(|(ts, _)| {
+            let age = at.saturating_sub(*ts);
+            let step = match age {
+                0..=86400 => 300,
+                86401..=604800 => 1800,
+                604801..=2592000 => 7200,
+                _ => 86400,
+            };
+            let k = (step, ts / step);
+            if age > 365 * 86400 || (slot == Some(k) && *ts != at) {
+                return false;
+            }
+            slot = Some(k);
+            true
+        });
     }
     fn record(&mut self, o: &Order, note: String, delta: D) {
         self.balance += delta;

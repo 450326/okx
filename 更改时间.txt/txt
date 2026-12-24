@@ -353,3 +353,14 @@ iPhone Duo 全屏包验证完成
  - AGENTS.md 约定后续统一在已有 Kaser1 开发和推送，确需其他分支时按 Kaser2、Kaser3 顺序命名。README.md 的后续构建入口指向 Kaser1，保留已验证的 Alpha 2 下载链接。
  - .github/workflows 下的 native、ios-duo、linux、linux-compat 和 windows 改为匹配 Kaser 正整数编号分支，根据对应平台源码路径触发。保留各工作流手动入口和 Linux 仅从 main 手动发布的条件。
  - 本地解析 6 份工作流并验证分支匹配、手动触发入口、权限和发布条件。git diff --check 通过，native 目录与构建及测试通过的 8fc4d0f 一致。
+
+2026.12.24
+ - AGENTS.md、README.md 和 .github/workflows 区分旧版 Kaser1 与新版 main。新版独立分支按 Kaser2 起编号，保留原 Windows v1.1.1 的全功能移植目标和验收边界。
+ - native/src/market.rs、screener.rs、lib.rs、desk.rs 和 ui/app.slint 新增主流币、加密和股票代币分类，按成交额、涨跌幅、最新价、成交量或量价积双向排序。搜索、自选和分类可组合，按行情源保存条件。分类请求独立于报价。
+ - native/src/book.rs、store.rs、session.rs、chart.rs、desk.rs、ui/app.slint 新增本地与服务器模拟账户的五档权益曲线和区间收益，旧账本兼容，账户切换丢弃过期响应。ui/messages.tsv 和两份字体同步四种语言。
+ - native/tests/core.rs 和 Rust 模块测试覆盖旧行情缓存、合约类别、五种排序、筛选持久化、权益采样保留和不同周期的图表。Windows 本地 17 项离线测试通过，公开网络测试默认跳过。
+
+2026.12.24
+ - docs/windows-parity.md 以 v1.1.1 为基准列出 12 个界面、59 个接口方法、跨页行为和四端验收缺口。scripts/check-windows-parity.mjs 与 windows-parity.yml 校验清单遗漏，已实测删去路由或接口会报错，清单通过不代表功能已经全部完成。
+ - native/src/desk.rs 和 ui/app.slint 在宽屏筛选结果不含原选中项时隐藏该项图表及交易入口。小额成交量避免被显示为 0.0K。原生各端标识及打包脚本更新至 2.0.0 Alpha 3，旧版发布及其下载未改动。
+ - 最终检查包括 17 项离线测试、cargo fmt、Clippy 严格检查、工作流 YAML 和筛选规则、iOS 及 Android 构建号、两套字体的字符覆盖，均已通过。

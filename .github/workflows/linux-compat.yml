@@ -3,7 +3,7 @@ name: Linux package compatibility
 on:
   workflow_dispatch:
   push:
-    branches: ['Kaser[1-9]', 'Kaser[1-9][0-9]+']
+    branches: ['Kaser[2-9]', 'Kaser[1-9][0-9]+']
     paths:
       - .github/workflows/linux-compat.yml
       - desktop/linux/distro.sh

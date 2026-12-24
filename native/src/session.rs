@@ -169,6 +169,35 @@ impl Session {
         ensure!(!v["data"].is_null(), "服务未返回数据");
         Ok(v["data"].clone())
     }
+    pub fn equity_history(&self, range: &str) -> Result<Vec<(i64, D)>> {
+        ensure!(
+            self.mode == 1 && matches!(range, "1d" | "7d" | "30d" | "90d" | "1y"),
+            "仅支持模拟账户"
+        );
+        let data = self.call(
+            &format!("/account/equity-history?mode=simulation&range={range}"),
+            None,
+        )?;
+        ensure!(
+            data["source"] == "simulation"
+                && data["mode"] == "simulation"
+                && data["range"] == range,
+            "账户类型发生变化，请重新连接"
+        );
+        let rows = data["points"].as_array().context("权益历史无效")?;
+        let mut points = Vec::with_capacity(rows.len());
+        for r in rows {
+            let ts = r["ts"]
+                .as_i64()
+                .filter(|v| (0..253402300800000).contains(v))
+                .context("权益历史无效")?
+                / 1000;
+            let amount = s(&r["equity"]).parse::<D>().context("权益历史无效")?;
+            points.push((ts, amount));
+        }
+        points.sort_by_key(|p| p.0);
+        Ok(points)
+    }
     pub fn account(&self) -> Result<Account> {
         let server = self.mode == 1;
         let mut a = Account::default();

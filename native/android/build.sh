@@ -38,7 +38,7 @@ if [[ -z ${OKX_ANDROID_KEYSTORE:-} ]]; then
   keytool -genkeypair -keystore "$OKX_ANDROID_KEYSTORE" -storepass:env OKX_ANDROID_STORE_PASS \
     -alias test -keyalg RSA -keysize 2048 -validity 365 -dname "CN=OKX Native Test"
 fi
-name="OKX-Native-2.0.0-alpha.2-$abi.apk"
+name="OKX-Native-2.0.0-alpha.3-$abi.apk"
 "$tools/apksigner" sign --ks "$OKX_ANDROID_KEYSTORE" --ks-pass env:OKX_ANDROID_STORE_PASS \
     --out "$out/$name" "$stage/aligned.apk"
 cd "$out"
