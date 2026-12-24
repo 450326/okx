@@ -1,4 +1,5 @@
 import { DATA_DIR } from '../../common/data-dir';
+import { decodeAccountKey } from '../../common/account-key';
 import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -21,7 +22,7 @@ export class AccountCryptoService {
   constructor() {
     const configured = process.env.ACCOUNT_ENCRYPTION_KEY;
     if (configured) {
-      this.key = this.decodeKey(configured);
+      this.key = decodeAccountKey(configured);
       return;
     }
 
@@ -30,7 +31,7 @@ export class AccountCryptoService {
     }
 
     if (fs.existsSync(KEY_FILE)) {
-      this.key = this.decodeKey(fs.readFileSync(KEY_FILE, 'utf-8').trim());
+      this.key = decodeAccountKey(fs.readFileSync(KEY_FILE, 'utf-8'));
       return;
     }
 
@@ -72,13 +73,5 @@ export class AccountCryptoService {
     const value = String(secret || '');
     if (!value) return '****';
     return value.length <= 4 ? '****' : `****${value.slice(-4)}`;
-  }
-
-  private decodeKey(value: string): Buffer {
-    const raw = value.trim();
-    if (/^[0-9a-fA-F]{64}$/.test(raw)) return Buffer.from(raw, 'hex');
-    const decoded = Buffer.from(raw, 'base64');
-    if (decoded.length === 32) return decoded;
-    throw new Error('ACCOUNT_ENCRYPTION_KEY 必须是 64 位 hex 或 32 字节 base64');
   }
 }

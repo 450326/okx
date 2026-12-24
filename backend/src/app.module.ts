@@ -4,6 +4,7 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 // 引入环境变量配置模块
 import { ConfigModule } from '@nestjs/config';
+import { BackupService } from './backup/backup.service';
 // 引入健康检查模块
 import { HealthModule } from './modules/health/health.module';
 // 引入认证授权模块
@@ -61,6 +62,7 @@ import { ApiExceptionFilter } from './common/api-exception.filter';
     WsModule,
   ],
   providers: [
+    BackupService,
     { provide: APP_GUARD, useClass: AuthGuard },
     // 单一入口：BusinessError 返回 { code, message, data }，HttpException 保留状态码，
     // 其余异常统一 500 + INTERNAL_ERROR，避免新增错误类型时漏注册过滤器而丢业务码。

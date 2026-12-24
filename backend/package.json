@@ -11,6 +11,7 @@
     "start:dev": "nest start --watch",
     "build": "nest build",
     "test:ws": "ts-node scripts/ws-url-selftest.ts",
+    "test:backup": "nest build && node --test scripts/backup-selftest.cjs",
     "test:live": "ts-node scripts/live-trading-selftest.ts",
     "test:simulation": "ts-node --transpile-only scripts/simulation-selftest.ts",
     "posttest:simulation": "node scripts/verify-docs.mjs --write",

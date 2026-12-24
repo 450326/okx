@@ -77,7 +77,7 @@
 | Android v1.1.0 | [通用 APK · 292.5 KiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Android-universal.apk) | 已签名，Android 7.0 起，系统 WebView 需要 Chromium 80 或更高版本 | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-Android-universal.apk.sha256) |
 | iPhone v1.1.0 | [未签名 IPA · 875 KiB](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-iOS-unsigned.ipa) | iOS 15.0 起，需先[自行签名](#iphone-自签安装)，请在签名前校验文件 | [SHA-256](https://github.com/450326/okx/releases/download/v1.1.0/OKX-Trading-1.1.0-iOS-unsigned.ipa.sha256) |
 
-**手机端仍使用 v1.1.0。** 请将手机连接的独立后端更新至 v1.1.1，重新构建并重启服务。首次使用请按 [Android 配置说明](#android-通用-apk) 或 [iPhone 安装说明](#iphone-自签安装) 设置 HTTPS 地址和后端允许的来源。Windows 与 Linux 桌面版内置的服务只接受本机连接。
+**手机端仍使用 v1.1.0。** 请将手机连接的独立后端更新至 v1.1.1，重新构建并重启服务。首次部署请参考 [手机后端的 HTTPS 自动证书](#手机后端的-https-自动证书)，再按 [Android 配置说明](#android-通用-apk) 或 [iPhone 安装说明](#iphone-自签安装) 设置服务地址。Windows 与 Linux 桌面版内置的服务只接受本机连接。
 
 [v1.1.1 发布说明](https://github.com/450326/okx/releases/tag/v1.1.1) · [v1.1.0 旧版与手机安装包](https://github.com/450326/okx/releases/tag/v1.1.0) · [Windows 构建验证](https://github.com/450326/okx/actions/runs/50959677269)
 
@@ -406,6 +406,62 @@ pnpm --dir frontend run dev
 或者用根目录脚本：`pnpm dev:backend` / `pnpm dev:frontend`。
 
 ## 数据与接口
+
+### 手机后端的 HTTPS 自动证书
+
+独立 Linux 后端可以用 [Caddy 自动申请和续期公网证书](https://caddyserver.com/docs/automatic-https)，同时为 iPhone 和 Android 提供 HTTPS 和实时推送（WSS）。同一台服务器只需要配置一次。桌面版的本机服务无需执行这些步骤。
+
+1. 把专用域名的 A 记录指向服务器公网 IPv4。有 AAAA 记录时，确保 IPv6 也指向该服务器并可连接。放行公网 TCP 80、443，供 Caddy 验证域名和接收请求。不要对公网开放 3000 和 2019。
+2. 在 Ubuntu / Debian 按 [官方安装说明](https://caddyserver.com/docs/install#debian-ubuntu-raspbian) 安装稳定版 Caddy 和 `curl`，使用软件包提供的 `caddy.service`。如果已有 Nginx 等服务占用 80、443，请先规划端口和站点迁移。
+3. 在同机启动独立后端，设置 `NODE_ENV=production`、`HOST=127.0.0.1`、`PORT=3000`，按 [后端配置示例](backend/.env.example) 分别设置并保管 `ACCOUNT_ENCRYPTION_KEY` 和 `AUTH_JWT_SECRET`。将 `capacitor://localhost,https://appassets.androidplatform.net` 合并到 `CORS_ORIGINS`，重启后端。
+
+**开放公网前请确认访问范围。** 当前后端允许注册。HTTPS 只保护传输，个人使用时请先限制访问或注册入口。脚本会代理 `/api/v1/*` 和 `/socket.io/*`，保留原有登录和注册行为。
+
+在服务器的仓库根目录运行以下命令。把示例域名改为自己的实际域名，不带协议和路径。
+
+```bash
+DOMAIN=api.example.com
+bash deploy/https/setup.sh "$DOMAIN" --print  # 预览，不写入文件
+sudo bash deploy/https/setup.sh "$DOMAIN"
+```
+
+脚本检查本机后端和新配置，在 `/etc/caddy/Caddyfile` 中维护一个 OKX 站点。修改前备份原文件，加载失败时恢复原配置。再次执行会更新同一个站点，换域名会替换原域名。若使用自定义 Caddy 配置，可将预览结果手动合并。
+
+签发完成后，在能访问该域名且装有 Node.js 24 的机器上，从仓库根目录运行 `node deploy/https/check.mjs api.example.com`（替换域名）。它会验证 HTTP 跳转、证书信任和有效期、两个手机端来源的健康检查以及 WSS 握手。通过后在手机「服务地址设置」填写 `https://api.example.com/api/v1`，测试连接并保存。
+
+- **配置加载成功后证书仍未签发**，可用 `sudo journalctl -u caddy -n 100 --no-pager` 查看原因，检查 DNS、云防火墙和服务器端口。Caddy 在后台重试，无需重复安装。
+- **续期**由 Caddy 自动管理。保持服务运行、域名解析和端口可达，持久保存 `/var/lib/caddy` 下的证书及私钥，不要提交到仓库。
+
+### 独立后端自动备份与恢复
+
+**先把 `ACCOUNT_ENCRYPTION_KEY` 单独保存在安全位置。丢失原密钥将无法恢复备份。** 备份不会保存这个主密钥、JWT 签名密钥、`.env` 或其他密钥文件。请另行保管生产环境配置。
+
+在 `backend/` 下执行 `pnpm run build`，以 `NODE_ENV=production` 重启独立后端即可启用。没有备份或上次备份已过期时，启动后会补做一次。之后默认每 6 小时备份，保留最近 28 份。失败会记入服务日志，10 分钟后重试。开发环境默认关闭，Windows 和 Linux 内置桌面服务仍按桌面版说明备份。
+
+| 服务环境变量 | 默认值 | 用途 |
+|---|---|---|
+| `OKX_BACKUP_ENABLED` | 独立生产后端开启 | 设置 `false` 可停用自动任务 |
+| `OKX_BACKUP_DIR` | 数据目录下的 `backups/` | 每个实例使用单独的目录，支持指定可写的挂载磁盘 |
+| `OKX_BACKUP_INTERVAL_HOURS` | `6` | 间隔小时数，整数 1 至 168 |
+| `OKX_BACKUP_KEEP` | `28` | 每个密钥保留 1 至 3650 份，包括手动创建的备份 |
+
+备份进程用 [SQLite 在线快照](https://www.sqlite.org/lang_vacuum.html#vacuuminto) 读取 `app.db`，包含 WAL 中已提交的用户、账本和订单记录。随后逐个收集加密的 `accounts.json`、交易模式与通知 JSON 文件。JSON 和数据库不共享同一个事务。备份先压缩，再用从主密钥派生的独立密钥做 AES-256-GCM 加密。通过试解密和数据库完整性检查后，才发布 `.okxbak` 文件并清理同一密钥下的旧备份。
+
+默认备份与数据库在同一台机器上。请定期把完成的 `.okxbak` 复制到另一台设备或独立存储，并保留相应时期的主密钥。预留快照、压缩和试恢复所需的临时空间。请勿把 `.partial` 文件当成可用备份。
+
+#### 手动备份和恢复演练
+
+在已构建的 `backend/` 目录下，使用与后端相同的服务账户和环境变量。若使用自定义数据目录，在启动后端和运行命令前显式导出相同的 `OKX_DATA_DIR`。以下命令使用 Node.js 24，可从当前目录的 `.env` 补充密钥和备份配置。
+
+```bash
+node --env-file-if-exists=.env dist/backup/cli.js create
+# 用上一条命令打印的实际文件路径替换示例值
+FILE=/path/to/backup.okxbak
+node --env-file-if-exists=.env dist/backup/cli.js verify "$FILE"
+node --env-file-if-exists=.env dist/backup/cli.js restore "$FILE" /var/lib/okx-restored
+```
+
+恢复命令只创建新目录，父目录须可写，不会覆盖现用数据或自动切换服务。正式切换前先暂停交易并停止旧后端，保留旧数据目录。核对备份时间，使用原主密钥，将服务的 `OKX_DATA_DIR` 指向新目录后重启。核对账户、交易模式及交易所的实际订单和持仓后再恢复交易。恢复本地记录不会撤销交易所已执行的操作。
 
 ### 服务地址配置（移动端/局域网）
 
@@ -823,6 +879,9 @@ pnpm --dir backend run test:live
 
 # 交易所 WebSocket 地址回归测试（离线）
 pnpm --dir backend run test:ws
+
+# 编译后端，在临时目录中测试自动备份、校验和恢复
+pnpm --dir backend run test:backup
 
 # 后端类型检查 + 构建
 pnpm --dir backend exec tsc --noEmit
