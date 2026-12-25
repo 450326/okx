@@ -515,3 +515,6 @@ iPhone Duo 全屏包验证完成
 
 2026.12.25
 - scripts/native-windows.nsi 增加 MUI_PAGE_DIRECTORY 安装目录选择页，并读取上次 HKCU InstallLocation，让 Windows 原生安装程序可以手动改到其他盘符或目录；README.md 说明安装位置可改。按用户要求本次不构建安装包。
+
+2026.12.25
+- native/ui/app.slint 隐藏本地模拟在行情、交易、AI 分析等非设置页面的顶部模式按钮、订单可用余额后缀、交易页范围标签和 AI 页面范围标签；保留内部 scope 状态用于风控与服务器/实盘提示。本地模拟切换仅保留在设置页。

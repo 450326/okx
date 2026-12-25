@@ -61,7 +61,6 @@ component OrderFields inherits VerticalLayout {
     in property <bool> high-leverage;
     in property <int> source;
     in property <int> mode;
-    in property <string> scope;
     in property <string> available;
     callback action(string, string);
     spacing: 8px;
@@ -106,7 +105,7 @@ component OrderFields inherits VerticalLayout {
         Field { value <=> root.tp; hint: "止盈价（选填）"; pad:"tp"; }
         Field { value <=> root.sl; hint: "止损价（选填）"; pad:"sl"; }
     }
-    Caption { caption: "可用  " + root.available + " USDT    ·    " + root.scope; height: 18px; }
+    Caption { caption: "可用  " + root.available + " USDT"; height: 18px; }
     HorizontalLayout {
         height: 45px; spacing: 8px;
         Btn { title: (root.source==0 || root.source==2) ? "开多" : "买入"; primary: true; hit=>{root.action("order","long");} }
@@ -344,7 +343,6 @@ export component MainWindow inherits Window {
                     }
                 }
                 Rectangle { horizontal-stretch:1; }
-                Btn { width: pane.width < 860px ? 108px : 142px; height:34px; y:8px; title:root.scope; active:true; danger:root.mode==3; hit=>{root.action("page","4");} }
                 if root.rc-active: Btn { width:84px; height:34px; y:8px; title:"紧急切断"; danger:true; primary:true; hit=>{root.action("rc-cut","");} }
                 if !root.rc-active || pane.width>=860px: Btn { width:56px; height:34px; y:8px; title:"刷新"; hit=>{root.action("refresh","");} }
             }
@@ -357,7 +355,6 @@ export component MainWindow inherits Window {
                     }
                 }
                 Label { caption: ["行情","交易","持仓","资产","设置"][root.page]; font-size: pane.width < 335px ? 17px : 21px; font-weight: 700; }
-                Btn { width: min(147px,pane.width * 0.37); y: 3px; height: 32px; title: root.scope; active: true; danger: root.mode==3; hit => { root.action("page","4"); } }
                 if root.editing-text: Btn { width: 60px; height: 38px; title: "完成"; primary: true; hit => { Editing.finish(); } }
                 if root.rc-active:Btn {width:74px;height:34px;title:"紧急切断";danger:true;primary:true;hit=>{root.action("rc-cut","");}}
                 if !root.rc-active && !root.editing-text: Btn { width: 42px; y:3px; height: 32px; title: "刷新"; bare: true; hit => { root.action("refresh",""); } }
@@ -617,7 +614,7 @@ export component MainWindow inherits Window {
                             limit-price <=> root.limit-price; tp <=> root.tp; sl <=> root.sl;
                             cross <=> root.cross; limit-order <=> root.limit-order;
                             high-leverage: root.high-leverage; source: root.source; mode: root.mode;
-                            scope: root.scope; available: root.available;
+                            available: root.available;
                             action(key,arg)=>{root.action(key,arg);}
                         }
                         if root.desktop && root.page==0: DepthBook {
@@ -655,13 +652,12 @@ export component MainWindow inherits Window {
                             Label {caption:root.symbol;literal:true;font-weight:700;font-size:17px;}
                             Btn {width:86px;title:"行情";bare:true;hit=>{root.action("page","0");}}
                         }
-                        if root.desktop: Caption {height:22px;caption:root.scope; color:root.mode==3 ? Colors.minus : Colors.accent;}
                         OrderFields {
                             gear <=> root.gear; quantity <=> root.quantity;
                             limit-price <=> root.limit-price; tp <=> root.tp; sl <=> root.sl;
                             cross <=> root.cross; limit-order <=> root.limit-order;
                             high-leverage: root.high-leverage; source: root.source; mode: root.mode;
-                            scope: root.scope; available: root.available;
+                            available: root.available;
                             action(key,arg)=>{root.action(key,arg);}
                         }
                         if root.desktop && !root.depth-column: DepthBook {
@@ -864,7 +860,6 @@ export component MainWindow inherits Window {
                 Caption {height:32px;wrap:word-wrap;literal:true;caption:root.chart-info;}
                 Rectangle {height:1px;background:Colors.line;}
                 Caption {height:22px;caption:root.status;}
-                Label {height:28px;caption:root.scope;color:root.mode==3 ? Colors.minus : Colors.accent;font-weight:700;}
                 Rectangle {vertical-stretch:1;min-height:0px;}
             }
         }
@@ -954,7 +949,7 @@ export component MainWindow inherits Window {
                         height:78px;background:Colors.card;border-radius:12px;
                         VerticalLayout {padding:11px;spacing:3px;
                             Label {caption:root.symbol+"   ·   "+root.times[root.period]+"     "+root.price;literal:true;font-size:16px;font-weight:700;}
-                            Caption {caption:root.ai-current+"   /   "+root.scope;literal:true;color:root.mode==3 ? Colors.minus : Colors.accent;}
+                            Caption {caption:root.ai-current;literal:true;color:root.mode==3 ? Colors.minus : Colors.accent;}
                             Caption {caption:root.ai-target;literal:true;}
                         }
                     }
