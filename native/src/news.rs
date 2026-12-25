@@ -146,10 +146,9 @@ fn field(block: &str, tag: &str) -> Option<String> {
 }
 
 fn plain(raw: &str) -> String {
-    let decoded = decode_entities(raw);
-    let mut text = String::with_capacity(decoded.len());
+    let mut text = String::with_capacity(raw.len());
     let mut in_tag = false;
-    for ch in decoded.chars() {
+    for ch in raw.chars() {
         match ch {
             '<' => in_tag = true,
             '>' => {
@@ -196,7 +195,9 @@ fn parse_feed(xml: &str, fallback_source: &str, clean_google_title: bool) -> Vec
                 title = stripped.trim().to_owned();
             }
         }
-        let summary = plain(&field(block, "description").unwrap_or_default());
+        let summary = plain(&decode_entities(
+            &field(block, "description").unwrap_or_default(),
+        ));
         let published = field(block, "pubDate")
             .and_then(|s| chrono::DateTime::parse_from_rfc2822(s.trim()).ok())
             .map(|d| d.timestamp())
