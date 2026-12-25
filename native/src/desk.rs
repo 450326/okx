@@ -201,7 +201,7 @@ impl Desk {
             rx,
             epoch: Arc::new(AtomicU64::new(0)),
             bars: vec![],
-            count: 52,
+            count: if ui.get_desktop() { 88 } else { 52 },
             offset: 0,
             refresh_at: time,
             details_at: time,
@@ -541,8 +541,25 @@ impl Desk {
                 self.plot(ui);
             }
             Update::Depth(key, res) if key == self.selected => {
+                let levels = res?;
+                if ui.get_desktop() {
+                    // Both sides share the same scale so bar widths can be compared.
+                    let size = |s: &str| {
+                        s.parse::<f32>()
+                            .ok()
+                            .filter(|n| n.is_finite() && *n > 0.)
+                            .unwrap_or_default()
+                    };
+                    let max = levels
+                        .iter()
+                        .flat_map(|l| [size(&l.1), size(&l.3)])
+                        .fold(f32::MIN_POSITIVE, f32::max);
+                    ui.set_bid_sizes(model(levels.iter().map(|l| size(&l.1) / max).collect()));
+                    ui.set_ask_sizes(model(levels.iter().map(|l| size(&l.3) / max).collect()));
+                }
                 ui.set_levels(model(
-                    res?.into_iter()
+                    levels
+                        .into_iter()
                         .map(|(a, b, c, d)| Row {
                             name: a.into(),
                             meta: b.into(),
@@ -962,7 +979,7 @@ impl Desk {
                 })
                 .collect();
             ui.set_rows(model(rows));
-        } else if page == 2 || page == 3 {
+        } else if page == 2 || page == 3 || (page == 1 && ui.get_desktop()) {
             let data = if page == 3 || ui.get_tab() == 2 {
                 &a.history
             } else if ui.get_tab() == 1 {
@@ -974,7 +991,7 @@ impl Desk {
             ui.set_rows(model(
                 data.iter()
                     .filter(|r| {
-                        page == 3
+                        page != 2
                             || q.is_empty()
                             || [&r.title, &r.caption, &r.detail, &r.id]
                                 .iter()
@@ -1120,7 +1137,7 @@ impl Desk {
             }
             return Ok(());
         }
-        if ui.get_page() != 2 || ui.get_tab() == 2 {
+        if !(ui.get_page() == 2 || (ui.get_desktop() && ui.get_page() == 1)) || ui.get_tab() == 2 {
             return Ok(());
         }
         ensure!(
@@ -1399,7 +1416,7 @@ impl Desk {
                 if ui.get_page() == 1 {
                     self.details_at = Instant::now();
                 }
-                if ui.get_page() >= 2 {
+                if ui.get_page() >= 2 || (ui.get_desktop() && ui.get_page() == 1) {
                     self.sync_at = Instant::now();
                 }
             }
@@ -2263,7 +2280,192 @@ mod ui_tests {
             last["draftPreserved"], false,
             "probe must not refill a lost draft"
         );
+        desktop_layout(&mut desk, &ui, &tap, &snap);
         drop(desk);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // Slint's test platform is installed once. Exercise both form factors on that platform.
+    fn desktop_layout(
+        desk: &mut Desk,
+        ui: &MainWindow,
+        tap: &impl Fn(f32, f32),
+        snap: &impl Fn(&str),
+    ) {
+        ui.set_desktop(true);
+        ui.set_auth_step(0);
+        ui.set_right_inset(0.);
+        ui.set_search("".into());
+        ui.set_account_search("".into());
+        ui.set_source(0);
+        ui.set_language(0);
+        ui.set_mode(0);
+        ui.set_tab(0);
+        ui.set_high_leverage(false);
+        ui.set_limit_order(true);
+        ui.set_limit_price("1995".into());
+        ui.set_quantity("0.125".into());
+        ui.set_gear("5".into());
+        ui.set_tp("".into());
+        ui.set_sl("".into());
+        ui.set_flash("".into());
+        ui.set_light(false);
+        let chosen = Rc::new(std::cell::RefCell::new((
+            SharedString::default(),
+            SharedString::default(),
+        )));
+        let cb = chosen.clone();
+        ui.on_action(move |key, arg| *cb.borrow_mut() = (key, arg));
+        let symbols = [
+            "BTC", "ETH", "SOL", "XRP", "DOGE", "LINK", "AVAX", "ADA", "DOT", "SUI", "TON", "UNI",
+            "LTC", "ARB", "TRX", "FIL", "ATOM", "NEAR", "APT", "XLM", "OP", "WLD",
+        ];
+        desk.ticks.insert(
+            0,
+            symbols
+                .iter()
+                .enumerate()
+                .map(|(i, symbol)| Tick {
+                    key: format!("0:{symbol}-USDT-SWAP"),
+                    label: format!("{symbol}/USDT"),
+                    price: D::new(200000 / (1 + i as i64).pow(2), 2),
+                    change: ((i as f64 + 1.) * 1.4).sin() * 4.,
+                    volume: 1_700_000_000. / (1 + i * i) as f64,
+                    units: Some(10000.),
+                    source: 0,
+                })
+                .collect(),
+        );
+        desk.selected = "0:BTC-USDT-SWAP".into();
+        desk.views[0] = View::default();
+        desk.received.insert(0, Instant::now());
+        desk.bars = (0..125)
+            .map(|i| {
+                let value =
+                    |j: f64| 1880. + j * 0.9 + (j * 0.15).sin() * 15. + (j * 1.3).sin() * 5.;
+                let open = value(i as f64);
+                let close = value(i as f64 + 1.);
+                Bar {
+                    ts: crate::book::now() - (125 - i) * 300,
+                    open,
+                    close,
+                    high: open.max(close) + 2.,
+                    low: open.min(close) - 1.8,
+                    volume: 10. + (i * 17 % 33) as f64,
+                }
+            })
+            .collect();
+        desk.count = 88;
+        desk.offset = 0;
+        desk.plot(ui);
+        assert_eq!(ui.get_candle_labels().row_count(), 88);
+        let last = ui.get_candle_labels().row_data(87).unwrap();
+        assert!(last.starts_with(ui.get_axis_times().row_data(2).unwrap().as_str()));
+        desk.adjust(ui, 1, 0.2);
+        assert_eq!(ui.get_candle_labels().row_count(), 76);
+        assert_ne!(ui.get_candle_labels().row_data(75).unwrap(), last);
+        desk.adjust(ui, -1, -1.);
+        desk.process(
+            ui,
+            Update::Depth(
+                desk.selected.clone(),
+                Ok((0..6)
+                    .map(|i| {
+                        (
+                            format!("{:.1}", 1999.9 - i as f64 * 0.1),
+                            format!("{}", 3 + i * 13 % 21),
+                            format!("{:.1}", 2000. + i as f64 * 0.1),
+                            format!("{}", 4 + i * 7 % 17),
+                        )
+                    })
+                    .collect()),
+            ),
+        )
+        .unwrap();
+        assert_eq!(ui.get_bid_sizes().row_count(), 6);
+        assert!(ui.get_ask_sizes().iter().all(|n| (0.0..=1.0).contains(&n)));
+        ui.window().set_size(LogicalSize::new(1320., 820.));
+        desk.action(ui, "page", "0").unwrap();
+        assert_eq!(ui.get_rows().row_count(), symbols.len());
+        assert!(ui.get_show_chart());
+        snap("desktop-markets");
+        tap(56., 136.);
+        assert_eq!(chosen.borrow().0, "page");
+        assert_eq!(chosen.borrow().1, "1");
+        desk.action(ui, "page", "1").unwrap();
+        // Scroll at the left edge of the chart, not over the price axis.
+        let zoom = Rc::new(std::cell::Cell::new(0));
+        let step = zoom.clone();
+        ui.on_zoom(move |n| step.set(n));
+        ui.window()
+            .dispatch_event(platform::WindowEvent::PointerScrolled {
+                position: slint::LogicalPosition::new(182., 300.),
+                delta_x: 0.,
+                delta_y: 20.,
+            });
+        assert_eq!(zoom.get(), 1);
+        ui.set_account_search("exclude-everything".into());
+        desk.render(ui);
+        assert_eq!(ui.get_rows().row_count(), desk.book.positions.len());
+        let id = desk.book.positions[0].order.id.to_string();
+        tap(225., 820. - 46. - ui.get_dock_height() + 97.);
+        assert_eq!(chosen.borrow().0, "select");
+        assert_eq!(chosen.borrow().1, id.as_str());
+        desk.action(ui, "select", &id).unwrap();
+        assert!(ui.get_need_amount());
+        assert!(ui.get_can_edit_stops());
+        assert_eq!(desk.book.positions.len(), 1);
+        snap("desktop-confirm");
+        desk.action(ui, "dismiss", "").unwrap();
+        desk.action(ui, "tab", "1").unwrap();
+        assert_eq!(ui.get_rows().row_count(), desk.book.pending.len());
+        desk.action(ui, "tab", "2").unwrap();
+        assert_eq!(ui.get_rows().row_count(), desk.book.history.len());
+        desk.action(ui, "select", &id).unwrap();
+        assert!(ui.get_dialog().is_empty());
+        desk.action(ui, "tab", "0").unwrap();
+        ui.set_account_search("".into());
+        for (w, h, depth) in [
+            (800., 540., false),
+            (1024., 680., false),
+            (1320., 820., true),
+            (1920., 1080., true),
+        ] {
+            ui.window().set_size(LogicalSize::new(w, h));
+            desk.render(ui);
+            assert_eq!(ui.get_depth_column(), depth);
+            assert!(ui.get_nav_width() > 0.);
+            if depth {
+                assert!(ui.get_plot_height() > 320.);
+            }
+            assert_eq!(ui.get_quantity(), "0.125");
+            assert_eq!(ui.get_limit_price(), "1995");
+            snap(&format!("desktop-trade-{w}"));
+            if w == 1320. {
+                ui.window()
+                    .dispatch_event(platform::WindowEvent::PointerMoved {
+                        position: slint::LogicalPosition::new(434., 330.),
+                    });
+                snap("desktop-cursor");
+                ui.window()
+                    .dispatch_event(platform::WindowEvent::PointerExited);
+            }
+        }
+        ui.window().set_size(LogicalSize::new(1366., 768.));
+        ui.set_language(1);
+        ui.set_light(true);
+        desk.plot(ui);
+        snap("desktop-light");
+        ui.set_language(0);
+        ui.set_light(false);
+        for (page, name) in [("2", "positions"), ("3", "assets"), ("4", "settings")] {
+            desk.action(ui, "page", page).unwrap();
+            snap(&format!("desktop-{name}"));
+        }
+        ui.set_desktop(false);
+        ui.window().set_size(LogicalSize::new(951., 669.));
+        assert!(ui.get_wide());
+        assert_eq!(ui.get_nav_width(), 0.);
+        assert!(ui.get_plot_height() <= 266.);
     }
 }

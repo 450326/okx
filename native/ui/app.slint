@@ -3,101 +3,10 @@ import { ScrollView, ListView } from "std-widgets.slint";
 import "fonts/TradeSans-Regular.ttf";
 import "fonts/TradeSans-Bold.ttf";
 
-export global Editing {
-    in-out property <int> revision;
-    in-out property <string> focused;
-    in property <bool> use-pad;
-    callback number(string, string);
-    public function finish() { self.focused = ""; self.revision += 1; }
-}
+import { Editing, Row, Colors, Locale, Label, Caption, Btn, Field } from "controls.slint";
+export { Editing, Row, Colors, Locale }
+import { DesktopNav, AccountGrid, DepthBook } from "desktop.slint";
 
-export struct Row { key: string, name: string, meta: string, value: string, detail: string, up: bool, flag: bool }
-export global Colors {
-    in-out property <bool> light;
-    out property <color> bg: light ? #f4f6f9 : #0d1016;
-    out property <color> card: light ? #ffffff : #171c24;
-    out property <color> line: light ? #dce2eb : #262d38;
-    out property <color> ink: light ? #121823 : #f1f5fa;
-    out property <color> dim: light ? #556378 : #93a2b6;
-    out property <color> plus: light ? #007b55 : #32db9e;
-    out property <color> minus: light ? #c02e4c : #ff687d;
-    out property <color> accent: light ? #016f59 : #67f1b5;
-}
-export global Locale {
-    in-out property <int> language;
-    pure callback translate(string, int) -> string;
-}
-component Label inherits Text {
-    in property <string> caption;
-    in property <bool> literal;
-    text: root.literal || Locale.language == 0 ? root.caption : Locale.translate(root.caption, Locale.language);
-    color: Colors.ink;
-    font-size: 13px;
-    overflow: elide;
-    vertical-alignment: center;
-}
-component Caption inherits Label { color: Colors.dim; font-size: 11px; }
-component Btn inherits Rectangle {
-    in property <string> title;
-    in property <bool> active;
-    in property <bool> primary;
-    in property <bool> danger;
-    in property <bool> blocked;
-    opacity: root.blocked ? 0.48 : 1;
-    in property <bool> bare;
-    in property <length> size: 13px;
-    callback hit();
-    min-width: 16px;
-    preferred-height: 38px;
-    border-radius: 8px;
-    background: box.pressed ? Colors.line : primary ? (danger ? Colors.minus : Colors.accent) : active ? Colors.line : bare ? transparent : Colors.card;
-    Label {
-        x: 2px; width: parent.width - 4px;
-        caption: root.title;
-        font-size: root.size;
-        font-weight: root.active || root.primary ? 700 : 500;
-        color: root.primary ? (Colors.light ? white : #0c1415) : root.danger ? Colors.minus : root.active ? Colors.accent : root.bare ? Colors.dim : Colors.ink;
-        horizontal-alignment: center;
-    }
-    box := TouchArea { mouse-cursor: pointer; clicked => { if (!root.blocked) { Editing.finish(); root.hit(); } } }
-}
-component Field inherits Rectangle {
-    in-out property <string> value <=> edit.text;
-    in property <string> hint;
-    in property <bool> secret;
-    in property <string> pad;
-    in property <bool> multiline;
-    property <bool> numeric: root.pad != "";
-    property <int> revision: Editing.revision;
-    changed revision => { if (edit.has-focus) { edit.clear-focus(); } }
-    height: root.multiline ? 85px : 43px;
-    min-width: 30px;
-    background: Colors.card;
-    border-radius: 8px;
-    border-width: 1px;
-    border-color: edit.has-focus ? Colors.accent : Colors.line;
-    if root.value == "": Caption { x: 11px; width: edit.width; caption: root.hint; font-size: 13px; }
-    edit := TextInput {
-        x: 11px; width: parent.width - (edit.has-focus && !root.numeric ? 82px : 22px); height: parent.height;
-        changed has-focus => {
-            if self.has-focus { Editing.focused = root.hint; }
-            else if Editing.focused == root.hint { Editing.focused = ""; }
-        }
-        accepted => { Editing.finish(); self.clear-focus(); }
-        vertical-alignment: center; color: Colors.ink; font-size: 14px;
-        single-line: !root.multiline;
-        wrap: root.multiline ? word-wrap : no-wrap;
-        input-type: root.secret ? password : root.numeric ? decimal : text;
-        read-only: root.numeric && Editing.use-pad;
-    }
-    if edit.has-focus && !root.numeric: Btn {
-        x: parent.width - 64px; y: 2px; width: 62px; height: parent.height - 4px;
-        title: "完成"; active: true; hit => { edit.clear-focus(); }
-    }
-    if root.numeric && Editing.use-pad: TouchArea {
-        clicked => { Editing.finish(); Editing.number(root.pad, root.value); }
-    }
-}
 component Balance inherits Rectangle {
     in property <string> unit;
     in property <string> equity;
@@ -131,7 +40,7 @@ component Balance inherits Rectangle {
                     width:parent.width - 12px; color:#b0c7c9; horizontal-alignment:right;
                     caption:root.has-history ? "等待权益数据" : "暂无估值历史";
                 }
-                Caption { x:parent.width - 10px; width:10px; color:#b0c7c9; caption:"›"; }
+                Caption { x:parent.width - 10px; width:10px; color:#b0c7c9; font-size:9px; caption:"→"; }
                 TouchArea { mouse-cursor:pointer; clicked=>{Editing.finish();root.expand();} }
             }
         }
@@ -223,8 +132,16 @@ export component MainWindow inherits Window {
     out property <bool> editing-text: Editing.focused != "";
     TouchArea { clicked => { Editing.finish(); } }
     background: Colors.bg;
-    preferred-width: 414px; preferred-height: 850px;
-    min-width: 290px; min-height: 300px;
+    in-out property <bool> desktop <=> Editing.desktop;
+    preferred-width: desktop ? 1320px : 414px;
+    preferred-height: desktop ? 820px : 850px;
+    min-width: desktop ? 800px : 290px;
+    min-height: desktop ? 540px : 300px;
+    in property <[float]> bid-sizes;
+    in property <[float]> ask-sizes;
+    in property <[string]> candle-labels;
+    in property <[string]> axis-labels;
+    in property <[string]> axis-times;
     in-out property <int> page;
     in-out property <int> source;
     in-out property <int> tab;
@@ -376,7 +293,8 @@ export component MainWindow inherits Window {
     in-out property <string> account-search;
     changed account-search => {self.action("filter","");}
     changed search => { self.action("filter",""); }
-    property <length> left-pad: max(14px, root.safe-area-insets.left + 8px);
+    out property <length> nav-width: !desktop ? 0px : root.width >= 1230px ? 162px : root.width >= 1000px ? 132px : 102px;
+    property <length> left-pad: root.nav-width + max(14px, root.safe-area-insets.left + 8px);
     in property <length> right-inset: root.safe-area-insets.right;
     property <length> right-pad: max(14px, root.right-inset + 8px);
     property <length> top-pad: max(6px,root.safe-area-insets.top);
@@ -384,20 +302,53 @@ export component MainWindow inherits Window {
     out property <bool> wide: pane.width >= 606px && pane.height >= 430px;
     in property <bool> selection-visible;
     out property <bool> show-chart: root.page == 1 || (root.page == 0 && root.wide && root.selection-visible);
-    property <length> gap: pane.width >= 748px ? 54px : 18px;
-    property <length> left-col: root.wide ? clamp(root.width / 2 - pane.x - root.gap / 2, 290px, pane.width - root.gap - 290px) : pane.width;
+    // Mobile keeps a hinge-safe split. Desktop allocates space by task, not by screen half.
+    property <length> gap: root.desktop ? 16px : pane.width >= 748px ? 54px : 18px;
+    out property <length> left-col: !root.wide ? pane.width
+        : !root.desktop ? clamp(root.width / 2 - pane.x - root.gap / 2, 290px, pane.width - root.gap - 290px)
+        : root.ai-open ? pane.width * 0.46
+        : root.page == 1 ? pane.width - root.gap - clamp(pane.width * 0.27, 298px, 386px)
+        : clamp(pane.width * 0.42, 324px, 740px);
     property <length> right-x: root.wide ? root.left-col + root.gap : 0px;
     property <length> right-col: pane.width - root.right-x;
-    property <length> modal-width: min(430px, root.right-col);
-    property <length> modal-x: pane.x + root.right-x + (root.right-col - root.modal-width) / 2;
+    out property <bool> depth-column: root.desktop && root.page == 1 && pane.width >= 1020px;
+    property <length> book-width: root.depth-column ? clamp(pane.width*0.173,190px,286px) : 0px;
+    out property <length> dock-height: root.desktop && root.page == 1 ? clamp(root.work-height * 0.24, 130px, 325px) : 0px;
+    // Keep the trading dock below the chart even when a status message appears.
+    property <length> work-height: pane.height - 96px - (root.flash=="" ? 0px : 50px);
+    property <length> plot-space: root.work-height - root.dock-height - (root.page==1 ? 12px : 0px);
+    out property <length> plot-height: root.desktop ? max(145px, root.plot-space - (root.page==0 ? 368px : 185px))
+        : root.wide ? clamp(pane.height*0.30,150px,266px) : 193px;
+    property <length> modal-width: root.desktop ? 500px : min(430px, root.right-col);
+    property <length> modal-x: root.desktop ? (root.width - root.modal-width)/2 : pane.x + root.right-x + (root.right-col - root.modal-width) / 2;
+    if root.desktop: DesktopNav {
+        x: 0px; y: 0px; width: root.nav-width; height:root.height; page: root.page; online: root.rc-online;
+        action(key,arg) => { root.action(key,arg); }
+    }
     pane := Rectangle {
-        width: min(980px,root.width - root.left-pad - root.right-pad);
+        width: root.desktop ? root.width - root.left-pad - root.right-pad : min(980px,root.width - root.left-pad - root.right-pad);
         x: root.left-pad + (root.width - root.left-pad - root.right-pad - self.width) / 2;
         y: root.top-pad; height: root.height - root.top-pad - root.bottom-pad;
         TouchArea { clicked => { Editing.finish(); } }
         VerticalLayout {
             spacing: 6px;
-            HorizontalLayout {
+            if root.desktop: HorizontalLayout {
+                height: 50px; spacing: 10px;
+                Label { caption: ["行情","交易","持仓","资产","设置"][root.page]; width: pane.width < 860px ? 78px : 100px; font-size: 20px; font-weight: 700; }
+                if root.page <= 1: HorizontalLayout {
+                    width: min(536px, pane.width - (root.rc-active ? (pane.width<860px ? 318px : 440px) : 298px)); spacing: 3px;
+                    for src[i] in root.sources: Btn {
+                        height: 34px; y: 8px; title: src; active: root.source==i; bare:true;
+                        size: pane.width < 870px ? 11px : 13px;
+                        hit => { root.action("source", i); }
+                    }
+                }
+                Rectangle { horizontal-stretch:1; }
+                Btn { width: pane.width < 860px ? 108px : 142px; height:34px; y:8px; title:root.scope; active:true; danger:root.mode==3; hit=>{root.action("page","4");} }
+                if root.rc-active: Btn { width:84px; height:34px; y:8px; title:"紧急切断"; danger:true; primary:true; hit=>{root.action("rc-cut","");} }
+                if !root.rc-active || pane.width>=860px: Btn { width:56px; height:34px; y:8px; title:"刷新"; hit=>{root.action("refresh","");} }
+            }
+            if !root.desktop: HorizontalLayout {
                 height: 39px; spacing: 8px;
                 Rectangle {
                     width: 28px; height: 28px; y:5px; border-radius: 9px; background: Colors.accent;
@@ -411,17 +362,20 @@ export component MainWindow inherits Window {
                 if root.rc-active:Btn {width:74px;height:34px;title:"紧急切断";danger:true;primary:true;hit=>{root.action("rc-cut","");}}
                 if !root.rc-active && !root.editing-text: Btn { width: 42px; y:3px; height: 32px; title: "刷新"; bare: true; hit => { root.action("refresh",""); } }
             }
-            HorizontalLayout {
+            if !root.desktop: HorizontalLayout {
                 height: 19px; spacing: 6px;
                 Rectangle { y: 6px; width: 6px; height: 6px; border-radius: 3px; background: root.connected ? Colors.plus : #e6ad5c; }
                 Caption { caption: root.status; }
             }
-            if root.page==0 || root.page==1: HorizontalLayout {
+            if !root.desktop && (root.page==0 || root.page==1): HorizontalLayout {
                 height: 35px; spacing: 2px;
                 for src[i] in root.sources: Btn { title: src; size: pane.width < 330px ? 10px : 11px; active: root.source==i; bare: true; hit => { root.action("source", i); } }
             }
             if root.page!=4: Rectangle {
                 vertical-stretch: 1;
+                if root.desktop && root.page <= 1: Rectangle {
+                    x: root.left-col + 7px; width: 1px; background: Colors.line;
+                }
                 if root.page!=1: Rectangle {
                     x: 0px;
                     width: root.page==0 ? root.left-col : parent.width;
@@ -439,29 +393,78 @@ export component MainWindow inherits Window {
                                 hit=>{root.action("group",i);}
                             }
                             Btn {width: min(92px,parent.width * 0.29); size:11px;
-                                title:root.metrics[root.sort-key]+" "+(root.ascending ? "↑" : "↓");
+                                title:root.desktop && root.left-col>=430px ? "行情排序" : root.metrics[root.sort-key]+" "+(root.ascending ? "↑" : "↓");
                                 hit=>{root.show-sort=true;}
                             }
                         }
-                        if (root.page==0 && pane.height > 550px) || root.page==3: Balance {
+                        if !root.desktop && ((root.page==0 && pane.height > 550px) || root.page==3): Balance {
                             compact:pane.height < 740px; unit:root.unit; equity:root.equity;
                             available:root.card-free; pnl:root.pnl; positive:root.profit;
                             trend:root.curve; has-history:root.mode<2; expand=>{root.action("valuation","open");}
                         }
+                        if root.page==3 && root.desktop: HorizontalLayout {
+                            height: 130px; spacing: 14px;
+                            Balance {
+                                width: clamp(pane.width*0.36,308px,480px); y: 8px;
+                                unit:root.unit; equity:root.equity; available:root.card-free; pnl:root.pnl; positive:root.profit;
+                                trend:root.curve; has-history:root.mode<2; expand=>{root.action("valuation","open");}
+                            }
+                            Rectangle {
+                                background:Colors.panel; border-radius:10px;
+                                VerticalLayout {
+                                    padding:10px; spacing:4px;
+                                    HorizontalLayout {
+                                        height:26px;
+                                        Label { caption:"资产估值走势";font-weight:700; }
+                                        for range[i] in ["1D","7D","30D","90D","1Y"]: Btn {
+                                            width:min(47px,pane.width*0.052); title:range; active:root.curve-range==i; bare:true; size:11px;
+                                            hit=>{root.action("curve",i);}
+                                        }
+                                    }
+                                    Rectangle {
+                                        if root.curve.width>0: Image {source:root.curve;image-fit:fill;width:parent.width;height:parent.height;}
+                                        if root.curve.width==0: Caption {caption:root.curve-info;horizontal-alignment:center;}
+                                        TouchArea { mouse-cursor:pointer; clicked=>{root.action("valuation","open");} }
+                                    }
+                                    if root.curve.width>0: Caption {height:18px;caption:root.curve-info;}
+                                }
+                            }
+                        }
                         if root.page==3 && root.rate-hint!="": Caption {height:20px;caption:root.rate-hint;}
-                        if root.page==2: Field {hint:"搜索交易对、编号或状态";value<=>root.account-search;}
+                        if root.page==2 && root.desktop: HorizontalLayout {
+                            height:43px; spacing:6px;
+                            for title[i] in ["当前持仓","挂单","历史记录"]: Btn {
+                                width:min(124px,pane.width*0.15); height:36px; y:3px; title:title; active:root.tab==i; bare:true; hit=>{root.action("tab",i);}
+                            }
+                            Rectangle { horizontal-stretch:1; }
+                            Field {width:min(pane.width*0.45,400px);hint:"搜索交易对、编号或状态";value<=>root.account-search;}
+                        }
+                        if root.page==2 && !root.desktop: Field {hint:"搜索交易对、编号或状态";value<=>root.account-search;}
                         if root.page==3: Caption { caption: root.extra; height: 25px; }
-                        if root.page==2: HorizontalLayout {
+                        if root.page==2 && !root.desktop: HorizontalLayout {
                             height: 38px; spacing: 6px;
                             for title[i] in ["当前持仓","挂单","历史记录"]: Btn { title: title; active: root.tab==i; hit => { root.action("tab",i); } }
                         }
-                        if root.page==0: HorizontalLayout {
+                        if root.page==0 && root.desktop && root.left-col >= 430px && root.source!=4: HorizontalLayout {
+                            height: 27px; spacing: 7px; padding-right: 10px;
+                            Caption { caption:"交易对"; }
+                            for key in [root.sort-key>=3 ? root.sort-key : 0,2,1]: Btn {
+                                width: key==2 ? root.left-col * 0.23 : key==1 ? 78px : root.left-col * 0.19;
+                                title: Locale.translate(root.metrics[key],root.language) + (root.sort-key==key ? (root.ascending ? " ↑" : " ↓") : "");
+                                active:root.sort-key==key; bare:true; size:11px; hit=>{root.action("sort",key);}
+                            }
+                        }
+                        if root.page==0 && (!root.desktop || root.left-col < 430px || root.source==4): HorizontalLayout {
                             height: 23px;
                             Caption { caption: root.source==4 ? "事件  /  结果" : root.sort-key==3 ? "交易对  /  24H 成交量" : root.sort-key==4 ? "交易对  /  量价积" : "交易对  /  24H 成交额"; }
                             Caption { caption: root.source==4 ? "概率" : "最新价     /     24H 涨跌"; horizontal-alignment:right; }
                         }
                         if root.page==3: Label { caption: "资金与成交记录"; font-weight: 700; height: 30px; }
-                        if root.page==0 || root.page==2 || root.page==3: Rectangle {
+                        if root.desktop && (root.page==2 || root.page==3): AccountGrid {
+                            vertical-stretch:1; rows:root.rows; tab:root.tab; local:root.mode==0; activity:root.page==3;
+                            action(key,arg)=>{root.action(key,arg);}
+                        }
+                        if root.page==0 || (!root.desktop && (root.page==2 || root.page==3)): Rectangle {
                             vertical-stretch: 1;
                             if root.rows.length==0: Caption {
                                 caption: root.page==0 ? (root.no-classes ? "分类暂不可用，请查看全部" : "暂无匹配行情") : "暂无记录";
@@ -471,17 +474,21 @@ export component MainWindow inherits Window {
                                 property <string> filters: root.source+"|"+root.market-group+"|"+root.sort-key+"|"+(root.ascending ? "A" : "D")+(root.only-stars ? "S" : "N")+root.search+"|"+root.account-search+"|"+root.tab;
                                 changed filters => {self.content-y=0px;}
                                 for row in root.rows: Rectangle {
-                                    height: pane.height < 700px ? 57px : 64px;
-                                    background: touch.pressed || (root.wide && root.page==0 && root.selected==row.key) ? Colors.card : transparent;
-                                    touch := TouchArea { clicked => { Editing.finish(); root.action("select",row.key); } }
+                                    property <bool> single: root.desktop && root.left-col >= 430px && root.source!=4;
+                                    height: single ? 42px : root.desktop ? 51px : pane.height < 700px ? 57px : 64px;
+                                    background: root.desktop && root.selected==row.key ? Colors.accent.transparentize(0.91)
+                                        : touch.pressed || (root.desktop && touch.has-hover) || (root.wide && root.page==0 && root.selected==row.key) ? Colors.card : transparent;
+                                    touch := TouchArea { mouse-cursor:pointer; clicked => { Editing.finish(); root.action("select",row.key); } }
                                     HorizontalLayout {
-                                        spacing: 7px; padding-top: 8px; padding-bottom: 8px;
+                                        spacing: 7px; padding-top: root.desktop ? 4px : 8px; padding-bottom: root.desktop ? 4px : 8px;
                                         if root.page==0: Btn { width: 26px; bare: true; title: row.flag ? "★" : "☆"; active: row.flag; size: 19px; hit => {root.action("star",row.key);} }
-                                        VerticalLayout {
+                                        if root.desktop && root.left-col >= 430px && root.source!=4: Label { caption:row.name;literal:true;font-weight:650; }
+                                        if root.desktop && root.left-col >= 430px && root.source!=4: Caption { width:root.left-col*0.19;caption:row.meta;horizontal-alignment:right;font-size:12px; }
+                                        if !root.desktop || root.left-col < 430px || root.source==4: VerticalLayout {
                                             Label { literal:true; caption: row.name; font-weight: 650; font-size: 15px; }
                                             Caption { caption: row.meta; }
                                         }
-                                        if root.page==0: Label { width: parent.width*0.26; caption: row.value; horizontal-alignment: right; font-weight: 600; }
+                                        if root.page==0: Label { width: root.desktop && root.left-col>=430px ? root.left-col*0.23 : parent.width*0.26; caption: row.value; horizontal-alignment: right; font-weight: 600; }
                                         if root.page==0: Rectangle {
                                             width: 74px; height: 32px; y: (parent.height - self.height)/2; border-radius: 7px;
                                             background: row.up ? Colors.plus.transparentize(0.85) : Colors.minus.transparentize(0.85);
@@ -505,18 +512,20 @@ export component MainWindow inherits Window {
                 }
                 if root.show-chart: ScrollView {
                     x: root.page==0 ? root.right-x : 0px;
-                    width: root.page==0 ? root.right-col : root.left-col;
+                    width: root.page==0 ? root.right-col : root.left-col - root.book-width - (root.depth-column ? 12px : 0px);
+                    y:0px; height: root.desktop ? root.plot-space : parent.height;
                     VerticalLayout {
                         spacing: 7px;
                         HorizontalLayout {
                             height: 36px; spacing: 6px;
-                            Label { literal:true; caption: root.symbol; font-size: 17px; font-weight: 700; }
-                            Label { caption: root.price; font-size: 20px; color: root.rising ? Colors.plus : Colors.minus; horizontal-alignment:right; }
+                            Label { literal:true; caption: root.symbol; font-size: root.desktop ? 19px : 17px; font-weight: 700; }
+                            Label { caption: root.price; font-size: root.desktop ? 23px : 20px; color: root.rising ? Colors.plus : Colors.minus; horizontal-alignment:right; }
                             Btn { width: 35px; title: root.star ? "★" : "☆"; bare:true; size: 20px; active: root.star; hit=>{root.action("star","");} }
                         }
                         HorizontalLayout {
                             height:32px;spacing:5px;
                             Caption {caption:root.change;}
+                            if root.page==0 && root.desktop: Btn {width:92px;primary:true;title:"去交易";size:12px;hit=>{root.action("page","1");}}
                             Btn {title:"AI 分析";width:68px;size:12px;active:true;hit=>{root.action("ai-open","0");}}
                             Btn {title:"指标";width:62px;size:12px;active:root.show-indicators;hit=>{root.show-indicators=!root.show-indicators;}}
                         }
@@ -548,12 +557,41 @@ export component MainWindow inherits Window {
                             Btn { title: "+"; width: 32px; hit=>{root.zoom(1);} }
                         }
                         Rectangle {
-                            height: root.wide ? clamp(pane.height*0.30,150px,266px) : 193px;
+                            height: root.plot-height;
+                            clip: true;
                             Image { x: 0px; width: parent.width - 56px; height: parent.height; source: root.chart; image-fit: fill; }
-                            Caption { x: parent.width - 56px; width: 56px; y: 2px; height: 16px; caption: root.chart-high; horizontal-alignment:right; }
-                            Caption { x: parent.width - 56px; width: 56px; y: parent.height*0.69; height: 16px; caption: root.chart-low; horizontal-alignment:right; }
+                            for price[i] in root.axis-labels: Caption {
+                                visible:root.desktop && root.chart.width>0;
+                                width:56px; x:parent.width - self.width; y:parent.height*(92 + i*80)/448 - 8px;
+                                height:16px; caption:price; horizontal-alignment:right;
+                            }
+                            Caption { x: parent.width - 56px; width: 56px; y:root.desktop ? parent.height*12/448 - 8px : 2px; height: 16px; caption: root.chart-high; horizontal-alignment:right; }
+                            Caption { x: parent.width - 56px; width: 56px; y:root.desktop ? parent.height*332/448 - 8px : parent.height*0.69; height: 16px; caption: root.chart-low; horizontal-alignment:right; }
+                            if root.desktop && root.chart.width==0: Caption {caption:"等待 K 线数据"; horizontal-alignment:center;}
+                            if root.desktop && pan-area.has-hover && root.candle-labels.length>0: Rectangle {
+                                x:0px; width:pan-area.width; clip:true;
+                                Rectangle { width:1px; x:pan-area.mouse-x; background:Colors.dim.transparentize(0.35); }
+                                Rectangle { height:1px; y:pan-area.mouse-y; background:Colors.dim.transparentize(0.35); }
+                                Rectangle {
+                                    y:pan-area.mouse-y < 46px ? parent.height - self.height : 0px;
+                                    height:parent.width<458px ? 40px : 24px;
+                                    background:Colors.panel.transparentize(0.08);
+                                    Label {
+                                        x:5px; width:parent.width - 10px; font-size:11px; wrap:word-wrap; literal:true;
+                                        caption:root.candle-labels[clamp(floor(pan-area.mouse-x/pan-area.width * root.candle-labels.length),0,root.candle-labels.length - 1)];
+                                    }
+                                }
+                            }
                             pan-area := TouchArea {
-                                width:parent.width - 56px;
+                                x:0px; width:parent.width - 56px;
+                                mouse-cursor: root.desktop ? crosshair : default;
+                                scroll-event(e) => {
+                                    if root.desktop && e.delta-y != 0px && !root.show-indicators {
+                                        root.zoom(e.delta-y > 0px ? 1 : -1);
+                                        return accept;
+                                    }
+                                    reject
+                                }
                                 property <length> last;
                                 property <length> start-y;
                                 property <bool> dragged;
@@ -565,8 +603,15 @@ export component MainWindow inherits Window {
                                 clicked => { if !self.dragged && root.page==1 {root.action("pick",self.mouse-y/self.height);} }
                             }
                         }
+                        if root.desktop && root.chart.width>0: HorizontalLayout {
+                            height:15px; padding-right:56px;
+                            for t[i] in root.axis-times: Caption {
+                                caption:t; font-size:10px;
+                                horizontal-alignment: i==0 ? left : i==2 ? right : center;
+                            }
+                        }
                         Caption { min-height: 20px; wrap:word-wrap; caption: root.chart-info; }
-                        if root.page==0: Btn {height:42px;primary:true;title:"去交易";hit=>{root.action("page","1");}}
+                        if root.page==0 && !root.desktop: Btn {height:42px;primary:true;title:"去交易";hit=>{root.action("page","1");}}
                         if root.page==1 && !root.wide: OrderFields {
                             gear <=> root.gear; quantity <=> root.quantity;
                             limit-price <=> root.limit-price; tp <=> root.tp; sl <=> root.sl;
@@ -575,22 +620,42 @@ export component MainWindow inherits Window {
                             scope: root.scope; available: root.available;
                             action(key,arg)=>{root.action(key,arg);}
                         }
-                        HorizontalLayout {height: 24px; Caption {caption:"买盘 / 数量";} Caption {caption:"卖盘 / 数量"; horizontal-alignment: right;} }
-                        for row in root.levels: HorizontalLayout {
+                        if root.desktop && root.page==0: DepthBook {
+                            height:176px; levels:root.levels; bids:root.bid-sizes; asks:root.ask-sizes;
+                        }
+                        if !root.desktop: HorizontalLayout {height: 24px; Caption {caption:"买盘 / 数量";} Caption {caption:"卖盘 / 数量"; horizontal-alignment: right;} }
+                        for row in (root.desktop ? [] : root.levels): HorizontalLayout {
                             height: 19px;
                             Label { caption: row.name; color:Colors.plus; }
                             Caption { caption: row.meta; }
                             Label { caption: row.value; color:Colors.minus; horizontal-alignment:right; }
                             Caption { caption: row.detail; horizontal-alignment: right; }
                         }
-                        Rectangle {height:10px;}
+                        if !root.desktop: Rectangle {height:10px;}
                     }
+                }
+                if root.depth-column: DepthBook {
+                    width:root.book-width; x:root.left-col - self.width; y:0px; height:root.plot-space;
+                    levels:root.levels; bids:root.bid-sizes; asks:root.ask-sizes;
+                    price:root.price; rising:root.rising; stacked:true;
+                }
+                if root.desktop && root.page==1: AccountGrid {
+                    x:0px; width:root.left-col; height:root.dock-height; y:parent.height - self.height;
+                    rows:root.rows; tab:root.tab; local:root.mode==0; dock:true;
+                    action(key,arg)=>{root.action(key,arg);}
                 }
                 if root.wide && root.page==1: ScrollView {
                     x: root.right-x; width: root.right-col;
                     VerticalLayout {
                         spacing: 8px;
-                        Label {height:30px; caption:root.symbol; font-weight:700;font-size:17px;}
+                        padding-right:root.desktop && !root.depth-column ? 8px : 0px;
+                        if !root.desktop: Label {height:30px; caption:root.symbol; font-weight:700;font-size:17px;}
+                        if root.desktop: HorizontalLayout {
+                            height:36px; spacing:10px;
+                            Label {caption:root.symbol;literal:true;font-weight:700;font-size:17px;}
+                            Btn {width:86px;title:"行情";bare:true;hit=>{root.action("page","0");}}
+                        }
+                        if root.desktop: Caption {height:22px;caption:root.scope; color:root.mode==3 ? Colors.minus : Colors.accent;}
                         OrderFields {
                             gear <=> root.gear; quantity <=> root.quantity;
                             limit-price <=> root.limit-price; tp <=> root.tp; sl <=> root.sl;
@@ -599,125 +664,185 @@ export component MainWindow inherits Window {
                             scope: root.scope; available: root.available;
                             action(key,arg)=>{root.action(key,arg);}
                         }
+                        if root.desktop && !root.depth-column: DepthBook {
+                            height:clamp(root.work-height - 435px,150px,188px); levels:root.levels; bids:root.bid-sizes; asks:root.ask-sizes;
+                        }
+                        if root.desktop && root.depth-column: Rectangle {
+                            height:132px; border-radius:10px; background:Colors.panel;
+                            VerticalLayout {
+                                padding:13px; spacing:4px;
+                                HorizontalLayout {
+                                    height:27px;
+                                    Label {caption:"账户权益";font-weight:700;}
+                                    Caption {caption:root.unit; horizontal-alignment:right;}
+                                }
+                                Label {caption:root.equity; font-size:23px; font-weight:700;}
+                                HorizontalLayout {
+                                    Caption {caption:"可用";} Label {caption:root.card-free;horizontal-alignment:right;}
+                                }
+                                HorizontalLayout {
+                                    Caption {caption:"浮盈";} Label {caption:root.pnl;horizontal-alignment:right;color:root.profit ? Colors.plus : Colors.minus;}
+                                }
+                            }
+                            TouchArea {mouse-cursor:pointer;clicked=>{Editing.finish();root.action("valuation","open");}}
+                        }
                     }
                 }
             }
             if root.page==4: ScrollView {
                 vertical-stretch: 1;
-                VerticalLayout {
-                    spacing: 10px;
-                    Label {caption:"语言"; font-weight:700; height:25px;}
-                    HorizontalLayout {
-                        height: 40px; spacing:4px;
-                        for language[i] in ["中文","English","日本語","한국어"]: Btn {
-                            title: language; active: i == root.language;
-                            hit => {root.action("language", i);}
-                        }
-                    }
-                    HorizontalLayout {
-                        height:36px;spacing:4px;
-                        Label {caption:"权益显示";font-weight:700;}
-                        for unit[i] in ["USDT","USD","CNY"]: Btn {title:unit;active:i==root.currency;hit=>{root.action("currency",i);}}
-                    }
-                    if root.rate-hint!="": Caption {height:22px;caption:root.rate-hint;}
-                    if root.currency==2: Caption {height:28px;caption:"ExchangeRate-API · " + Locale.translate("仅供显示，交易仍以 USDT 计价",root.language);wrap:word-wrap;}
-                    Btn {height:40px;title:"AI 分析与模型配置";active:true;hit=>{root.action("ai-open","1");}}
-                    Btn {height:40px;title:"远程控制";active:root.rc-active;hit=>{root.action("rc-open","");}}
-                    Label { caption: "数据与交易模式"; font-size: 17px; font-weight: 700; height: 38px; }
-                    Btn { height:44px; title: root.mode==0 ? "本地模拟 · 已启用" : root.mode==1 ? "退出服务器账户" : "退出当前会话，回到本地模拟"; active: root.mode==0; hit=>{root.action("local","");} }
-                    if root.mode==0: VerticalLayout {
-                        spacing: 8px;
+                content-height: settings.height;
+                settings := Rectangle {
+                    property <bool> split: root.desktop && pane.width>=755px;
+                    property <length> settings-gap: self.split ? 36px : 0px;
+                    property <length> panel-size: self.split ? (self.width - self.settings-gap)/2 : self.width;
+                    width: root.desktop ? min(pane.width - 24px,1340px) : pane.width;
+                    x: (pane.width - self.width)/2;
+                    height: max(storage.y + storage.height, account.y + account.height) + 10px;
+                    if settings.split: Rectangle { x:settings.width/2; width:1px; background:Colors.line; }
+                    prefs := VerticalLayout {
+                        x:0px; y:0px; width:settings.panel-size; height:self.preferred-height;
+                        spacing: 10px;
+                        if settings.split: Label {caption:"偏好设置"; font-size:17px; font-weight:700; height:38px;}
+                        Label {caption:"语言"; font-weight:700; height:25px;}
                         HorizontalLayout {
-                            height: 40px; spacing: 4px;
-                            for title[i] in ["服务器","OKX 模拟","OKX 实盘"]: Btn {title:title; active:root.login-mode==i+1; danger:i==2;blocked:root.busy;hit=>{root.action("login-mode",i+1);}}
-                        }
-                        if root.login-mode==1: VerticalLayout {
-                            spacing:6px;
-                            Field {value<=>root.host;hint:"https://api.example.com/api/v1";}
-                            HorizontalLayout {height:34px;spacing:4px;
-                                Btn {title:"测试连接";blocked:root.busy;hit=>{root.action("test-host","");}}
-                                Btn {title:"清空地址";bare:true;blocked:root.busy;hit=>{root.action("clear-host","");}}
-                                Btn {title:"游客登录";blocked:root.busy;hit=>{root.action("guest","");}}
-                            }
-                            HorizontalLayout {height:34px;spacing:3px;
-                                for op[i] in ["登录","注册","验证邮箱"]: Btn {title:op;active:root.auth-step==i;blocked:root.busy;hit=>{root.action("auth-step",i);}}
-                            }
-                            HorizontalLayout {height:34px;spacing:3px;
-                                for op[i] in ["找回密码","重置密码"]: Btn {title:op;active:root.auth-step==i+3;bare:true;blocked:root.busy;hit=>{root.action("auth-step",i+3);}}
+                            height: 40px; spacing:4px;
+                            for language[i] in ["中文","English","日本語","한국어"]: Btn {
+                                title: language; active: i == root.language;
+                                hit => {root.action("language", i);}
                             }
                         }
-                        if root.auth-step!=2 && root.auth-step!=4: Field {value<=>root.login;hint:root.login-mode==1 ? "邮箱" : "API Key"; secret:root.login-mode!=1;}
-                        if root.auth-step!=2 && root.auth-step!=3: Field {value<=>root.secret;hint:root.login-mode!=1 ? "Secret" : root.auth-step==4 ? "新密码" : "密码"; secret:true;}
-                        if root.auth-step==0 || root.auth-step==2 || root.auth-step==4: Field {value<=>root.code;hint:root.login-mode!=1 ? "Passphrase" : root.auth-step==0 ? "两步验证码（可选）" : "邮件中的令牌或链接"; secret:true;}
-                        Caption {height:52px;wrap:word-wrap;caption:root.login-mode==1 ? "仅连接你信任的服务器。登录信息只在本次会话中使用。" : "密钥只用于本机签名，退出后清除。请勿启用提现权限。交易仅支持 OKX 单向持仓。"; }
-                        Btn {height:43px;blocked:root.busy; title:root.busy ? "连接中…" : root.login-mode==3 ? "连接实盘账户" : ["连接账户","注册","验证邮箱","发送重置邮件","重置密码"][root.auth-step]; primary:true;danger:root.login-mode==3;hit=>{root.action(root.auth-step==0 ? "connect" : "submit-form","");}}
+                        HorizontalLayout {
+                            height:36px;spacing:4px;
+                            Label {caption:"权益显示";font-weight:700;}
+                            for unit[i] in ["USDT","USD","CNY"]: Btn {title:unit;active:i==root.currency;hit=>{root.action("currency",i);}}
+                        }
+                        if root.rate-hint!="": Caption {height:22px;caption:root.rate-hint;}
+                        if root.currency==2: Caption {height:28px;caption:"ExchangeRate-API · " + Locale.translate("仅供显示，交易仍以 USDT 计价",root.language);wrap:word-wrap;}
+                        Btn {height:40px;title:"AI 分析与模型配置";active:true;hit=>{root.action("ai-open","1");}}
+                        Btn {height:40px;title:"远程控制";active:root.rc-active;hit=>{root.action("rc-open","");}}
                     }
-                    if root.mode==1: VerticalLayout {
-                        spacing:8px;
-                        Caption {height:20px;literal:true;caption:root.host;}
-                        HorizontalLayout {height:40px;spacing:4px;
-                            Btn {title:"账户安全";active:root.panel==4;blocked:root.busy;hit=>{root.action("profile","");}}
-                            Btn {title:root.unread<0 ? "通知" : "未读  " + root.unread;active:root.panel==1;blocked:root.busy;hit=>{root.action("inbox","");}}
-                        }
-                        HorizontalLayout {height:40px;spacing:4px;
-                            Btn {title:"资金流水";active:root.panel==2;blocked:root.busy;hit=>{root.action("ledger","");}}
-                            Btn {title:"风险事件";active:root.panel==3;blocked:root.busy;hit=>{root.action("events","");}}
-                        }
-                        if root.panel!=0: HorizontalLayout {height:35px;spacing:5px;
-                            if root.panel==1: Btn {title:"全部已读";blocked:root.busy || root.unread==0;hit=>{root.action("read-all","");}}
-                            Btn {title:"收起";bare:true;hit=>{root.action("close-center","");}}
-                        }
-                        if root.panel==4: VerticalLayout {
-                            spacing:7px;
-                            Label {height:24px;literal:true;caption:root.profile;font-weight:700;}
-                            Caption {height:24px;caption:root.guest ? "游客账户" : root.verified ? "邮箱已验证" : "邮箱未验证";}
-                            if !root.guest && !root.verified: Btn {height:40px;title:"重发验证邮件";blocked:root.busy;hit=>{root.action("resend","");}}
-                            if !root.guest && !root.two-factor && root.setup-secret=="": Btn {height:40px;title:"设置两步验证";blocked:root.busy;hit=>{root.action("setup","");}}
-                            if root.setup-secret!="": VerticalLayout {
-                                Caption {height:46px;wrap:word-wrap;caption:"在验证器中手动输入密钥。两分钟后隐藏，请勿分享。";}
-                                Label {height:60px;wrap:char-wrap;literal:true;caption:root.setup-secret;color:Colors.accent;}
+                    account := VerticalLayout {
+                        x: settings.split ? settings.panel-size + settings.settings-gap : 0px;
+                        y: settings.split ? 0px : prefs.height + 10px;
+                        width:settings.panel-size; height:self.preferred-height;
+                        spacing:10px;
+                        Label { caption: "数据与交易模式"; font-size: 17px; font-weight: 700; height: 38px; }
+                        Btn { height:44px; title: root.mode==0 ? "本地模拟 · 已启用" : root.mode==1 ? "退出服务器账户" : "退出当前会话，回到本地模拟"; active: root.mode==0; hit=>{root.action("local","");} }
+                        if root.mode==0: VerticalLayout {
+                            spacing: 8px;
+                            HorizontalLayout {
+                                height: 40px; spacing: 4px;
+                                for title[i] in ["服务器","OKX 模拟","OKX 实盘"]: Btn {title:title; active:root.login-mode==i+1; danger:i==2;blocked:root.busy;hit=>{root.action("login-mode",i+1);}}
                             }
-                            if !root.guest && (root.two-factor || root.setup-secret!=""): VerticalLayout {
-                                spacing:7px;
-                                Field {value<=>root.code;secret:true;hint:"动态验证码";}
-                                Btn {height:42px;title:root.two-factor ? "停用两步验证" : "启用两步验证";danger:root.two-factor;blocked:root.busy;hit=>{root.action(root.two-factor ? "disable" : "enable","");}}
-                            }
-                        }
-                        if root.panel>0 && root.panel<4: VerticalLayout {
-                            spacing:8px;
-                            if root.records.length==0: Caption {height:36px;caption:"暂无记录";}
-                            for rec in root.records: VerticalLayout {
-                                spacing:3px;
-                                Rectangle {height:1px;background:Colors.line;}
-                                Label {caption:rec.name;literal:root.panel==1;font-weight:700;wrap:word-wrap;min-height:24px;}
-                                Caption {caption:rec.meta;literal:true;height:20px;}
-                                Label {caption:rec.detail;literal:root.panel==1;wrap:word-wrap;min-height:24px;}
-                                HorizontalLayout {height:35px;spacing:4px;
-                                    Caption {caption:rec.value;literal:true;color:rec.up ? Colors.accent : Colors.dim;}
-                                    if rec.up: Btn {title:"标为已读";width:110px;blocked:root.busy;hit=>{root.action("read",rec.key);}}
+                            if root.login-mode==1: VerticalLayout {
+                                spacing:6px;
+                                Field {value<=>root.host;hint:"https://api.example.com/api/v1";}
+                                HorizontalLayout {height:34px;spacing:4px;
+                                    Btn {title:"测试连接";blocked:root.busy;hit=>{root.action("test-host","");}}
+                                    Btn {title:"清空地址";bare:true;blocked:root.busy;hit=>{root.action("clear-host","");}}
+                                    Btn {title:"游客登录";blocked:root.busy;hit=>{root.action("guest","");}}
+                                }
+                                HorizontalLayout {height:34px;spacing:3px;
+                                    for op[i] in ["登录","注册","验证邮箱"]: Btn {title:op;active:root.auth-step==i;blocked:root.busy;hit=>{root.action("auth-step",i);}}
+                                }
+                                HorizontalLayout {height:34px;spacing:3px;
+                                    for op[i] in ["找回密码","重置密码"]: Btn {title:op;active:root.auth-step==i+3;bare:true;blocked:root.busy;hit=>{root.action("auth-step",i+3);}}
                                 }
                             }
+                            if root.auth-step!=2 && root.auth-step!=4: Field {value<=>root.login;hint:root.login-mode==1 ? "邮箱" : "API Key"; secret:root.login-mode!=1;}
+                            if root.auth-step!=2 && root.auth-step!=3: Field {value<=>root.secret;hint:root.login-mode!=1 ? "Secret" : root.auth-step==4 ? "新密码" : "密码"; secret:true;}
+                            if root.auth-step==0 || root.auth-step==2 || root.auth-step==4: Field {value<=>root.code;hint:root.login-mode!=1 ? "Passphrase" : root.auth-step==0 ? "两步验证码（可选）" : "邮件中的令牌或链接"; secret:true;}
+                            Caption {height:52px;wrap:word-wrap;caption:root.login-mode==1 ? "仅连接你信任的服务器。登录信息只在本次会话中使用。" : "密钥只用于本机签名，退出后清除。请勿启用提现权限。交易仅支持 OKX 单向持仓。"; }
+                            Btn {height:43px;blocked:root.busy; title:root.busy ? "连接中…" : root.login-mode==3 ? "连接实盘账户" : ["连接账户","注册","验证邮箱","发送重置邮件","重置密码"][root.auth-step]; primary:true;danger:root.login-mode==3;hit=>{root.action(root.auth-step==0 ? "connect" : "submit-form","");}}
                         }
-                        if root.panel==0: Btn {height:41px;title:"重置服务器模拟盘";danger:true;blocked:root.busy;hit=>{root.action("server-reset","");}}
+                        if root.mode==1: VerticalLayout {
+                            spacing:8px;
+                            Caption {height:20px;literal:true;caption:root.host;}
+                            HorizontalLayout {height:40px;spacing:4px;
+                                Btn {title:"账户安全";active:root.panel==4;blocked:root.busy;hit=>{root.action("profile","");}}
+                                Btn {title:root.unread<0 ? "通知" : "未读  " + root.unread;active:root.panel==1;blocked:root.busy;hit=>{root.action("inbox","");}}
+                            }
+                            HorizontalLayout {height:40px;spacing:4px;
+                                Btn {title:"资金流水";active:root.panel==2;blocked:root.busy;hit=>{root.action("ledger","");}}
+                                Btn {title:"风险事件";active:root.panel==3;blocked:root.busy;hit=>{root.action("events","");}}
+                            }
+                            if root.panel!=0: HorizontalLayout {height:35px;spacing:5px;
+                                if root.panel==1: Btn {title:"全部已读";blocked:root.busy || root.unread==0;hit=>{root.action("read-all","");}}
+                                Btn {title:"收起";bare:true;hit=>{root.action("close-center","");}}
+                            }
+                            if root.panel==4: VerticalLayout {
+                                spacing:7px;
+                                Label {height:24px;literal:true;caption:root.profile;font-weight:700;}
+                                Caption {height:24px;caption:root.guest ? "游客账户" : root.verified ? "邮箱已验证" : "邮箱未验证";}
+                                if !root.guest && !root.verified: Btn {height:40px;title:"重发验证邮件";blocked:root.busy;hit=>{root.action("resend","");}}
+                                if !root.guest && !root.two-factor && root.setup-secret=="": Btn {height:40px;title:"设置两步验证";blocked:root.busy;hit=>{root.action("setup","");}}
+                                if root.setup-secret!="": VerticalLayout {
+                                    Caption {height:46px;wrap:word-wrap;caption:"在验证器中手动输入密钥。两分钟后隐藏，请勿分享。";}
+                                    Label {height:60px;wrap:char-wrap;literal:true;caption:root.setup-secret;color:Colors.accent;}
+                                }
+                                if !root.guest && (root.two-factor || root.setup-secret!=""): VerticalLayout {
+                                    spacing:7px;
+                                    Field {value<=>root.code;secret:true;hint:"动态验证码";}
+                                    Btn {height:42px;title:root.two-factor ? "停用两步验证" : "启用两步验证";danger:root.two-factor;blocked:root.busy;hit=>{root.action(root.two-factor ? "disable" : "enable","");}}
+                                }
+                            }
+                            if root.panel>0 && root.panel<4: VerticalLayout {
+                                spacing:8px;
+                                if root.records.length==0: Caption {height:36px;caption:"暂无记录";}
+                                for rec in root.records: VerticalLayout {
+                                    spacing:3px;
+                                    Rectangle {height:1px;background:Colors.line;}
+                                    Label {caption:rec.name;literal:root.panel==1;font-weight:700;wrap:word-wrap;min-height:24px;}
+                                    Caption {caption:rec.meta;literal:true;height:20px;}
+                                    Label {caption:rec.detail;literal:root.panel==1;wrap:word-wrap;min-height:24px;}
+                                    HorizontalLayout {height:35px;spacing:4px;
+                                        Caption {caption:rec.value;literal:true;color:rec.up ? Colors.accent : Colors.dim;}
+                                        if rec.up: Btn {title:"标为已读";width:110px;blocked:root.busy;hit=>{root.action("read",rec.key);}}
+                                    }
+                                }
+                            }
+                            if root.panel==0: Btn {height:41px;title:"重置服务器模拟盘";danger:true;blocked:root.busy;hit=>{root.action("server-reset","");}}
+                        }
                     }
-                    Label {height: 34px; caption:"本地数据";font-weight:700;}
-                    Caption {height: 22px; caption: root.backup;}
-                    HorizontalLayout {
-                        height: 41px; spacing: 6px;
-                        Btn {title:"立即备份";hit=>{root.action("backup","");}}
-                        Btn {title:"恢复备份";hit=>{root.action("snapshots","");}}
-                        Btn {title:"重置模拟盘";danger:true;hit=>{root.action("reset","");}}
+                    storage := VerticalLayout {
+                        x:0px; y:settings.split ? prefs.height + 18px : account.y + account.height + 10px;
+                        width:settings.panel-size; height:self.preferred-height; spacing:10px;
+                        Label {height: 34px; caption:"本地数据";font-weight:700;}
+                        Caption {height: 22px; caption: root.backup;}
+                        HorizontalLayout {
+                            height: 41px; spacing: 6px;
+                            Btn {title:"立即备份";hit=>{root.action("backup","");}}
+                            Btn {title:"恢复备份";hit=>{root.action("snapshots","");}}
+                            Btn {title:"重置模拟盘";danger:true;hit=>{root.action("reset","");}}
+                        }
+                        Btn {height:44px;title:root.light ? "切换为深色外观" : "切换为浅色外观";hit=>{root.action("theme","");}}
+                        Btn {height:40px;title:"字体许可";bare:true;hit=>{root.show-license=true;}}
+                        Caption {height: 65px;wrap:word-wrap;caption:"OKX Native  2.0.0 α6    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
                     }
-                    Btn {height:44px;title:root.light ? "切换为深色外观" : "切换为浅色外观";hit=>{root.action("theme","");}}
-                    Btn {height:40px;title:"字体许可";bare:true;hit=>{root.show-license=true;}}
-                    Caption {height: 65px;wrap:word-wrap;caption:"OKX Native  2.0.0 α5    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
                 }
             }
             if root.flash!="": Rectangle { height: 44px; border-radius:8px; background: Colors.line;
                 Label { x:8px; width:parent.width - 16px; caption:root.flash; wrap:word-wrap; font-size:12px; }
                 TouchArea {clicked=>{root.action("dismiss","");}}
             }
-            HorizontalLayout {
+            if root.desktop: Rectangle {
+                height: 34px;
+                Rectangle { y:0px; height: 1px; background: Colors.line; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle { y: 14px; width: 7px; height: 7px; border-radius: 4px; background: root.connected ? Colors.plus : #e6ad5c; }
+                    Caption { caption: root.status; font-size:12px; }
+                    if pane.width >= 900px: Caption { width: 76px; caption:"资产估值"; horizontal-alignment:right; }
+                    Label { width: min(180px,pane.width*0.18); caption:root.equity+" "+root.unit; font-weight:700; }
+                    Caption { width: 57px; caption:"可用"; horizontal-alignment:right; }
+                    Label { width: min(146px,pane.width*0.15); caption:root.card-free; }
+                    Caption { width: 57px; caption:"浮盈"; horizontal-alignment:right; }
+                    Label { width: min(136px,pane.width*0.14); caption:root.pnl; color:root.profit ? Colors.plus : Colors.minus; }
+                }
+                TouchArea { mouse-cursor:pointer; clicked=>{Editing.finish();root.action("valuation","open");} }
+            }
+            if !root.desktop: HorizontalLayout {
                 height: 47px; spacing: 3px;
                 for title[i] in ["行情","交易","持仓","资产","设置"]: Btn {title:title;active:i==root.page;bare:true;size:root.language==1 ? (pane.width < 330px ? 10px : 12px) : 14px;hit=>{root.action("page",i);}}
             }
@@ -726,7 +851,7 @@ export component MainWindow inherits Window {
     if root.ai-open: Rectangle {
         background:Colors.bg;
         if root.wide:Rectangle {
-            width:root.left-col;x:pane.x;y:pane.y;height:pane.height;
+            width:root.desktop ? root.left-col + root.nav-width : root.left-col;x:root.desktop ? root.left-pad - root.nav-width : pane.x;y:pane.y;height:pane.height;
             VerticalLayout {
                 spacing:12px;
                 HorizontalLayout {
@@ -735,7 +860,7 @@ export component MainWindow inherits Window {
                     Label {caption:root.price;literal:true;color:root.rising ? Colors.plus : Colors.minus;font-size:20px;horizontal-alignment:right;}
                 }
                 Caption {height:23px;caption:root.sources[root.source]+"   ·   "+root.times[root.period]+"   ·   "+root.change;literal:true;}
-                if root.chart.width>0: Image {height:min(250px,pane.height*0.39);source:root.chart;image-fit:contain;}
+                if root.chart.width>0: Image {height:root.desktop ? pane.height*0.48 : min(250px,pane.height*0.39);source:root.chart;image-fit:contain;}
                 Caption {height:32px;wrap:word-wrap;literal:true;caption:root.chart-info;}
                 Rectangle {height:1px;background:Colors.line;}
                 Caption {height:22px;caption:root.status;}
@@ -922,7 +1047,7 @@ export component MainWindow inherits Window {
         background:Colors.bg;
         TouchArea {clicked=>{Editing.finish();}}
         VerticalLayout {
-            width:min(640px,pane.width); x:pane.x + (pane.width - self.width)/2;
+            width:min(root.desktop ? 820px : 640px,pane.width); x:root.desktop ? (root.width - self.width)/2 : pane.x + (pane.width - self.width)/2;
             y:pane.y; height:pane.height; spacing:8px;
             HorizontalLayout {
                 height:40px;spacing:6px;

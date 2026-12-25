@@ -402,3 +402,15 @@ API Key（编辑时留空沿用）	API key (leave blank to keep)	API キー（�
 全部平仓	Close all	全決済	전체 청산
 切断	Cut off	遮断	차단
 远程	Remote	遠隔	원격
+交易对	Market	銘柄	종목
+操作	Actions	操作	작업
+管理	Manage	管理	관리
+变动	Change	変動	변동
+明细	Details	明細	내역
+时间	Time	時刻	시간
+类型	Type	種別	유형
+盘口	Order book	板情報	호가창
+等待盘口数据	Waiting for depth	板情報を待っています	호가 대기 중
+方向与数量	Side / Size	売買・数量	방향 / 수량
+资产估值	Equity	資産評価額	자산 평가액
+偏好设置	Preferences	環境設定	환경 설정

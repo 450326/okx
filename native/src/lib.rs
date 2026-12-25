@@ -35,6 +35,10 @@ fn android_main(app: slint::android::AndroidApp) {
 pub fn run(dir: Option<std::path::PathBuf>) -> Result<(), slint::PlatformError> {
     use std::{cell::RefCell, rc::Rc};
     let ui = MainWindow::new()?;
+    ui.set_desktop(cfg!(any(target_os = "windows", target_os = "linux")));
+    if ui.get_desktop() {
+        ui.window().set_maximized(true);
+    }
     input::setup(&ui);
     ui.global::<Locale>()
         .on_translate(|s, id| language::translate(&s, id).into());

@@ -44,6 +44,25 @@ pub fn draw(
     let end = data.len().saturating_sub(offset);
     let start = end.saturating_sub(count);
     let bars = &data[start..end];
+    if ui.get_desktop() {
+        // Keep the crosshair tied to the visible slice, including after pan and zoom.
+        ui.set_candle_labels(slint::ModelRc::new(slint::VecModel::from(
+            bars.iter()
+                .map(|bar| {
+                    format!(
+                        "{}    O {}    H {}    L {}    C {}    V {}",
+                        time_label(bar.ts),
+                        price(bar.open),
+                        price(bar.high),
+                        price(bar.low),
+                        price(bar.close),
+                        price(bar.volume)
+                    )
+                    .into()
+                })
+                .collect::<Vec<slint::SharedString>>(),
+        )));
+    }
     let Some(last) = bars.last() else {
         ui.set_chart(Image::default());
         ui.set_chart_info("等待 K 线数据".into());
@@ -63,6 +82,16 @@ pub fn draw(
             hi = hi.max(v);
             lo = lo.min(v);
         }
+    }
+    if ui.get_desktop() {
+        let times: Vec<slint::SharedString> = [0, bars.len() / 2, bars.len() - 1]
+            .map(|i| time_label(bars[i].ts).into())
+            .to_vec();
+        ui.set_axis_times(slint::ModelRc::new(slint::VecModel::from(times)));
+        let ticks: Vec<slint::SharedString> = (1..4)
+            .map(|i| price(hi - (hi - lo) * f64::from(i) / 4.).into())
+            .collect();
+        ui.set_axis_labels(slint::ModelRc::new(slint::VecModel::from(ticks)));
     }
     ui.set_chart_top(hi.to_string().into());
     ui.set_chart_bottom(lo.to_string().into());

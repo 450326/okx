@@ -1,0 +1,104 @@
+export global Editing {
+    in-out property <int> revision;
+    in-out property <string> focused;
+    in property <bool> use-pad;
+    in-out property <bool> desktop;
+    callback number(string, string);
+    public function finish() { self.focused = ""; self.revision += 1; }
+}
+
+export struct Row { key: string, name: string, meta: string, value: string, detail: string, up: bool, flag: bool }
+export global Colors {
+    in-out property <bool> light;
+    out property <color> bg: light ? #f4f6f9 : #0d1016;
+    out property <color> panel: light ? #ffffff : #12171f;
+    out property <color> card: light ? #ffffff : #171c24;
+    out property <color> line: light ? #dce2eb : #262d38;
+    out property <color> ink: light ? #121823 : #f1f5fa;
+    out property <color> dim: light ? #556378 : #93a2b6;
+    out property <color> plus: light ? #007b55 : #32db9e;
+    out property <color> minus: light ? #c02e4c : #ff687d;
+    out property <color> accent: light ? #016f59 : #67f1b5;
+}
+export global Locale {
+    in-out property <int> language;
+    pure callback translate(string, int) -> string;
+}
+export component Label inherits Text {
+    in property <string> caption;
+    in property <bool> literal;
+    text: root.literal || Locale.language == 0 ? root.caption : Locale.translate(root.caption, Locale.language);
+    color: Colors.ink;
+    font-size: 13px;
+    overflow: elide;
+    vertical-alignment: center;
+}
+export component Caption inherits Label { color: Colors.dim; font-size: 11px; }
+export component Btn inherits Rectangle {
+    in property <string> title;
+    in property <bool> active;
+    in property <bool> primary;
+    in property <bool> danger;
+    in property <bool> blocked;
+    opacity: root.blocked ? 0.48 : 1;
+    in property <bool> bare;
+    in property <length> size: 13px;
+    callback hit();
+    min-width: 16px;
+    preferred-height: 38px;
+    border-radius: 8px;
+    background: box.pressed ? Colors.line : box.has-hover && !root.blocked && !primary && !active ? Colors.line : primary ? (danger ? Colors.minus : Colors.accent) : active ? Colors.line : bare ? transparent : Colors.card;
+    Label {
+        x: 2px; width: parent.width - 4px;
+        caption: root.title;
+        font-size: root.size;
+        font-weight: root.active || root.primary ? 700 : 500;
+        color: root.primary ? (Colors.light ? white : #0c1415) : root.danger ? Colors.minus : root.active ? Colors.accent : root.bare ? Colors.dim : Colors.ink;
+        horizontal-alignment: center;
+    }
+    box := TouchArea { mouse-cursor: pointer; clicked => { if (!root.blocked) { Editing.finish(); root.hit(); } } }
+}
+export component Field inherits Rectangle {
+    in-out property <string> value <=> edit.text;
+    in property <string> hint;
+    in property <bool> secret;
+    in property <string> pad;
+    in property <bool> multiline;
+    property <bool> numeric: root.pad != "";
+    property <bool> show-hint: Editing.desktop && root.numeric && root.value!="" && root.width>=115px;
+    property <int> revision: Editing.revision;
+    changed revision => { if (edit.has-focus) { edit.clear-focus(); } }
+    height: root.multiline ? 85px : 43px;
+    min-width: 30px;
+    background: Colors.card;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: edit.has-focus ? Colors.accent : Colors.line;
+    if root.value == "": Caption { x: 11px; width: edit.width; caption: root.hint; font-size: 13px; }
+    if root.show-hint: Caption {
+        x:11px; y:3px; height:15px; width:parent.width - 22px; font-size:10px; caption:root.hint;
+        TouchArea { mouse-cursor:text; clicked=>{edit.focus();} }
+    }
+    edit := TextInput {
+        x: 11px; y: root.show-hint ? 14px : 0px;
+        width: parent.width - (edit.has-focus && !root.numeric && !Editing.desktop ? 82px : 22px);
+        height: parent.height - self.y;
+        changed has-focus => {
+            if self.has-focus { Editing.focused = root.hint; }
+            else if Editing.focused == root.hint { Editing.focused = ""; }
+        }
+        accepted => { Editing.finish(); self.clear-focus(); }
+        vertical-alignment: center; color: Colors.ink; font-size: 14px;
+        single-line: !root.multiline;
+        wrap: root.multiline ? word-wrap : no-wrap;
+        input-type: root.secret ? password : root.numeric ? decimal : text;
+        read-only: root.numeric && Editing.use-pad;
+    }
+    if edit.has-focus && !root.numeric && !Editing.desktop: Btn {
+        x: parent.width - 64px; y: 2px; width: 62px; height: parent.height - 4px;
+        title: "完成"; active: true; hit => { edit.clear-focus(); }
+    }
+    if root.numeric && Editing.use-pad: TouchArea {
+        clicked => { Editing.finish(); Editing.number(root.pad, root.value); }
+    }
+}

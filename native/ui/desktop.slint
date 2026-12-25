@@ -1,0 +1,180 @@
+import { ListView } from "std-widgets.slint";
+import { Editing, Locale, Row, Colors, Label, Caption, Btn } from "controls.slint";
+
+component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <bool> active;
+    callback hit();
+    height: 42px;
+    border-radius: 8px;
+    background: root.active ? Colors.accent.transparentize(0.88) : nav-touch.has-hover ? Colors.line : transparent;
+    accessible-role: button;
+    accessible-label: Locale.translate(root.title, Locale.language);
+    accessible-action-default => { Editing.finish(); root.hit(); }
+    HorizontalLayout {
+        padding-left: root.width > 100px ? 13px : 5px; spacing: 10px;
+        if root.width > 100px: Image {
+            width: 19px; height: 19px; y: (parent.height - self.height)/2;
+            source: root.icon; colorize: root.active ? Colors.accent : Colors.dim;
+        }
+        Label {
+            caption: root.title; font-weight: root.active ? 700 : 500;
+            color: root.active ? Colors.accent : Colors.ink;
+            font-size: root.width > 125px ? 14px : 12px;
+            horizontal-alignment: root.width > 100px ? left : center;
+        }
+    }
+    nav-touch := TouchArea { mouse-cursor:pointer; clicked => { Editing.finish(); root.hit(); } }
+}
+
+export component DesktopNav inherits Rectangle {
+    in property <int> page;
+    in property <bool> online;
+    callback action(string, string);
+    background: Colors.panel;
+    Rectangle { x: parent.width - 1px; width: 1px; background: Colors.line; }
+    VerticalLayout {
+        padding: 10px; spacing: 5px;
+        HorizontalLayout {
+            padding-left: 6px; height: 50px; spacing: 10px;
+            Rectangle {
+                width: 29px; height: 29px; y: 10px; border-radius: 9px; background: Colors.accent;
+                HorizontalLayout { padding: 6px; spacing: 3px;
+                    for h in [8,16,11]: Rectangle { y: (parent.height - self.height)/2; width: 3px; height: h * 1px; background: Colors.bg; border-radius: 2px; }
+                }
+            }
+            Label { caption: root.width >= 145px ? "OKX Native" : "OKX"; font-size: 16px; font-weight: 700; }
+        }
+        Rectangle { height: 9px; }
+        for title[i] in ["行情","交易","持仓","资产"]: NavItem {
+            title: title; active: root.page == i;
+            icon: [@image-url("icons/markets.svg"), @image-url("icons/trade.svg"), @image-url("icons/positions.svg"), @image-url("icons/assets.svg")][i];
+            hit => { root.action("page",i); }
+        }
+        Rectangle { height: 29px; Rectangle { height: 1px; y: 14px; background: Colors.line; } }
+        NavItem { title: "AI 分析"; icon: @image-url("icons/ai.svg"); hit => { root.action("ai-open","0"); } }
+        NavItem { title: "远程控制"; icon: @image-url("icons/remote.svg"); active: root.online; hit => { root.action("rc-open",""); } }
+        Rectangle { vertical-stretch: 1; }
+        NavItem { title: "设置"; icon: @image-url("icons/settings.svg"); active: root.page == 4; hit => { root.action("page","4"); } }
+    }
+}
+
+// The same account rows and confirmation handler serve the trading dock and the full account view.
+export component AccountGrid inherits Rectangle {
+    in property <[Row]> rows;
+    in property <int> tab;
+    in property <bool> dock;
+    in property <bool> activity;
+    in property <bool> local;
+    property <bool> ledger: root.history && root.local;
+    callback action(string,string);
+    property <bool> history: root.activity || root.tab == 2;
+    property <bool> tight: root.width < 620px;
+    property <length> name-width: root.width * (root.tight ? 0.34 : 0.23);
+    property <length> value-width: root.width * (root.tight ? 0.23 : 0.16);
+    background: Colors.panel; border-radius: 10px;
+    VerticalLayout {
+        padding: 10px; spacing: 4px;
+        if root.dock: HorizontalLayout {
+            height: 32px; spacing: 4px;
+            for title[i] in ["当前持仓","挂单","历史记录"]: Btn {
+                title: title; width: min(106px, root.width * 0.24); active: i == root.tab; bare: true;
+                hit => { root.action("tab",i); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Btn { title: "持仓"; width: 62px; bare: true; size: 12px; hit => { root.action("page","2"); } }
+        }
+        HorizontalLayout {
+            height: 23px; spacing: 7px; padding-right: 12px; padding-left: 6px;
+            Caption { width: root.name-width; caption: "交易对"; }
+            Caption { caption: root.ledger ? "类型" : "方向与数量"; }
+            if !root.tight: Caption { width: root.width*0.21; caption: root.ledger ? "时间" : "明细"; }
+            Caption { width: root.value-width; caption: root.ledger ? "变动" : !root.history && root.tab == 0 ? "浮盈" : "委托价格"; horizontal-alignment:right; }
+            if !root.history && !root.tight: Caption { width: 104px; caption:"操作"; horizontal-alignment:center; }
+        }
+        Rectangle { height: 1px; background: Colors.line; }
+        Rectangle {
+            vertical-stretch: 1;
+            if root.rows.length == 0: Caption { caption:"暂无记录"; horizontal-alignment:center; font-size:13px; }
+            ListView {
+                property <int> current: root.tab;
+                changed current => { self.content-y = 0px; }
+                for row in root.rows: Rectangle {
+                    height: root.tight ? 47px : root.dock ? 37px : 46px;
+                    background: hit.has-hover && !root.history ? Colors.line : transparent;
+                    hit := TouchArea {
+                        enabled: !root.history; mouse-cursor: pointer;
+                        clicked => { Editing.finish(); root.action("select",row.key); }
+                    }
+                    HorizontalLayout {
+                        padding-left: 6px; padding-right: 4px; spacing: 7px;
+                        Label { caption:row.name; literal:true; font-weight:700; width:root.name-width; }
+                        VerticalLayout {
+                            padding-top: 4px; padding-bottom: 4px;
+                            Label { caption:row.meta; }
+                            if root.tight: Caption { caption:row.detail; }
+                        }
+                        if !root.tight: Label { width:root.width*0.21; caption:row.detail; color:Colors.dim; }
+                        Label { width:root.value-width; caption:row.value; horizontal-alignment:right; font-weight:650; color:row.up ? Colors.plus : Colors.minus; }
+                        if !root.history && !root.tight: Btn {
+                            width:104px; height:30px; y:(parent.height - self.height)/2;
+                            title:root.tab == 0 ? "管理" : "撤销委托"; size:12px;
+                            hit => { root.action("select",row.key); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component DepthLine inherits Rectangle {
+    in property <Row> line;
+    in property <float> ratio;
+    in property <bool> bid;
+    property <color> ink: root.bid ? Colors.plus : Colors.minus;
+    Rectangle { width:parent.width * root.ratio; x:parent.width - self.width; background:root.ink.transparentize(0.89); }
+    HorizontalLayout {
+        padding-left: 4px; padding-right: 4px; spacing: 4px;
+        Label { caption:root.bid ? root.line.name : root.line.value; color:root.ink; font-size:12px; }
+        Label { caption:root.bid ? root.line.meta : root.line.detail; horizontal-alignment:right; font-size:12px; }
+    }
+}
+
+export component DepthBook inherits Rectangle {
+    in property <[Row]> levels;
+    in property <[float]> bids;
+    in property <[float]> asks;
+    in property <string> price;
+    in property <bool> rising;
+    in property <bool> stacked;
+    background: Colors.panel; border-radius: 10px; clip: true;
+    VerticalLayout {
+        padding: 10px; spacing: 2px;
+        HorizontalLayout {
+            height: 24px;
+            if root.stacked: Label { caption:"盘口"; font-weight:700; }
+            if root.stacked: Caption { caption:"数量"; horizontal-alignment:right; }
+            if !root.stacked: Caption { caption:"买盘 / 数量"; }
+            if !root.stacked: Caption { caption:"卖盘 / 数量"; horizontal-alignment:right; }
+        }
+        if root.levels.length == 0: Caption { caption:"等待盘口数据"; horizontal-alignment:center; }
+        if root.stacked && root.levels.length > 0: VerticalLayout {
+            height: (root.height - 86px)/2;
+            spacing: 2px;
+            for row[i] in root.levels: DepthLine {
+                line: root.levels[root.levels.length - 1 - i]; ratio: root.asks[root.levels.length - 1 - i];
+            }
+        }
+        if root.stacked && root.levels.length > 0: Label {
+            height: 36px; caption: root.price; font-size: 17px; font-weight: 700;
+            color: root.rising ? Colors.plus : Colors.minus;
+        }
+        for row[i] in root.levels: HorizontalLayout {
+            spacing: 14px;
+            DepthLine { line:row; ratio:root.bids[i]; bid:true; }
+            if !root.stacked: DepthLine { line:row; ratio:root.asks[i]; }
+        }
+    }
+}
