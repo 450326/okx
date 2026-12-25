@@ -129,3 +129,12 @@ int okx_scan_read(unsigned char *out, int capacity) {
     [data getBytes:out length:data.length];
     return (int)data.length;
 }
+void okx_open_external(const char *raw) {
+    if (!raw) return;
+    NSString *value = [NSString stringWithUTF8String:raw];
+    NSURL *url = value ? [NSURL URLWithString:value] : nil;
+    if (!url || ![url.scheme isEqualToString:@"https"]) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
+    });
+}

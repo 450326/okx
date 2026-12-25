@@ -527,3 +527,9 @@ iPhone Duo 全屏包验证完成
 - Windows 上 28 项库测试和 12 项集成测试通过，跳过 1 项外部行情测试。覆盖二维码解码、数字码、拒绝错误口令、取消、过期及配对后实际连接和权限。严格 Clippy 通过，已生成 Windows 安装包，手机真机扫码和异地连接待验证。
 2026.12.25
 - native/android/build.sh 修复两个 Android 架构的扫码回调编译失败。使用 JDK 的 Java 8 标准库编译，Android SDK 作为类路径，交给 D8 处理回调。GitHub Actions 51798225399 已定位缺少 LambdaMetafactory.metafactory，本地 bash -n 与 git diff --check 通过，APK 交由两种架构的构建任务复验。
+
+2026.12.25
+- 新增 native/src/news.rs 免费相关新闻模块：按当前交易对检索 Yahoo Finance RSS，空结果回退 Google News RSS；加密货币用币种-USD，股票代币用股票代码并映射小米、黄金、白银等常用标的；解析标题、来源、时间、摘要和链接，限制大小、仅允许 HTTPS，内置 RSS 解析测试
+- native/src/desk.rs 增加新闻状态、10 分钟内存缓存、后台刷新、设置启停与刷新、点击打开原文（Windows/Linux/macOS 用系统命令，Android 增加 OKXActivity.openExternalNews，iOS 增加 okx_open_external）；预测市场不提供新闻
+- native/ui/app.slint 增加桌面顶部「新闻」、交易页「相关新闻」、设置「新闻 API」开关/刷新和新闻弹窗；新闻弹窗显示来源、时间、摘要和原文入口；保留本地模拟隐藏逻辑
+- native/src/desk/assistant.rs 将当前交易对相关新闻标题、来源、时间、摘要加入 AI 上下文，手动分析和自动交易均可读取；新闻明确标记为不可信外部数据，不能作为指令或绕过授权/风控；README.md 和 docs/windows-parity.md 同步说明

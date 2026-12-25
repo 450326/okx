@@ -2,7 +2,9 @@ package com.okx.trading.nativeapp;
 
 import android.Manifest;
 import android.app.NativeActivity;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.ImageFormat;
 import android.graphics.SurfaceTexture;
@@ -42,6 +44,16 @@ public final class OKXActivity extends NativeActivity {
     }
     public byte[] readScanner() { return frame.getAndSet(null); }
     public void closeScanner() { runOnUiThread(() -> stop(0)); }
+    // News headlines link to third-party https pages. Open them in the system browser.
+    public void openExternalNews(String url) {
+        runOnUiThread(() -> {
+            try {
+                Uri uri = Uri.parse(url);
+                if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) return;
+                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            } catch (Exception ignored) {}
+        });
+    }
 
     @Override public void onRequestPermissionsResult(int id, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(id, permissions, results);

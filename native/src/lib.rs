@@ -9,6 +9,7 @@ mod indicators;
 mod input;
 pub mod language;
 pub mod market;
+pub mod news;
 mod remote;
 mod screener;
 pub mod session;

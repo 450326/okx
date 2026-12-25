@@ -125,7 +125,7 @@ export component MainWindow inherits Window {
     in property <string> license;
     callback pad-key(string);
     public function finish-edit() { Editing.finish(); }
-    changed page => { Editing.finish(); root.pad-target = ""; root.valuation-open = false; }
+    changed page => { Editing.finish(); root.pad-target = ""; root.valuation-open = false; root.news-open = false; }
     changed dialog => { Editing.finish(); risk-delay.running = root.risk; if root.risk { risk-delay.restart(); } }
     risk-delay := Timer { interval: 800ms; running: false; triggered => { self.running = false; } }
     out property <bool> editing-text: Editing.focused != "";
@@ -289,6 +289,12 @@ export component MainWindow inherits Window {
     in-out property <string> ai-tp;
     in-out property <string> ai-sl;
     in-out property <bool> ai-share;
+    in-out property <bool> news-open;
+    in property <bool> news-enabled;
+    in property <bool> news-loading;
+    in property <string> news-title;
+    in property <string> news-status;
+    in property <[Row]> news-rows;
     in property <bool> busy;
     callback action(string,string);
     callback zoom(int);
@@ -351,6 +357,7 @@ export component MainWindow inherits Window {
                     }
                 }
                 Rectangle { horizontal-stretch:1; }
+                Btn { width:48px; height:34px; y:8px; title:"新闻"; bare:true; hit=>{root.action("news-open","");} }
                 if root.rc-active: Btn { width:84px; height:34px; y:8px; title:"紧急切断"; danger:true; primary:true; hit=>{root.action("rc-cut","");} }
                 if !root.rc-active || pane.width>=860px: Btn { width:56px; height:34px; y:8px; title:"刷新"; hit=>{root.action("refresh","");} }
             }
@@ -654,11 +661,17 @@ export component MainWindow inherits Window {
                     VerticalLayout {
                         spacing: 8px;
                         padding-right:root.desktop && !root.depth-column ? 8px : 0px;
-                        if !root.desktop: Label {height:30px; caption:root.symbol; font-weight:700;font-size:17px;}
+                        if !root.desktop: HorizontalLayout {
+                            height:30px; spacing:6px;
+                            Label {caption:root.symbol; font-weight:700;font-size:17px;}
+                            Rectangle {horizontal-stretch:1;}
+                            Btn {width:84px; height:30px; title:"相关新闻"; bare:true; hit=>{root.action("news-open","");}}
+                        }
                         if root.desktop: HorizontalLayout {
                             height:36px; spacing:10px;
                             Label {caption:root.symbol;literal:true;font-weight:700;font-size:17px;}
                             Btn {width:86px;title:"行情";bare:true;hit=>{root.action("page","0");}}
+                            Btn {width:84px;title:"相关新闻";bare:true;hit=>{root.action("news-open","");}}
                         }
                         OrderFields {
                             gear <=> root.gear; quantity <=> root.quantity;
@@ -725,6 +738,13 @@ export component MainWindow inherits Window {
                         if root.currency==2: Caption {height:28px;caption:"ExchangeRate-API · " + Locale.translate("仅供显示，交易仍以 USDT 计价",root.language);wrap:word-wrap;}
                         Btn {height:40px;title:"AI 分析与模型配置";active:true;hit=>{root.action("ai-open","1");}}
                         Btn {height:40px;title:"远程控制";active:root.rc-active;hit=>{root.action("rc-open","");}}
+                        Label {height:25px;caption:"新闻 API";font-weight:700;}
+                        HorizontalLayout {height:38px;spacing:5px;
+                            Btn {title:root.news-enabled ? "Yahoo Finance RSS · 已启用" : "新闻 API · 已关闭"; active:root.news-enabled; hit=>{root.action("news-toggle","");}}
+                            Btn {width:68px;title:"刷新";hit=>{root.action("news-refresh","");}}
+                        }
+                        Caption {height:54px;wrap:word-wrap;caption:"免费、无需 API Key。按当前交易对读取 Yahoo Finance RSS，结果为空时回退 Google News RSS。AI 分析与自动交易可读取新闻标题和摘要。";}
+                        Btn {height:36px;title:"查看当前交易对新闻";hit=>{root.action("news-open","");}}
                     }
                     account := VerticalLayout {
                         x: settings.split ? settings.panel-size + settings.settings-gap : 0px;
@@ -961,6 +981,11 @@ export component MainWindow inherits Window {
                             Caption {caption:root.ai-target;literal:true;}
                         }
                     }
+                    if (root.ai-tab==0 || root.ai-tab==2) && root.news-enabled: HorizontalLayout {
+                        height:32px; spacing:6px;
+                        Btn { width:108px; title:"查看当前交易对新闻"; bare:true; hit=>{root.action("news-open","");}}
+                        Caption { caption:root.news-loading ? "新闻加载中…" : "分析时将附上相关新闻"; }
+                    }
                     if !root.ai-armed && root.ai-tab==0:VerticalLayout {
                         spacing:7px;
                         Label {height:23px;caption:"分析指令";font-weight:700;}
@@ -1015,7 +1040,7 @@ export component MainWindow inherits Window {
                         height:36px;title:root.ai-share ? "已附带本品种持仓及挂单" : "附带本品种持仓及挂单（关闭）";active:root.ai-share;
                         blocked:root.ai-running;hit=>{root.ai-share=!root.ai-share;}
                     }
-                    Caption {height:40px;wrap:word-wrap;caption:"发送当前报价、最近 60 根 K 线和指令给所选服务商。模型可能出错，调用可能收费。";}
+                    Caption {height:40px;wrap:word-wrap;caption:"发送当前报价、最近 60 根 K 线、相关新闻标题和摘要及指令给所选服务商。模型可能出错，调用可能收费；新闻只作参考。";}
                     if !root.ai-running && !root.ai-armed && (root.ai-tab==0 || root.ai-grant==""):Btn {
                         height:43px;primary:true;danger:root.ai-tab==2;
                         title:root.ai-tab==0 ? "开始分析" : "申请自动交易授权";
@@ -1263,6 +1288,52 @@ export component MainWindow inherits Window {
                         hit=>{root.action("curve",i);}
                     }
                 }
+            }
+        }
+    }
+    if root.news-open: Rectangle {
+        background:#0009;
+        TouchArea { clicked=>{root.action("news-close","");} }
+        Rectangle {
+            width: root.desktop ? min(pane.width - 36px, 680px) : pane.width;
+            height: min(pane.height - 12px, 620px);
+            x: pane.x + (pane.width - self.width)/2;
+            y: pane.y + (pane.height - self.height)/2;
+            border-radius:16px; background:Colors.card;
+            TouchArea {}
+            VerticalLayout {
+                padding:14px; spacing:8px;
+                HorizontalLayout {
+                    height:36px; spacing:8px;
+                    Label { caption:root.news-title; font-size:17px; }
+                    Rectangle { horizontal-stretch:1; }
+                    Btn { width:64px; title:"刷新"; bare:true; blocked:root.news-loading || !root.news-enabled; hit=>{root.action("news-refresh","");} }
+                    Btn { width:64px; title:"关闭"; bare:true; hit=>{root.action("news-close","");} }
+                }
+                if root.news-enabled: Caption { caption:root.news-status; height:22px; wrap:word-wrap; literal:true; }
+                if !root.news-enabled: VerticalLayout {
+                    spacing:10px;
+                    Caption { height:50px; wrap:word-wrap; caption:"新闻 API 当前已关闭。可在「设置 → 新闻 API」中启用免费 RSS。"; }
+                    Btn { height:38px; width:120px; title:"去设置开启"; hit=>{root.action("news-close","");root.action("page","4");} }
+                }
+                if root.news-enabled: ScrollView {
+                    vertical-stretch:1;
+                    VerticalLayout {
+                        spacing:8px;
+                        if root.news-loading && root.news-rows.length==0: Caption { height:60px; wrap:word-wrap; caption:"正在获取相关新闻…"; horizontal-alignment:center; }
+                        if !root.news-loading && root.news-rows.length==0: Caption { height:60px; wrap:word-wrap; caption:"暂无相关新闻，或新闻源暂时不可用。"; horizontal-alignment:center; }
+                        for item in root.news-rows: Rectangle {
+                            height:96px; border-radius:10px; background:Colors.panel;
+                            VerticalLayout { padding:10px; spacing:4px;
+                                Text { text:item.name; color:Colors.ink; font-size:14px; wrap:word-wrap; }
+                                Caption { caption:item.meta; literal:true; }
+                                if item.detail!="": Text { text:item.detail; color:Colors.dim; font-size:12px; wrap:word-wrap; }
+                            }
+                            TouchArea { mouse-cursor:pointer; clicked=>{root.action("news-link",item.key);} }
+                        }
+                    }
+                }
+                Caption { height:32px; wrap:word-wrap; caption:"新闻来自第三方免费公开 RSS，不构成投资建议；点击条目打开原文。AI 只把新闻当作不可信参考数据。"; }
             }
         }
     }

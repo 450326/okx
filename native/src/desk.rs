@@ -77,6 +77,7 @@ enum Update {
     Unread(u64, u64),
     Account(Result<Account>, Vec<String>),
     Trade(Result<()>, String, bool, bool),
+    News(u64, String, Result<(String, Vec<crate::news::Article>)>),
 }
 enum Prompt {
     Ai(Box<assistant::Permit>, u8),
@@ -90,6 +91,14 @@ enum Prompt {
     Logout,
     EditStops(String),
 }
+#[derive(Clone)]
+struct NewsCache {
+    fetched: Instant,
+    updated: i64,
+    provider: String,
+    articles: std::result::Result<Vec<crate::news::Article>, String>,
+}
+const NEWS_TTL: Duration = Duration::from_secs(600);
 pub struct Desk {
     remote: remote_control::Control,
     ai: assistant::Assistant,
@@ -136,6 +145,10 @@ pub struct Desk {
     fx_due: Instant,
     fx_pending: bool,
     fx_failed: bool,
+    news_enabled: bool,
+    news_cache: HashMap<String, NewsCache>,
+    news_loading: bool,
+    news_request: u64,
 }
 impl Desk {
     pub fn new(store: Store, ui: &MainWindow) -> Result<Self> {
@@ -143,6 +156,7 @@ impl Desk {
         let (feed, updates) = mpsc::channel();
         let book = store.get("book")?.context("账本不存在")?;
         let stars = store.get("stars")?.unwrap_or_default();
+        let news_enabled = store.get::<bool>("news-enabled")?.unwrap_or(true);
         let classes = store.get("okx-instrument-classes")?.unwrap_or_default();
         let mut views = store
             .get::<[View; SOURCES.len()]>("market-views")?
@@ -219,7 +233,13 @@ impl Desk {
             fx_due: time,
             fx_pending: false,
             fx_failed: false,
+            news_enabled,
+            news_cache: HashMap::new(),
+            news_loading: false,
+            news_request: 0,
         };
+        ui.set_news_enabled(news_enabled);
+        ui.set_news_loading(false);
         let mut remote = std::mem::take(&mut d.remote);
         remote.init(&d, ui)?;
         d.remote = remote;
@@ -648,12 +668,31 @@ impl Desk {
                 }
                 self.note(ui, "操作已提交，正在核对账户");
             }
+            Update::News(tag, key, result) if tag == self.news_request => {
+                self.news_loading = false;
+                let (provider, articles) = match result {
+                    Ok((provider, articles)) => (provider, Ok(articles)),
+                    Err(err) => (String::new(), Err(err.to_string())),
+                };
+                self.news_cache.insert(
+                    key,
+                    NewsCache {
+                        fetched: Instant::now(),
+                        updated: crate::book::now(),
+                        provider,
+                        articles,
+                    },
+                );
+            }
             _ => {}
         }
         Ok(())
     }
     pub fn pump(&mut self, ui: &MainWindow) -> Result<()> {
         let time = Instant::now();
+        if ui.get_news_open() {
+            self.request_news(ui, false);
+        }
         let src = ui.get_source() as usize;
         if self.hide_at.is_some_and(|t| time >= t) {
             ui.set_setup_secret("".into());
@@ -789,6 +828,142 @@ impl Desk {
         self.status(ui);
         Ok(())
     }
+    fn news_render(&self, ui: &MainWindow) {
+        ui.set_news_enabled(self.news_enabled);
+        ui.set_news_loading(self.news_loading);
+        let Some(tick) = self.tick() else {
+            ui.set_news_title("相关新闻".into());
+            ui.set_news_status("请先选择交易对".into());
+            ui.set_news_rows(model(vec![]));
+            return;
+        };
+        ui.set_news_title(format!("{} · 相关新闻", tick.label).into());
+        if !self.news_enabled {
+            ui.set_news_status("新闻 API 已关闭，可在设置中启用".into());
+            ui.set_news_rows(model(vec![]));
+            return;
+        }
+        if tick.source == 4 {
+            ui.set_news_status("预测市场暂不支持相关新闻".into());
+            ui.set_news_rows(model(vec![]));
+            return;
+        }
+        let Some(entry) = self.news_cache.get(&self.selected) else {
+            ui.set_news_status(
+                if self.news_loading {
+                    "正在获取相关新闻…"
+                } else {
+                    "打开当前交易对新闻或点击刷新"
+                }
+                .into(),
+            );
+            ui.set_news_rows(model(vec![]));
+            return;
+        };
+        match &entry.articles {
+            Ok(articles) if articles.is_empty() => {
+                ui.set_news_status(format!("{} 暂无相关新闻", entry.provider).into());
+                ui.set_news_rows(model(vec![]));
+            }
+            Ok(articles) => {
+                ui.set_news_status(
+                    format!(
+                        "{} · {} 条 · 更新于 {}",
+                        entry.provider,
+                        articles.len(),
+                        time_label(entry.updated)
+                    )
+                    .into(),
+                );
+                ui.set_news_rows(model(
+                    articles
+                        .iter()
+                        .map(|a| Row {
+                            key: a.link.clone().into(),
+                            name: a.title.clone().into(),
+                            meta: format!(
+                                "{} · {}",
+                                a.source,
+                                if a.published > 0 {
+                                    time_label(a.published)
+                                } else {
+                                    "时间未知".into()
+                                }
+                            )
+                            .into(),
+                            detail: a.summary.clone().into(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                ));
+            }
+            Err(err) => {
+                ui.set_news_status(format!("暂时无法获取相关新闻：{err}").into());
+                ui.set_news_rows(model(vec![]));
+            }
+        }
+    }
+    fn request_news(&mut self, ui: &MainWindow, force: bool) {
+        if !self.news_enabled || cfg!(test) {
+            return;
+        }
+        let Some(tick) = self.tick().cloned() else {
+            return;
+        };
+        if tick.source == 4 {
+            return;
+        }
+        if !force
+            && self
+                .news_cache
+                .get(&tick.key)
+                .is_some_and(|entry| entry.fetched.elapsed() < NEWS_TTL)
+        {
+            return;
+        }
+        if self.news_loading && !force {
+            return;
+        }
+        let stock = self.classes.get(tick.symbol()) == Some(&true);
+        let tag = self.news_request.wrapping_add(1);
+        self.news_request = tag;
+        self.news_loading = true;
+        ui.set_news_loading(true);
+        let key = tick.key.clone();
+        let sender = self.feed.clone();
+        std::thread::spawn(move || {
+            let result = crate::news::fetch(&tick, stock);
+            let _ = sender.send(Update::News(tag, key, result));
+        });
+    }
+    fn news_for_ai(&mut self, tick: &Tick) -> std::result::Result<Vec<crate::news::Article>, String> {
+        if let Some(entry) = self.news_cache.get(&tick.key) {
+            if entry.fetched.elapsed() < NEWS_TTL || cfg!(test) {
+                return entry.articles.clone();
+            }
+        }
+        if cfg!(test) {
+            return Ok(Vec::new());
+        }
+        let stock = self.classes.get(tick.symbol()) == Some(&true);
+        let result = crate::news::fetch(tick, stock);
+        let entry = match &result {
+            Ok((provider, articles)) => NewsCache {
+                fetched: Instant::now(),
+                updated: crate::book::now(),
+                provider: provider.clone(),
+                articles: Ok(articles.clone()),
+            },
+            Err(err) => NewsCache {
+                fetched: Instant::now(),
+                updated: crate::book::now(),
+                provider: String::new(),
+                articles: Err(err.to_string()),
+            },
+        };
+        self.news_cache.insert(tick.key.clone(), entry);
+        result.map(|(_, articles)| articles).map_err(|err| err.to_string())
+    }
     fn status(&self, ui: &MainWindow) {
         let is_live = self.tick().is_some_and(|t| self.fresh(t));
         ui.set_connected(is_live);
@@ -862,6 +1037,7 @@ impl Desk {
     }
     pub fn render(&self, ui: &MainWindow) {
         self.status(ui);
+        self.news_render(ui);
         let page = ui.get_page();
         let src = ui.get_source() as usize;
         let local;
@@ -1302,7 +1478,7 @@ impl Desk {
             self.render(ui);
             return Ok(());
         }
-        if ui.get_ai_open() && !matches!(action, "dismiss" | "confirm" | "filter") {
+        if ui.get_ai_open() && !action.starts_with("news-") && !matches!(action, "dismiss" | "confirm" | "filter") {
             bail!("请先退出 AI 分析")
         }
         if self.busy
@@ -1398,6 +1574,7 @@ impl Desk {
                 ui.set_ai_verifying(false);
                 ui.set_ai_pass("".into());
                 ui.set_show_archives(false);
+                ui.set_news_open(false);
                 self.prompt = None;
                 ui.set_dialog("".into());
                 ui.set_risk(false);
@@ -1413,6 +1590,7 @@ impl Desk {
                     self.close_center(ui);
                 }
                 ui.set_page(arg.parse()?);
+                ui.set_news_open(false);
                 if ui.get_page() == 1 {
                     self.details_at = Instant::now();
                 }
@@ -1420,7 +1598,36 @@ impl Desk {
                     self.sync_at = Instant::now();
                 }
             }
+            "news-open" => {
+                ui.set_valuation_open(false);
+                ui.set_news_open(true);
+                self.request_news(ui, false);
+            }
+            "news-close" => ui.set_news_open(false),
+            "news-refresh" => self.request_news(ui, true),
+            "news-toggle" => {
+                self.news_enabled = !self.news_enabled;
+                self.store.set("news-enabled", &self.news_enabled)?;
+                ui.set_news_enabled(self.news_enabled);
+                if !self.news_enabled {
+                    self.news_cache.clear();
+                    self.news_loading = false;
+                    self.news_request = self.news_request.wrapping_add(1);
+                    ui.set_news_loading(false);
+                }
+            }
+            "news-link" => {
+                let link = self
+                    .news_cache
+                    .get(&self.selected)
+                    .and_then(|entry| entry.articles.as_ref().ok())
+                    .and_then(|articles| articles.iter().find(|article| article.link == arg))
+                    .map(|article| article.link.clone())
+                    .context("新闻链接已过期，请刷新新闻")?;
+                crate::news::open_link(&link)?;
+            }
             "valuation" => {
+                ui.set_news_open(false);
                 ui.set_valuation_open(arg == "open");
                 self.curve_at = Instant::now();
                 self.sync_at = Instant::now();
