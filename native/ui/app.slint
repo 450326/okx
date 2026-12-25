@@ -1046,6 +1046,10 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     height:34px;
                     Label { caption:"资产估值走势"; font-size:17px; font-weight:700; }
+                    if root.rc-active && root.rc-host: Btn {
+                        title:"紧急切断"; width:76px; danger:true; primary:true;
+                        hit=>{root.action("rc-cut","");}
+                    }
                     Btn { title:"返回"; width:64px; bare:true; hit=>{root.action("valuation","close");} }
                 }
                 Label { height:32px; literal:true; caption:root.equity + "  " + root.unit; font-size:23px; font-weight:700; }

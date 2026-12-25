@@ -503,3 +503,7 @@ iPhone Duo 全屏包验证完成
 
 2026.12.25
 - 验证：GitHub Actions 51625274151 的 Linux、Android arm64-v8a、Android armeabi-v7a 均编译成功（含 Rust 测试），Windows feature inventory 51625274352 成功；iOS job 因 xcode-27 runner 排队未启动被取消，未完成 iOS 实测
+2026.12.25
+ - native/src/desk.rs 合并服务器估值刷新条件并增加行情和资产弹窗、五个区间与起止时间的回归断言。native/ui/app.slint 在估值弹窗内保留主机紧急切断入口。
+2026.12.25
+ - 验证估值弹窗与远程操作改动。Windows 上 25 项库测试及 12 项集成测试通过，cargo fmt 检查和严格 Clippy 检查通过。

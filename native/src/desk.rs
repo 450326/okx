@@ -443,20 +443,21 @@ impl Desk {
                 self.persist(self.book.clone())?;
             }
         }
-        if matches!(ui.get_page(), 0 | 3) || ui.get_valuation_open() {
-            if ui.get_mode() == 1 && time >= self.curve_at {
-                let Some(session) = self.session.clone() else {
-                    return Ok(());
-                };
-                let range = ["1d", "7d", "30d", "90d", "1y"][ui.get_curve_range() as usize];
-                self.curve_at = time + Duration::from_secs(60);
-                self.curve_request = self.curve_request.wrapping_add(1);
-                let tag = self.curve_request;
-                let sender = self.feed.clone();
-                std::thread::spawn(move || {
-                    let _ = sender.send(Update::Curve(tag, session.equity_history(range)));
-                });
-            }
+        if (matches!(ui.get_page(), 0 | 3) || ui.get_valuation_open())
+            && ui.get_mode() == 1
+            && time >= self.curve_at
+        {
+            let Some(session) = self.session.clone() else {
+                return Ok(());
+            };
+            let range = ["1d", "7d", "30d", "90d", "1y"][ui.get_curve_range() as usize];
+            self.curve_at = time + Duration::from_secs(60);
+            self.curve_request = self.curve_request.wrapping_add(1);
+            let tag = self.curve_request;
+            let sender = self.feed.clone();
+            std::thread::spawn(move || {
+                let _ = sender.send(Update::Curve(tag, session.equity_history(range)));
+            });
         }
         Ok(())
     }
@@ -2020,8 +2021,16 @@ mod ui_tests {
             (now - 1800, D::from(8030)),
             (now - 900, D::from(7975)),
         ];
+        desk.action(&ui, "page", "0").unwrap();
+        desk.action(&ui, "valuation", "open").unwrap();
+        assert!(ui.get_valuation_open());
+        assert_eq!(ui.get_curve().size().width, 960);
+        desk.action(&ui, "valuation", "close").unwrap();
+        assert!(!ui.get_valuation_open());
         desk.action(&ui, "page", "3").unwrap();
+        desk.action(&ui, "valuation", "open").unwrap();
         for r in 0..5 {
+            assert!(ui.get_valuation_open());
             desk.action(&ui, "curve", &r.to_string()).unwrap();
             assert_eq!(ui.get_curve_range(), r);
             assert_eq!(ui.get_curve().size().width, 960);
@@ -2029,6 +2038,10 @@ mod ui_tests {
                 .get_curve_info()
                 .contains(if r == 0 { "-10 USDT" } else { "110 USDT" }));
         }
+        assert!(!ui.get_curve_start().is_empty() && !ui.get_curve_end().is_empty());
+        snap("valuation");
+        desk.action(&ui, "valuation", "close").unwrap();
+        assert!(!ui.get_valuation_open());
         snap("equity");
         let available = ui.get_available();
         let original = ui.get_equity();
