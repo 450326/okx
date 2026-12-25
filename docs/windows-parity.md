@@ -55,7 +55,7 @@ Windows 本机已验证两端 WSS、拒绝错误身份、传输时效、二次�
 
 ## 旧版接口清单
 
-每组来自旧版 [services.ts](../frontend/src/api/services.ts)。接口列入清单只代表已纳入移植范围。原生直连和本地实现可以替代旧接口，但必须核对同一业务行为和权限边界。
+每组来自旧版 [services.ts](https://github.com/450326/okx/blob/v1.1.1/frontend/src/api/services.ts)。接口列入清单只代表已纳入移植范围。原生直连和本地实现可以替代旧接口，但必须核对同一业务行为和权限边界。
 
 | 模块 | 需要对照的调用 |
 | --- | --- |

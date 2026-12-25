@@ -18,40 +18,13 @@ backend/data/*.migrated-*
 backend/.simulation-selftest.json
 backend/prisma/dev.db
 
-# Android packages and local signing material
-frontend/dist-android/
-mobile/android-app/output/
+# 本地签名材料和构建产物
 *.jks
 *.keystore
 *.p12
 *.dpapi
 *.idsig
-
-# Capacitor / Android
-android/
-frontend/android/
-frontend/ios/App/build/
-frontend/ios/DerivedData/
-frontend/ios/App/Pods/
 *.apk
 *.aab
 local.properties
-
-# Capacitor Electron
-frontend/electron/
-
-# Desktop build artifacts
-desktop/node_modules/
-desktop/release/
-desktop/target/
-desktop/runtime/
-desktop/.electron-cache/
-.electron-cache/
-
-# Desktop installer packages
 *.zip
-OKX-Trading-Setup/
-
-# 一键启动脚本生成的进程信息
-.dev-pids.json
-

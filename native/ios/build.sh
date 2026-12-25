@@ -39,7 +39,7 @@ for face in ("Regular","Bold"):
         raise SystemExit(f"Missing embedded {face} font")
 PY
 test "$(xcrun lipo -archs "$app/OKXNative")" = arm64
-icon=../frontend/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+icon=ios/AppIcon-512@2x.png
 for scale in 2 3; do
   px=$((60 * scale))
   sips -z "$px" "$px" "$icon" --out "$app/Icon60@${scale}x.png" >/dev/null

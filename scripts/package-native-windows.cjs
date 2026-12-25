@@ -1,8 +1,8 @@
-// Package the Rust native binary without the legacy desktop backend.
+// Package the Rust native binary as a Windows installer.
 const fs = require('node:fs');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
-const {makensis, sha256} = require('../desktop/scripts/download');
+const {makensis, sha256} = require('./native-download.cjs');
 const native = path.resolve(__dirname, '../native');
 const version = fs.readFileSync(path.join(native, 'Cargo.toml'), 'utf8')
   .match(/^version = "(\d+\.\d+\.\d+-alpha\.(\d+))"$/m);

@@ -28,7 +28,7 @@ if "$elf" -d "$so" | grep -F 'libc++_shared.so'; then
   echo "Missing bundled C++ runtime" >&2
   exit 1
 fi
-"$tools/aapt2" compile --dir ../mobile/android-app/res -o "$stage/res.zip"
+"$tools/aapt2" compile --dir android/res -o "$stage/res.zip"
 "$tools/aapt2" link -o "$stage/raw.apk" -I "$sdk/platforms/android-36/android.jar" \
     --manifest android/AndroidManifest.xml "$stage/res.zip"
 mkdir -p "$stage/classes"
