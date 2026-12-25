@@ -7,6 +7,7 @@ Unicode True
 Name "OKX Native ${VERSION}"
 OutFile "${DEST}\OKX-Native-${VERSION}-windows-x64-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\OKX Native"
+InstallDirRegKey HKCU "${REGROOT}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 VIProductVersion "${FILEVERSION}"
@@ -15,6 +16,7 @@ VIAddVersionKey "FileDescription" "OKX Native Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "OKX Trading contributors"
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\okx-native.exe"
 !define MUI_FINISHPAGE_RUN_NOTCHECKED

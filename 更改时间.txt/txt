@@ -512,3 +512,6 @@ iPhone Duo 全屏包验证完成
 - native/src/chart.rs 和 desk.rs 让桌面交易页并排显示 K 线、盘口、下单及下方账户表，窄窗把盘口移到委托下方。滚轮缩放、十字线与时间价格刻度对应当前可见 K 线。持仓管理和撤单复用原权限校验及确认对话框。
 - native/ui/messages.tsv、fonts/TradeSans-*.ttf 补齐界面翻译和字体。docs/windows-parity.md 区分桌面与移动入口，保留旧版功能待核对项。
 - Windows 离线测试 25 项库测试和 12 项集成测试通过，跳过 1 项外部行情测试。cargo fmt、Clippy 严格检查、12 页和 59 个 API 对照清单通过。Slint 测试覆盖 800×540 至 1920×1080、持仓入口、滚轮、切换布局保留限价和数量，并回归手机及 Duo。Windows 预览安装包提取后与便携包程序哈希一致，独立数据目录启动并确认最大化。未连接实盘或在实体移动设备上验证。
+
+2026.12.25
+- scripts/native-windows.nsi 增加 MUI_PAGE_DIRECTORY 安装目录选择页，并读取上次 HKCU InstallLocation，让 Windows 原生安装程序可以手动改到其他盘符或目录；README.md 说明安装位置可改。按用户要求本次不构建安装包。
