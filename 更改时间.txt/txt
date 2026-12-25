@@ -533,3 +533,6 @@ iPhone Duo 全屏包验证完成
 - native/src/desk.rs 增加新闻状态、10 分钟内存缓存、后台刷新、设置启停与刷新、点击打开原文（Windows/Linux/macOS 用系统命令，Android 增加 OKXActivity.openExternalNews，iOS 增加 okx_open_external）；预测市场不提供新闻
 - native/ui/app.slint 增加桌面顶部「新闻」、交易页「相关新闻」、设置「新闻 API」开关/刷新和新闻弹窗；新闻弹窗显示来源、时间、摘要和原文入口；保留本地模拟隐藏逻辑
 - native/src/desk/assistant.rs 将当前交易对相关新闻标题、来源、时间、摘要加入 AI 上下文，手动分析和自动交易均可读取；新闻明确标记为不可信外部数据，不能作为指令或绕过授权/风控；README.md 和 docs/windows-parity.md 同步说明
+2026.12.25
+- native/src/news.rs 修复完整构建时发现的 RSS 解析回归。普通 & 不再被补上分号或吞掉后面的转义字符，新增混合文本测试；用 sort_by_key 保持新闻时间倒序。Windows 上 31 项库测试、12 项集成测试与严格 Clippy 通过，跳过 1 项外部行情测试。
+- 快捷配对复验：GitHub Actions 51798798554 的 Android arm64-v8a 和 armeabi-v7a 均通过构建、签名验证及对齐检查，已核对 APK 内的扫码入口。对桌面渲染测试二维码模拟三种缩放和四种旋转，12 次均能解码，未代替手机真机测试。

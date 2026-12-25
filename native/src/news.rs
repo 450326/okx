@@ -81,11 +81,17 @@ fn decode_entities(raw: &str) -> String {
         }
         let mut name = String::new();
         while let Some(&next) = chars.peek() {
-            chars.next();
-            if next == ';' || name.len() > 12 {
+            if name.len() >= 12 || !(next.is_ascii_alphanumeric() || next == '#') {
                 break;
             }
+            chars.next();
             name.push(next);
+        }
+        // A literal '&' can remain after decoding the outer RSS layer.
+        if chars.next_if_eq(&';').is_none() {
+            out.push('&');
+            out.push_str(&name);
+            continue;
         }
         let named = match name.as_str() {
             "amp" => Some('&'),
@@ -209,7 +215,7 @@ fn parse_feed(xml: &str, fallback_source: &str, clean_google_title: bool) -> Vec
             break;
         }
     }
-    out.sort_by(|a, b| b.published.cmp(&a.published));
+    out.sort_by_key(|a| std::cmp::Reverse(a.published));
     out
 }
 
@@ -341,6 +347,14 @@ mod platform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn literal_ampersands_do_not_consume_the_next_entity() {
+        assert_eq!(
+            decode_entities("AT&T &amp; A & B &#x26; &unknown; &amp"),
+            "AT&T & A & B & &unknown; &amp"
+        );
+    }
 
     #[test]
     fn parses_yahoo_and_google_feeds_and_cleans_markup() {
