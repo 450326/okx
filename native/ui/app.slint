@@ -224,6 +224,14 @@ export component MainWindow inherits Window {
     in-out property <string> edit-tp;
     in-out property <string> edit-sl;
     in-out property <bool> rc-open;
+    in-out property <int> rc-method;
+    in property <bool> rc-pairing;
+    in property <bool> rc-waiting;
+    in property <int> rc-seconds;
+    in property <image> rc-qr;
+    in property <string> rc-candidate;
+    in-out property <string> rc-digits;
+    in property <[string]> rc-addresses;
     in-out property <bool> rc-host;
     in-out property <bool> rc-can-host;
     in-out property <bool> rc-active;
@@ -1060,7 +1068,7 @@ export component MainWindow inherits Window {
             if root.rc-active && root.rc-policy!="": Text {
                 vertical-stretch:0;text:root.rc-policy;font-size:13px;color:root.rc-trust ? Colors.minus : Colors.accent;wrap:word-wrap;
             }
-            HorizontalLayout {
+            if !root.rc-pairing: HorizontalLayout {
                 height:36px;spacing:6px;
                 Btn {title:root.rc-host ? "主机与权限" : "控制面板";active:!root.rc-log;hit=>{root.rc-log=false;}}
                 Btn {title:"指令记录";active:root.rc-log;hit=>{root.rc-log=true;}}
@@ -1076,27 +1084,91 @@ export component MainWindow inherits Window {
                 vertical-stretch:1;
                 VerticalLayout {
                     spacing:9px;
-                    if !root.rc-active && root.rc-can-host:HorizontalLayout {
+                    if !root.rc-active && !root.rc-pairing && root.rc-can-host:HorizontalLayout {
                         height:38px;spacing:6px;
                         Btn {title:"此电脑作为主机";active:root.rc-host;hit=>{root.action("rc-role","host");}}
                         Btn {title:"控制其他电脑";active:!root.rc-host;hit=>{root.action("rc-role","client");}}
                     }
-                    if !root.rc-active:VerticalLayout {vertical-stretch:0;alignment:start;
-                        spacing:8px;
-                        Label {height:30px;caption:"私网连接 · WSS";font-size:16px;font-weight:700;}
-                        Text {vertical-stretch:0;text:"异地使用时，请让两端加入同一个 Tailscale 网络，填写电脑的 100.x 地址和端口。同一局域网可用电脑的内网 IP。";color:Colors.dim;font-size:13px;wrap:word-wrap;}
+                    if !root.rc-active && !root.rc-pairing:VerticalLayout {
+                        vertical-stretch:0; alignment:start; spacing:10px;
+                        HorizontalLayout {
+                            height:40px; spacing:5px;
+                            if root.rc-host || !root.rc-can-host: Btn { title:"二维码"; active:root.rc-method==0; hit=>{root.action("rc-method","0");} }
+                            Btn { title:"数字码"; active:root.rc-method==1; hit=>{root.action("rc-method","1");} }
+                            Btn { title:"手动配对"; active:root.rc-method==2; hit=>{root.action("rc-method","2");} }
+                        }
                         if !root.rc-host: Label {height:34px;caption:"此设备标识   "+root.rc-device;literal:true;font-size:16px;color:Colors.accent;}
-                        Field {hint:"电脑私网 IP 和端口，如 100.80.1.2:8443";value<=>root.rc-addr;}
-                        if root.rc-host:Field {hint:"允许连接的手机设备标识";value<=>root.rc-allowed;}
-                        if !root.rc-host:Field {hint:"主机配对码（64 位）";secret:true;value<=>root.rc-secret;}
-                        if root.rc-host:Text {vertical-stretch:0;text:"绑定当前账户，启动后仅允许查询和暂停。配对码只在本次运行期间有效，切断后作废。请勿开启公网端口转发。";color:Colors.dim;wrap:word-wrap;font-size:12px;}
-                        Btn {title:root.rc-host ? "启动主机并生成配对码" : "连接主机";height:44px;primary:true;hit=>{root.action("rc-start","");}}
+                        if root.rc-host || root.rc-method==2: VerticalLayout {
+                            vertical-stretch:0; spacing:6px;
+                            Label {height:24px;caption:"电脑私网地址";font-weight:700;}
+                            if root.rc-host && root.rc-addresses.length>0: HorizontalLayout {
+                                height:34px; spacing:5px;
+                                for address in root.rc-addresses: Btn {
+                                    title:address; size:12px; active:root.rc-addr==address;
+                                    hit=>{root.rc-addr=address;}
+                                }
+                            }
+                            Field {hint:"电脑私网 IP 和端口，如 100.80.1.2:8443";value<=>root.rc-addr;}
+                        }
+                        if root.rc-method==0: VerticalLayout {
+                            vertical-stretch:0; spacing:8px;
+                            Text {vertical-stretch:0;wrap:word-wrap;color:Colors.dim;font-size:13px;
+                                text:root.rc-host ? "生成后，用手机的「远程控制 → 扫码配对」扫描，核对设备后在电脑上确认。" : "打开电脑的远程控制，生成二维码。扫码会自动识别电脑地址，无需输入长配对码。";}
+                            Btn {height:46px;primary:true;title:root.rc-host ? "生成配对二维码" : "扫码配对";hit=>{root.action("rc-pair",root.rc-host ? "qr" : "scan");}}
+                        }
+                        if root.rc-method==1: VerticalLayout {
+                            vertical-stretch:0; spacing:8px;
+                            Text {vertical-stretch:0;wrap:word-wrap;color:Colors.dim;font-size:13px;
+                                text:root.rc-host ? "在手机上生成数字码，输入下方并点击等待配对。再让手机连接上方地址。" : "在电脑的「数字码」页面输入手机显示的 8 位数字。两端需在同一局域网或 Tailscale 私网。";}
+                            if root.rc-host: Field {hint:"手机上的 8 位数字码";value<=>root.rc-digits;secret:true;}
+                            Btn {height:46px;primary:true;title:root.rc-host ? "等待手机配对" : "生成数字码";hit=>{root.action("rc-pair",root.rc-host ? "listen" : "digits");}}
+                        }
+                        if root.rc-method==2: VerticalLayout {
+                            vertical-stretch:0; spacing:8px;
+                            if root.rc-host:Field {hint:"允许连接的手机设备标识";value<=>root.rc-allowed;}
+                            if !root.rc-host:Field {hint:"主机配对码（64 位）";secret:true;value<=>root.rc-secret;}
+                            Btn {title:root.rc-host ? "启动主机并生成配对码" : "连接主机";height:44px;primary:true;hit=>{root.action("rc-start","");}}
+                        }
+                        Rectangle {height:1px;background:Colors.line;}
+                        Text {vertical-stretch:0;wrap:word-wrap;font-size:12px;color:Colors.dim;text:"同一局域网用电脑的内网 IP，异地用 Tailscale 地址。请勿公开端口或分享配对码。配对后仅允许查询和暂停，交易需另行授权。";}
+                    }
+                    if root.rc-pairing: VerticalLayout {
+                        vertical-stretch:0; alignment:start; spacing:10px;
+                        HorizontalLayout {
+                            height:36px;
+                            Label {caption:root.rc-method==0 ? "扫码配对" : "数字码"; font-size:17px; font-weight:700;}
+                            Label {caption:root.rc-seconds+" s";horizontal-alignment:right;color:root.rc-seconds<=15 ? Colors.minus : Colors.accent;font-weight:700;}
+                        }
+                        if root.rc-host || root.rc-waiting: Caption {height:22px;literal:true;caption:"WSS   /   "+root.rc-addr; horizontal-alignment:center;}
+                        if root.rc-qr.width>0: Rectangle {
+                            height:254px;
+                            Image {width:246px; height:246px; source:root.rc-qr;image-fit:contain;image-rendering:pixelated;}
+                        }
+                        if !root.rc-host:Label {height:28px;caption:"此设备标识   "+root.rc-device;literal:true;font-size:15px;color:Colors.accent;horizontal-alignment:center;}
+                        if !root.rc-host && root.rc-method==1 && !root.rc-waiting: VerticalLayout {
+                            vertical-stretch:0; spacing:10px;
+                            Rectangle {
+                                height:80px; border-radius:12px; background:Colors.card;
+                                Label {caption:root.rc-digits;literal:true;horizontal-alignment:center;font-size:32px;font-weight:700;letter-spacing:4px;color:Colors.accent;}
+                            }
+                            Text {vertical-stretch:0;wrap:word-wrap;color:Colors.ink;font-size:13px;text:"电脑输入上方数字并点「等待手机配对」后，填写电脑显示的地址和端口。";}
+                            Field {hint:"电脑私网 IP 和端口，如 100.80.1.2:8443";value<=>root.rc-addr;}
+                            Btn {title:"开始配对";height:44px;primary:true;hit=>{root.action("rc-pair","join");}}
+                        }
+                        if root.rc-candidate!="":VerticalLayout {
+                            vertical-stretch:0;spacing:10px;
+                            Label {height:32px;caption:"核对设备标识和来源地址";font-weight:700;}
+                            Label {height:46px;caption:root.rc-candidate;literal:true;font-size:17px;wrap:word-wrap;color:Colors.accent;}
+                            Btn {height:44px;title:"确认配对";primary:true;hit=>{root.action("rc-pair","approve");}}
+                        }
+                        Text {vertical-stretch:0;text:"一次有效，请勿分享或截图。超时、输错或取消后需重新生成。";color:Colors.dim;wrap:word-wrap;font-size:12px;horizontal-alignment:center;}
+                        Btn {height:40px;title:"取消配对";danger:true;hit=>{root.action("rc-pair","cancel");}}
                     }
                     if root.rc-active && root.rc-scope!="": Label {caption:root.rc-scope;height:28px;font-weight:700;literal:true;font-size:15px;}
                     if root.rc-active && root.rc-host:VerticalLayout {vertical-stretch:0;alignment:start;
                         spacing:8px;
                         Caption {height:22px;caption:"wss://"+root.rc-addr+"  ·  "+root.rc-allowed;literal:true;}
-                        Btn {height:36px;title:root.rc-show-code ? "隐藏配对码" : "显示配对码";hit=>{root.rc-show-code=!root.rc-show-code;}}
+                        if root.rc-code!="":Btn {height:36px;title:root.rc-show-code ? "隐藏配对码" : "显示配对码";hit=>{root.rc-show-code=!root.rc-show-code;}}
                         if root.rc-show-code:VerticalLayout {vertical-stretch:0;alignment:start;
                             spacing:5px;
                             TextInput {height:66px;read-only:true;text:root.rc-code;wrap:char-wrap;font-size:15px;color:Colors.accent;single-line:false;}

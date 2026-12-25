@@ -41,6 +41,7 @@ use tungstenite::{
 use zeroize::Zeroizing;
 
 use crate::book::now;
+pub mod pair;
 const PATH: &str = "/control";
 const LABEL: &[u8] = b"EXPORTER-OKX-remote-v1";
 const TTL: u64 = 20;
@@ -84,7 +85,12 @@ fn valid_id(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 #[derive(Debug)]
-struct Pin([u8; 32]);
+enum Pin {
+    Control([u8; 32]),
+    // Only used by /pair. Authenticate this ephemeral TLS session with SPAKE2
+    // and mutual exporter-bound confirmation before exchanging any credentials.
+    PairingOnly,
+}
 impl ServerCertVerifier for Pin {
     fn requires_raw_public_keys(&self) -> bool {
         true
@@ -97,7 +103,17 @@ impl ServerCertVerifier for Pin {
         _: &[u8],
         _: UnixTime,
     ) -> std::result::Result<ServerCertVerified, rustls::Error> {
-        if !chain.is_empty() || Sha256::digest(leaf.as_ref())[..] != self.0 {
+        if !chain.is_empty()
+            || match self {
+                Self::Control(pin) => Sha256::digest(leaf.as_ref())[..] != *pin,
+                Self::PairingOnly => {
+                    leaf.as_ref().len() != 44
+                        || !leaf.as_ref().starts_with(&[
+                            0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+                        ])
+                }
+            }
+        {
             return Err(rustls::Error::General("主机公钥不匹配".into()));
         }
         Ok(ServerCertVerified::assertion())
@@ -414,7 +430,7 @@ impl Runtime {
         let cfg = ClientConfig::builder_with_provider(Arc::new(tls_provider()))
             .with_protocol_versions(&[&rustls::version::TLS13])?
             .dangerous()
-            .with_custom_certificate_verifier(Arc::new(Pin(pin)))
+            .with_custom_certificate_verifier(Arc::new(Pin::Control(pin)))
             .with_no_client_auth();
         let mut tls = ClientConnection::new(
             Arc::new(cfg),
@@ -581,6 +597,11 @@ pub fn listen(addr: SocketAddrV4, device: &str) -> Result<(Link, String)> {
         private(*addr.ip()) && valid_id(device),
         "请填写本机私网地址和手机显示的设备标识"
     );
+    let listener = TcpListener::bind(addr).context("无法监听，请检查本机私网 IP 与端口占用")?;
+    listen_on(listener, device)
+}
+fn listen_on(listener: TcpListener, device: &str) -> Result<(Link, String)> {
+    ensure!(valid_id(device), "设备标识无效");
     let (cfg, pin) = tls_host()?;
     let cfg = Arc::new(cfg);
     let key = Zeroizing::new(random::<16>()?);
@@ -588,7 +609,6 @@ pub fn listen(addr: SocketAddrV4, device: &str) -> Result<(Link, String)> {
     bytes[..32].copy_from_slice(&pin);
     bytes[32..].copy_from_slice(&*key);
     let code = B64.encode(*bytes);
-    let listener = TcpListener::bind(addr).context("无法监听，请检查本机私网 IP 与端口占用")?;
     listener.set_nonblocking(true)?;
     let (link, rt) = setup(Auth {
         device: device.into(),

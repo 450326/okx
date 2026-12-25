@@ -1,4 +1,5 @@
 //! Only the host UI can arm the remote account. Network workers cannot execute orders.
+mod enrollment;
 use super::*;
 use crate::{
     remote::{
@@ -61,6 +62,7 @@ struct Active {
 }
 #[derive(Default)]
 pub(super) struct Control {
+    enrollment: Option<enrollment::Enrollment>,
     link: Option<Link>,
     host: bool,
     account: String,
@@ -303,6 +305,7 @@ impl Control {
     }
     pub(super) fn stop(&mut self, d: &mut Desk, ui: &MainWindow, reason: &str) {
         let host = self.host && self.link.is_some();
+        self.clear_pairing(ui);
         self.link = None;
         self.reset_peer(d, ui, reason);
         self.limits = None;
@@ -333,8 +336,21 @@ impl Control {
     ) -> Result<()> {
         ui.set_flash("".into());
         match key {
+            "rc-pair" => self.pair_action(d, ui, arg)?,
+            "rc-method" => {
+                ensure!(
+                    self.enrollment.is_none() && self.link.is_none(),
+                    "请先取消配对"
+                );
+                let method = arg.parse::<i32>()?;
+                ensure!((0..=2).contains(&method), "配对方式无效");
+                self.clear_pairing(ui);
+                ui.set_rc_secret("".into());
+                ui.set_rc_method(method);
+            }
             "rc-open" => {
                 ensure!(d.prompt.is_none(), "请先处理当前弹窗");
+                self.suggest_addresses(ui);
                 ui.set_rc_open(true);
                 ui.set_rc_history(d.store.remote_history(None, 40)?.into());
                 ui.set_flash("".into());
@@ -343,6 +359,7 @@ impl Control {
                 }
             }
             "rc-close" => {
+                self.clear_pairing(ui);
                 ui.set_rc_open(false);
                 ui.set_rc_show_code(false);
                 ui.set_rc_secret("".into());
@@ -354,13 +371,19 @@ impl Control {
             }
             "rc-role" => {
                 ensure!(self.link.is_none() && ui.get_rc_can_host(), "请先关闭连接");
+                self.clear_pairing(ui);
                 ui.set_rc_host(arg == "host");
+                ui.set_rc_method(if arg == "host" { 0 } else { 1 });
+                self.suggest_addresses(ui);
                 ui.set_rc_secret("".into());
                 ui.set_rc_status("未连接".into());
             }
             "rc-start" => {
                 ensure!(
-                    self.link.is_none() && self.active.is_none() && !d.busy,
+                    self.link.is_none()
+                        && self.active.is_none()
+                        && self.enrollment.is_none()
+                        && !d.busy,
                     "请等待上一次操作完成"
                 );
                 let addr = link::address(&ui.get_rc_addr())?;
@@ -1216,6 +1239,13 @@ impl Control {
         Ok(())
     }
     pub(super) fn pump(&mut self, d: &mut Desk, ui: &MainWindow) -> Result<()> {
+        if let Err(e) = self.pump_pairing(d, ui) {
+            self.clear_pairing(ui);
+            ui.set_rc_status(e.to_string().into());
+            d.store
+                .remote_log("本机", "-", "-", "配对未完成", "未建立远程控制连接")?;
+            self.history_dirty = true;
+        }
         if self.host
             && (self.mode != ui.get_mode() || d.identity().ok().as_ref() != Some(&self.account))
         {
@@ -1537,11 +1567,92 @@ pub(super) fn exercise(d: &mut Desk, ui: &MainWindow, snap: &dyn Fn(&str)) {
         .contains("紧急切断"));
     ui.set_flash("".into());
     assert!(ui.get_rc_code().is_empty());
+
+    // Use the same host actions as the UI. No account data before explicit approval.
+    let pairing_addr = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .to_string();
+    let new_phone = link::device().unwrap();
+    let short = link::pair::digits().unwrap();
+    ui.set_rc_addr(pairing_addr.clone().into());
+    ui.set_rc_addresses(model(vec![]));
+    d.action(ui, "rc-method", "1").unwrap();
+    ui.set_rc_digits("123".into());
+    assert!(d.action(ui, "rc-pair", "listen").is_err());
+    ui.set_rc_digits(short.as_str().into());
+    d.action(ui, "rc-pair", "listen").unwrap();
+    assert!(ui.get_rc_pairing() && ui.get_rc_digits().is_empty());
+    let job = link::pair::phone(
+        link::address(&pairing_addr).unwrap(),
+        short.clone(),
+        new_phone.clone(),
+        Instant::now() + link::pair::LIFETIME,
+    )
+    .unwrap();
+    let limit = Instant::now() + Duration::from_secs(10);
+    while ui.get_rc_candidate().is_empty() {
+        step(d, ui);
+        assert!(Instant::now() < limit, "{}", ui.get_rc_status());
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(ui.get_rc_candidate().contains(&new_phone));
+    assert!(!ui.get_rc_armed() && !ui.get_rc_active());
+    assert!(d.action(ui, "rc-arm", "").is_err());
+    ui.set_flash("".into());
+    snap("pair-approve");
+    d.action(ui, "rc-pair", "approve").unwrap();
+    let link::pair::Progress::Ready {
+        link: peer_link, ..
+    } = job.rx.recv_timeout(Duration::from_secs(6)).unwrap()
+    else {
+        panic!("desktop did not accept pairing")
+    };
+    let limit = Instant::now() + Duration::from_secs(6);
+    while !ui.get_rc_online() {
+        step(d, ui);
+        assert!(Instant::now() < limit, "{}", ui.get_rc_status());
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(!ui.get_rc_armed() && !ui.get_rc_trust() && !ui.get_rc_pairing());
+    assert_eq!(ui.get_rc_allowed(), new_phone.as_str());
+    assert!(!d
+        .store
+        .remote_history(None, 40)
+        .unwrap()
+        .contains(short.as_str()));
+    d.action(ui, "rc-cut", "").unwrap();
+    drop(peer_link);
+    ui.set_flash("".into());
+    // Render a disconnected, non-secret fixture, never a usable pairing credential.
+    ui.set_rc_addr("100.80.1.2:8443".into());
+    ui.set_rc_method(0);
+    ui.set_rc_pairing(true);
+    ui.set_rc_seconds(120);
+    ui.set_rc_qr(link::pair::qr("OKX-PAIR-1|100.80.1.2:8443|demo-preview-invalid").unwrap());
+    ui.set_rc_status("请用手机应用扫码".into());
+    ui.window().set_size(LogicalSize::new(1240., 810.));
+    snap("pair-qr");
+    d.action(ui, "rc-pair", "cancel").unwrap();
+    assert_eq!(ui.get_rc_qr().size().width, 0);
+    ui.window().set_size(LogicalSize::new(390., 844.));
     d.action(ui, "rc-role", "client").unwrap();
     ui.set_rc_can_host(false);
     ui.set_rc_addr("100.80.1.2:8443".into());
     ui.set_rc_status("未连接".into());
+    d.action(ui, "rc-method", "0").unwrap();
     snap("remote-pair");
+    d.action(ui, "rc-method", "1").unwrap();
+    d.action(ui, "rc-pair", "digits").unwrap();
+    assert!(link::pair::valid_digits(&ui.get_rc_digits()));
+    ui.set_rc_digits("01234567".into());
+    snap("pair-digits");
+    d.action(ui, "rc-close", "").unwrap();
+    assert!(ui.get_rc_digits().is_empty() && !ui.get_rc_pairing());
+    d.action(ui, "rc-open", "").unwrap();
+    d.action(ui, "rc-method", "2").unwrap();
+    snap("pair-manual");
     ui.set_rc_active(true);
     ui.set_rc_online(true);
     ui.set_rc_status("已连接 · 100.80.1.2".into());

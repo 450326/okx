@@ -19,6 +19,7 @@
   <key>CADisableMinimumFrameDurationOnPhone</key><true/>
   <key>UILaunchScreen</key><dict/>
   <key>UIStatusBarStyle</key><string>UIStatusBarStyleLightContent</string>
+  <key>NSCameraUsageDescription</key><string>仅在你选择扫码配对时读取电脑显示的二维码，不保存或上传相机画面。</string>
   <key>NSLocalNetworkUsageDescription</key><string>通过加密连接访问你在设置中指定的电脑或局域网交易服务。</string>
   <key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>Icon60</string></array></dict></dict>
   <key>UIApplicationSceneManifest</key><dict>

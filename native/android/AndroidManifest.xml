@@ -2,10 +2,13 @@
     package="com.okx.trading.nativeapp" android:versionCode="20006" android:versionName="2.0.0-alpha.6">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
     <uses-permission android:name="android.permission.INTERNET"/>
-    <application android:label="OKX Native" android:allowBackup="false" android:hasCode="false"
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
+    <application android:label="OKX Native" android:allowBackup="false" android:hasCode="true"
         android:icon="@drawable/ic_launcher" android:extractNativeLibs="true"
         android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
-        <activity android:name="android.app.NativeActivity" android:exported="true"
+        <activity android:name=".OKXActivity" android:exported="true"
             android:windowSoftInputMode="adjustResize" android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density|uiMode">
             <meta-data android:name="android.app.lib_name" android:value="okx_native"/>

@@ -521,3 +521,7 @@ iPhone Duo 全屏包验证完成
 
 2026.12.25
 - 验证：GitHub Actions 51793946740 的 Linux 与两个 Android ABI 构建通过；iOS job 仍排队未完成。
+2026.12.25
+- native/src/remote/link/pair.rs、link.rs 和 desk/remote_control/enrollment.rs 增加电脑二维码、手机 8 位数字码两种快捷配对。新设备需电脑核对标识和来源地址，配对尝试限时两分钟。配对通道不接受控制命令，通过后沿用白名单、主机指纹和 WSS 校验，默认关闭下单。
+- native/ui/app.slint、messages.tsv、fonts/、remote_control.rs 增加地址选择、倒计时、确认及取消，保留原 64 位手动配对。native/src/remote/scanner.rs、android/OKXActivity.java、ios/PairScanner.m 及构建配置接入本地扫码和相机权限。docs/remote-control.md 补充三种方式及异常处理。
+- Windows 上 28 项库测试和 12 项集成测试通过，跳过 1 项外部行情测试。覆盖二维码解码、数字码、拒绝错误口令、取消、过期及配对后实际连接和权限。严格 Clippy 通过，已生成 Windows 安装包，手机真机扫码和异地连接待验证。

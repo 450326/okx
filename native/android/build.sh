@@ -31,7 +31,11 @@ fi
 "$tools/aapt2" compile --dir ../mobile/android-app/res -o "$stage/res.zip"
 "$tools/aapt2" link -o "$stage/raw.apk" -I "$sdk/platforms/android-36/android.jar" \
     --manifest android/AndroidManifest.xml "$stage/res.zip"
-(cd "$stage" && zip -q -9 -r raw.apk lib)
+mkdir -p "$stage/classes"
+javac -source 8 -target 8 -encoding UTF-8 -bootclasspath "$ANDROID_JAR" -d "$stage/classes" android/OKXActivity.java
+"$tools/d8" --min-api "$minimum" --lib "$ANDROID_JAR" --output "$stage" "$stage"/classes/com/okx/trading/nativeapp/*.class
+test -s "$stage/classes.dex"
+(cd "$stage" && zip -q -9 -r raw.apk lib classes.dex)
 "$tools/zipalign" -P 16 -f 4 "$stage/raw.apk" "$stage/aligned.apk"
 if [[ -z ${OKX_ANDROID_KEYSTORE:-} ]]; then
   export OKX_ANDROID_KEYSTORE="$stage/test.jks" OKX_ANDROID_STORE_PASS="$(openssl rand -hex 20)"

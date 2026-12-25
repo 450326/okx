@@ -13,6 +13,8 @@ name = "okx-native"
 path = "src/main.rs"
 
 [dependencies]
+spake2 = "0.4.0"
+qrcode = { version = "0.15", default-features = false }
 ring = "0.17"
 rustls = { version = "0.23.49", default-features = false, features = ["ring","std"] }
 anyhow = "1"
@@ -35,15 +37,23 @@ default-features = false
 features = ["std", "compat-1-2"]
 
 [target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21.1"
+ndk-context = "0.1"
+quircs = "0.10.3"
 slint = { version = "=1.19.1", default-features = false, features = ["backend-android-activity-06", "renderer-software", "software-renderer-systemfonts"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["backend-winit", "renderer-skia"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+if-addrs = "0.13"
 slint = { version = "=1.19.1", default-features = false, features = ["backend-winit", "renderer-software", "software-renderer-systemfonts"] }
 
+[dev-dependencies]
+quircs = "0.10.3"
+
 [build-dependencies]
+cc = "1"
 slint-build = "=1.19.1"
 
 [profile.release]

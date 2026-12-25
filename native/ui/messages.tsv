@@ -414,3 +414,16 @@ API Key（编辑时留空沿用）	API key (leave blank to keep)	API キー（�
 方向与数量	Side / Size	売買・数量	방향 / 수량
 资产估值	Equity	資産評価額	자산 평가액
 偏好设置	Preferences	環境設定	환경 설정
+二维码	QR code	QR コード	QR 코드
+数字码	Number code	数字コード	숫자 코드
+手动配对	Manual	手動ペアリング	수동 페어링
+电脑私网地址	Private host address	PC のプライベートアドレス	PC 사설 주소
+生成配对二维码	Show pairing QR code	ペアリング QR コードを表示	페어링 QR 코드 표시
+扫码配对	Scan QR code	QR コードを読み取る	QR 코드 스캔
+手机上的 8 位数字码	8-digit code on your phone	スマホの 8 桁のコード	휴대폰의 8자리 코드
+等待手机配对	Wait for phone	スマホの接続を待つ	휴대폰 연결 대기
+生成数字码	Generate code	コードを生成	코드 생성
+开始配对	Start pairing	ペアリング開始	페어링 시작
+核对设备标识和来源地址	Check device ID and address	端末 ID とアドレスを確認	기기 ID 및 주소 확인
+确认配对	Approve pairing	ペアリングを許可	페어링 승인
+取消配对	Cancel pairing	ペアリングを中止	페어링 취소
