@@ -536,3 +536,6 @@ iPhone Duo 全屏包验证完成
 2026.12.25
 - native/src/news.rs 修复完整构建时发现的 RSS 解析回归。普通 & 不再被补上分号或吞掉后面的转义字符，新增混合文本测试；用 sort_by_key 保持新闻时间倒序。Windows 上 31 项库测试、12 项集成测试与严格 Clippy 通过，跳过 1 项外部行情测试。
 - 快捷配对复验：GitHub Actions 51798798554 的 Android arm64-v8a 和 armeabi-v7a 均通过构建、签名验证及对齐检查，已核对 APK 内的扫码入口。对桌面渲染测试二维码模拟三种缩放和四种旋转，12 次均能解码，未代替手机真机测试。
+
+2026.12.25
+- 验证：GitHub Actions 51799380330（586188e）的 Android 两个 ABI 编译通过，Linux 单测 29 项通过、news 解析测试因标题 & 被二次解码失败，已在 c6aa37d 修复；Windows feature inventory 51799380455 成功。后续 51800365594（c6aa37d）Android 两个 ABI 再次通过，Linux job 卡在 rustup update stable（基础环境）未完成，iOS 排队中。
