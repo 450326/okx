@@ -32,7 +32,9 @@ fi
 "$tools/aapt2" link -o "$stage/raw.apk" -I "$sdk/platforms/android-36/android.jar" \
     --manifest android/AndroidManifest.xml "$stage/res.zip"
 mkdir -p "$stage/classes"
-javac -source 8 -target 8 -encoding UTF-8 -bootclasspath "$ANDROID_JAR" -d "$stage/classes" android/OKXActivity.java
+# Android's stub jar omits LambdaMetafactory.metafactory. Use the JDK's Java 8
+# runtime signatures for javac and let D8 desugar the scanner callbacks.
+javac --release 8 -encoding UTF-8 -classpath "$ANDROID_JAR" -d "$stage/classes" android/OKXActivity.java
 "$tools/d8" --min-api "$minimum" --lib "$ANDROID_JAR" --output "$stage" "$stage"/classes/com/okx/trading/nativeapp/*.class
 test -s "$stage/classes.dex"
 (cd "$stage" && zip -q -9 -r raw.apk lib classes.dex)
