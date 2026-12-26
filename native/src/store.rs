@@ -40,6 +40,10 @@ pub struct Store {
     pub backup_note: String,
 }
 impl Store {
+    pub(crate) fn update_dir(&self) -> PathBuf {
+        self.root.join("updates")
+    }
+
     pub fn open(dir: &Path) -> Result<Self> {
         fs::create_dir_all(dir)?;
         #[cfg(unix)]

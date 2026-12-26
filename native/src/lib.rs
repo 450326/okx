@@ -14,6 +14,7 @@ mod remote;
 mod screener;
 pub mod session;
 pub mod store;
+mod updates;
 pub fn time_label(t: i64) -> String {
     chrono::DateTime::from_timestamp(t, 0)
         .map(|v| {

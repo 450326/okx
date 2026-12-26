@@ -170,6 +170,10 @@ fn state(d: &Desk, ui: &MainWindow, policy: String) -> Wire {
     }
 }
 impl Control {
+    pub(super) fn updating_blocked(&self) -> bool {
+        self.active.is_some() || self.link.is_some() || self.enrollment.is_some()
+    }
+
     pub(super) fn init(&mut self, d: &Desk, ui: &MainWindow) -> Result<()> {
         self.device = match d.store.get::<String>("remote-device")? {
             Some(s) => s,

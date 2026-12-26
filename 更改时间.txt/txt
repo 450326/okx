@@ -551,3 +551,8 @@ iPhone Duo 全屏包验证完成
 - 补充快捷配对及清理后的构建验证。GitHub Actions 51802804454（a8f2043）四项任务全部通过。Linux 43 项测试通过，Android 两个架构均通过签名验证，iOS 未签名 IPA 已检查相机及局域网权限说明。iPhone 18 Pro Max 启动和 Duo 模拟器两轮开合通过，已用 native/ios/verify-duo.py 复核 7 组画面和状态。
 - 当前 main 的原生源码与上述构建一致。用 scripts/package-native-windows.cjs 重打 Windows 安装包，隔离启动后没有默认监听端口。核对安装版和免安装版程序一致，在本地 native/output/quick-pair 生成六个包并复核 SHA256SUMS.txt，未替换公开发行版。
 - Windows 首次并行复测有一项模拟杠杆测试报告 SQLite 数据库锁定，后续 30 轮存储、40 轮并行集成测试均未复现，完整复测 43 项通过、1 项外部行情测试跳过，严格 Clippy 通过。配对测试二维码在三种大小和四种方向下均可识别。手机真机相机及异地网络配对仍未实测。
+2026.12.26
+- native/src/updates.rs、updates/、desk/updater.rs 及 Slint 设置页增加软件更新。手动检查签名清单、按系统与架构选包、后台下载与取消、核对长度与 SHA-256，安装前再次校验、备份本地模拟账本并拦截交易忙碌、自动策略和远程连接。更新入口支持中英日韩四种语言。
+- Windows NSIS 支持在原目录替换并重启，Linux 支持本地解压更新与启动失败回退，Android 检查版本和签名后移交系统安装器，iOS 支持分享未签名 IPA 交给自签工具。Cargo、平台清单与构建脚本更新为 2.0.0-alpha.7。
+- scripts/native-release.ps1、native-index.cjs 与 docs/native-updates.md 增加本机签名与发布流程。仓库仅含清单公钥与签名结果，updates/native.json 初始指向已公开的 Alpha 6.1。README.md 补充首次升级说明。
+- Windows 本地 34 项库测试及 12 项集成测试通过，严格 Clippy 通过。已在含空格与中文的隔离目录完成旧客户端替换、重启和数据保留检查，两套 Android 测试副本用同一证书重新签名并通过 v2/v3 校验。已补充在线清单及 Linux 替换测试，后续验证以构建结果为准。

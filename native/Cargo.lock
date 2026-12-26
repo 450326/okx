@@ -3182,7 +3182,7 @@ dependencies = [
 
 [[package]]
 name = "okx-native"
-version = "2.0.0-alpha.6"
+version = "2.0.0-alpha.7"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3198,6 +3198,7 @@ dependencies = [
  "rusqlite",
  "rust_decimal",
  "rustls",
+ "semver",
  "serde",
  "serde_json",
  "sha2",

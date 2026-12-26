@@ -427,3 +427,38 @@ API Key（编辑时留空沿用）	API key (leave blank to keep)	API キー（�
 核对设备标识和来源地址	Check device ID and address	端末 ID とアドレスを確認	기기 ID 및 주소 확인
 确认配对	Approve pairing	ペアリングを許可	페어링 승인
 取消配对	Cancel pairing	ペアリングを中止	페어링 취소
+软件更新	Software update	ソフトウェア更新	소프트웨어 업데이트
+检查更新	Check for updates	更新を確認	업데이트 확인
+重新检查	Check again	再確認	다시 확인
+发现新版本	Update available	新しいバージョンがあります	새 버전이 있습니다
+正在检查更新…	Checking for updates…	更新を確認中…	업데이트 확인 중…
+已是最新版本	You're up to date	最新バージョンです	최신 버전입니다
+下载更新	Download update	更新をダウンロード	업데이트 다운로드
+正在下载	Downloading	ダウンロード中	다운로드 중
+已通过签名和文件校验	Signature and file verified	署名とファイルを確認しました	서명 및 파일 확인 완료
+安装并重启	Install and restart	更新して再起動	설치 및 재시작
+安装更新	Install update	更新をインストール	업데이트 설치
+分享 IPA 自签	Share IPA to sign	署名用 IPA を共有	서명용 IPA 공유
+请先结束交易操作、暂停自动策略并断开远程控制	Finish trading, pause automation and disconnect remote control first.	取引操作を完了し、自動戦略を一時停止してリモート接続を切断してください。	거래를 마치고 자동 전략을 일시 중지한 후 원격 연결을 해제하세요.
+更新前将自动备份本地模拟数据。应用重启期间本地挂单与风控会暂停，交易所订单不会撤销。	Local simulation data will be backed up. Local orders and risk checks pause during restart. Exchange orders stay open.	ローカルの模擬取引データを保存します。再起動中はローカル注文とリスク管理が停止します。取引所の注文は残ります。	모의 거래를 백업합니다. 재시작 중 로컬 주문과 위험 관리는 일시 중지되며 거래소 주문은 유지됩니다.
+将打开分享面板。保存 IPA 后，请使用原自签工具重新签名安装。	Save the IPA from the share sheet, then sign and install it with your usual tool.	共有画面で IPA を保存し、これまでのツールで再署名してインストールしてください。	공유 메뉴에서 IPA를 저장하고 기존 도구로 다시 서명해 설치하세요.
+更新前备份失败，已停止安装	Backup failed. Installation stopped.	更新前のバックアップに失敗し、インストールを中止しました。	백업 실패로 설치가 중단되었습니다.
+正在安装更新	Installing update	更新をインストール中	업데이트 설치 중
+已取消更新	Update cancelled	更新をキャンセルしました	업데이트 취소됨
+更新中断，请重试	Update interrupted. Try again.	更新が中断されました。再試行してください。	업데이트가 중단되었습니다. 다시 시도하세요.
+更新信息无效，请稍后重试	Invalid update information. Try again later.	更新情報が無効です。後でもう一度お試しください。	업데이트 정보가 잘못되었습니다. 잠시 후 다시 시도하세요.
+无法连接更新服务，请检查网络后重试	Cannot reach the update service. Check your network and retry.	更新に接続できません。ネットワークを確認して再試行してください。	업데이트 서버 연결 실패. 네트워크를 확인하세요.
+安装包校验失败，请重新下载	File verification failed. Download again.	ファイルの検証に失敗しました。再ダウンロードしてください。	설치 파일 확인에 실패했습니다. 다시 다운로드하세요.
+无法保存更新，请检查存储空间与权限	Cannot save update. Check storage and permissions.	保存できません。空き容量と権限を確認してください。	저장 공간과 권한을 확인하세요.
+暂时没有适合此设备的安装包	No package for this device yet	対応するパッケージがありません	호환되는 설치 파일이 없습니다
+更新签名不匹配，已停止更新	Invalid update signature. Update blocked.	署名が一致しないため、更新を中止しました。	서명이 일치하지 않아 업데이트가 중단되었습니다.
+请在系统安装界面确认更新	Confirm the update in the system installer.	システム画面で更新を確認してください。	시스템 설치 화면에서 확인하세요.
+请允许安装此来源的应用，再返回点安装	Allow installs from this source, then return and tap Install.	この提供元を許可し、戻ってインストールを押してください。	이 출처의 앱 설치를 허용한 뒤 돌아와 설치를 누르세요.
+签名不一致，无法覆盖安装。请保留原应用并备份数据	Signature mismatch. Keep the existing app and back up your data.	署名が異なります。既存のアプリを残し、データを保存してください。	서명 불일치. 기존 앱을 유지하고 데이터를 백업하세요.
+无法启动安装程序，请检查安装权限	Unable to start installer. Check permissions.	インストーラを起動できません。権限を確認してください。	설치 권한을 확인하세요.
+请保存 IPA 或交给自签工具完成安装	Save the IPA or open it in your signing tool.	IPA を保存するか、署名ツールで開いてください。	IPA를 저장하거나 서명 도구로 여세요.
+无法打开分享面板，请重试	Cannot open the share sheet. Try again.	共有画面を開けません。再試行してください。	공유 메뉴를 열 수 없습니다. 다시 시도하세요.
+安装目录不可写，请移到有写入权限的目录	Move the app to a writable folder.	書き込み可能なフォルダに移動してください。	쓰기 가능한 폴더로 이동하세요.
+无法解压更新，请安装 tar 和 xz	Cannot extract update. Install tar and xz.	展開できません。tar と xz をインストールしてください。	tar 및 xz를 설치하세요.
+新版启动失败，已恢复旧版	New version failed to start. Restored the previous version.	起動できなかったため旧版を復元しました。	새 버전 시작 실패. 이전 버전으로 복원했습니다.
+请使用原始程序文件名后再更新	Restore the original executable name before updating.	ファイル名を元に戻してから更新してください。	원래 실행 파일 이름으로 복원한 후 업데이트하세요.

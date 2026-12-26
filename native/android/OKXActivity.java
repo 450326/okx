@@ -3,6 +3,17 @@ package com.okx.trading.nativeapp;
 import android.Manifest;
 import android.app.NativeActivity;
 import android.content.Intent;
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.content.pm.PackageInfo;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.os.ParcelFileDescriptor;
+import android.provider.OpenableColumns;
+import android.provider.Settings;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.util.Arrays;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.graphics.Color;
@@ -44,6 +55,60 @@ public final class OKXActivity extends NativeActivity {
     }
     public byte[] readScanner() { return frame.getAndSet(null); }
     public void closeScanner() { runOnUiThread(() -> stop(0)); }
+
+    // Read grants cover one APK only. Database snapshots and credentials are never served.
+    public static final class UpdateFile extends ContentProvider {
+        static final String AUTH = "com.okx.trading.nativeapp.updates";
+        static final String TYPE = "application/vnd.android.package-archive";
+        @Override public boolean onCreate() { return true; }
+        private File resolve(Uri uri) {
+            String name = uri.getLastPathSegment();
+            if (!AUTH.equals(uri.getAuthority()) || uri.getPathSegments().size() != 1 ||
+                name == null || !name.matches("OKX-Native-[A-Za-z0-9.-]+-(arm64-v8a|armeabi-v7a)\\.apk"))
+                throw new SecurityException();
+            return new File(new File(getContext().getFilesDir(), "updates"), name);
+        }
+        @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+            if (!"r".equals(mode)) throw new SecurityException();
+            return ParcelFileDescriptor.open(resolve(uri), ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+        @Override public Cursor query(Uri uri, String[] columns, String where, String[] args, String order) {
+            File file = resolve(uri);
+            if (columns == null) columns = new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
+            MatrixCursor cursor = new MatrixCursor(columns);
+            MatrixCursor.RowBuilder row = cursor.newRow();
+            for (String c : columns) {
+                if (OpenableColumns.DISPLAY_NAME.equals(c)) row.add(file.getName());
+                else if (OpenableColumns.SIZE.equals(c)) row.add(file.length());
+                else row.add(null);
+            }
+            return cursor;
+        }
+        @Override public String getType(Uri uri) { return TYPE; }
+        @Override public Uri insert(Uri u, ContentValues v) { throw new UnsupportedOperationException(); }
+        @Override public int update(Uri u, ContentValues v, String w, String[] a) { throw new UnsupportedOperationException(); }
+        @Override public int delete(Uri u, String w, String[] a) { throw new UnsupportedOperationException(); }
+    }
+    public int installUpdate(String path) {
+        try {
+            File apk = new File(path);
+            if (!new File(getFilesDir(), "updates").getCanonicalFile().equals(apk.getCanonicalFile().getParentFile())) return -1;
+            PackageManager pm = getPackageManager();
+            PackageInfo next = pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES);
+            PackageInfo current = pm.getPackageInfo(getPackageName(), PackageManager.GET_SIGNATURES);
+            if (next == null || !getPackageName().equals(next.packageName) || next.versionCode <= current.versionCode) return -1;
+            if (next.signatures == null || next.signatures.length == 0 ||
+                    !Arrays.equals(current.signatures, next.signatures)) return 2;
+            if (!pm.canRequestPackageInstalls()) {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                return 1;
+            }
+            Uri uri = new Uri.Builder().scheme("content").authority(UpdateFile.AUTH).appendPath(apk.getName()).build();
+            startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, UpdateFile.TYPE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            return 0;
+        } catch (Exception unavailable) { return -1; }
+    }
     // News headlines link to third-party https pages. Open them in the system browser.
     public void openExternalNews(String url) {
         runOnUiThread(() -> {

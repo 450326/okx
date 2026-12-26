@@ -1,5 +1,6 @@
 mod assistant;
 mod remote_control;
+mod updater;
 use crate::{
     book::{fmt, number, Book, Kind, Order},
     center::Reply,
@@ -80,6 +81,7 @@ enum Update {
     News(u64, String, Result<(String, Vec<crate::news::Article>)>),
 }
 enum Prompt {
+    InstallUpdate,
     Ai(Box<assistant::Permit>, u8),
     AiDelete(usize),
     EnableHigh,
@@ -100,6 +102,7 @@ struct NewsCache {
 }
 const NEWS_TTL: Duration = Duration::from_secs(600);
 pub struct Desk {
+    updater: updater::Updater,
     remote: remote_control::Control,
     ai: assistant::Assistant,
     store: Store,
@@ -188,6 +191,7 @@ impl Desk {
             .filter(Indicators::valid)
             .unwrap_or_default();
         let mut d = Self {
+            updater: Default::default(),
             remote: Default::default(),
             ai: assistant::Assistant::default(),
             indicators,
@@ -238,6 +242,7 @@ impl Desk {
             news_loading: false,
             news_request: 0,
         };
+        updater::Updater::init(ui);
         ui.set_news_enabled(news_enabled);
         ui.set_news_loading(false);
         let mut remote = std::mem::take(&mut d.remote);
@@ -689,6 +694,7 @@ impl Desk {
         Ok(())
     }
     pub fn pump(&mut self, ui: &MainWindow) -> Result<()> {
+        self.updater.pump(ui);
         let time = Instant::now();
         if ui.get_news_open() {
             self.request_news(ui, false);
@@ -1481,6 +1487,9 @@ impl Desk {
         if ui.get_ai_open() && !action.starts_with("news-") && !matches!(action, "dismiss" | "confirm" | "filter") {
             bail!("请先退出 AI 分析")
         }
+        if action.starts_with("update-") {
+            return self.update_action(ui, action);
+        }
         if self.busy
             && matches!(
                 action,
@@ -1892,6 +1901,10 @@ impl Desk {
                 ui.set_can_edit_stops(false);
                 ui.set_editing_stops(false);
                 match prompt {
+                    Prompt::InstallUpdate => {
+                        ensure!(action == "confirm", "请确认更新");
+                        self.install_update(ui)?;
+                    }
                     Prompt::Ai(g, step) => {
                         ensure!(action == "confirm", "无效授权");
                         self.ai_confirm(ui, g, step)?;
@@ -2669,7 +2682,22 @@ mod ui_tests {
             desk.action(ui, "page", page).unwrap();
             snap(&format!("desktop-{name}"));
         }
+        assert_eq!(ui.get_app_version(), env!("CARGO_PKG_VERSION"));
+        assert!(desk.action(ui, "update-apply", "").is_err());
+        assert!(desk.action(ui, "update-download", "").is_err());
+        ui.set_update_version("2.0.0-alpha.8  ·  7.2 MB".into());
+        ui.set_update_status("发现新版本".into());
+        ui.set_update_notes("优化桌面交易布局和手机快捷配对。".into());
+        snap("update-available");
         ui.set_desktop(false);
+        ui.window().set_size(LogicalSize::new(390., 844.));
+        ui.set_update_running(true);
+        ui.set_update_percent(64);
+        ui.set_update_status("正在下载".into());
+        snap("update-download");
+        desk.action(ui, "update-cancel", "").unwrap();
+        assert!(!ui.get_update_running());
+        assert!(ui.get_update_version().is_empty());
         ui.window().set_size(LogicalSize::new(951., 669.));
         assert!(ui.get_wide());
         assert_eq!(ui.get_nav_width(), 0.);

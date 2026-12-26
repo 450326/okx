@@ -6,7 +6,11 @@
 
 新版 Rust 客户端在 `main` 维护，旧 Windows 正式版保留在 [v1.1.1 标签](https://github.com/450326/okx/tree/v1.1.1)。[多端功能对照表](docs/windows-parity.md)逐项列出移植进度和待实测内容。Alpha 5 增加多模型行情分析、本地指标解读和分账户的七天自动交易授权。
 
-## Rust 原生版 2.0.0 Alpha 6
+## Rust 原生版 2.0.0 Alpha 7
+
+### 软件更新
+
+从 Alpha 7 开始，打开「设置 → 软件更新 → 检查更新」，确认版本后在应用内下载。Windows 和 Linux 可安装并重启，Android 会打开系统安装界面，iOS 可分享未签名 IPA 给自签工具。更新无需交易后端或 GitHub 账号。首次从更早的版本升级仍需手动安装，Android 旧测试签名可能无法覆盖，请先备份。详见[更新与签名说明](docs/native-updates.md)。
 
 ### 手机远程控制
 

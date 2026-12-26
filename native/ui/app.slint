@@ -289,6 +289,14 @@ export component MainWindow inherits Window {
     in-out property <string> ai-tp;
     in-out property <string> ai-sl;
     in-out property <bool> ai-share;
+    in property <string> app-version;
+    in property <string> update-version;
+    in property <string> update-status;
+    in property <string> update-notes;
+    in property <string> update-button;
+    in property <bool> update-running;
+    in property <bool> update-ready;
+    in property <int> update-percent;
     in-out property <bool> news-open;
     in property <bool> news-enabled;
     in property <bool> news-loading;
@@ -738,6 +746,46 @@ export component MainWindow inherits Window {
                         if root.currency==2: Caption {height:28px;caption:"ExchangeRate-API · " + Locale.translate("仅供显示，交易仍以 USDT 计价",root.language);wrap:word-wrap;}
                         Btn {height:40px;title:"AI 分析与模型配置";active:true;hit=>{root.action("ai-open","1");}}
                         Btn {height:40px;title:"远程控制";active:root.rc-active;hit=>{root.action("rc-open","");}}
+                        Rectangle {
+                            border-radius:12px; background:Colors.card; border-color:Colors.line; border-width:1px;
+                            height: update-box.preferred-height;
+                            update-box := VerticalLayout {
+                                padding:12px; spacing:8px;
+                                HorizontalLayout {
+                                    height:42px; spacing:6px;
+                                    VerticalLayout {
+                                        Label {caption:"软件更新";font-size:15px;font-weight:700;}
+                                        Caption {literal:true;caption:"v"+root.app-version;}
+                                    }
+                                    Btn {width: min(118px, parent.width * 0.46); height:38px;
+                                        active:true;
+                                        title:root.update-running ? "取消" : root.update-version=="" ? "检查更新" : "重新检查";
+                                        hit=>{root.action(root.update-running ? "update-cancel" : "update-check","");}
+                                    }
+                                }
+                                if root.update-status!="": Label {
+                                    caption:root.update-status;wrap:word-wrap;font-size:12px;
+                                    color:root.update-ready && root.update-status=="已通过签名和文件校验" ? Colors.accent : Colors.dim;
+                                    height:self.preferred-height + 3px;
+                                }
+                                if root.update-version!="": VerticalLayout {
+                                    spacing:7px;
+                                    Label {height:22px;font-size:14px;font-weight:700;color:Colors.accent;literal:true;caption:"v"+root.update-version;}
+                                    if root.update-notes!="": Caption {wrap:word-wrap;literal:true;caption:root.update-notes;height:self.preferred-height + 3px;}
+                                    if root.update-running: HorizontalLayout {
+                                        height:22px; spacing:8px;
+                                        Rectangle {height:6px;y:8px;border-radius:3px;background:Colors.line;
+                                            Rectangle {x:0px;height:6px;border-radius:3px;background:Colors.accent;width:parent.width * root.update-percent / 100;}
+                                        }
+                                        Caption {width:42px;caption:root.update-percent+"%";horizontal-alignment:right;}
+                                    }
+                                    if !root.update-running: Btn {height:40px;primary:true;
+                                        title:root.update-ready ? root.update-button : "下载更新";
+                                        hit=>{root.action(root.update-ready ? "update-apply" : "update-download","");}
+                                    }
+                                }
+                            }
+                        }
                         Label {height:25px;caption:"新闻 API";font-weight:700;}
                         HorizontalLayout {height:38px;spacing:5px;
                             Btn {title:root.news-enabled ? "Yahoo Finance RSS · 已启用" : "新闻 API · 已关闭"; active:root.news-enabled; hit=>{root.action("news-toggle","");}}
@@ -842,7 +890,7 @@ export component MainWindow inherits Window {
                         }
                         Btn {height:44px;title:root.light ? "切换为深色外观" : "切换为浅色外观";hit=>{root.action("theme","");}}
                         Btn {height:40px;title:"字体许可";bare:true;hit=>{root.show-license=true;}}
-                        Caption {height: 65px;wrap:word-wrap;caption:"OKX Native  2.0.0 α6    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
+                        Caption {height: 65px;wrap:word-wrap;caption:"OKX Native  " + root.app-version + "    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
                     }
                 }
             }
@@ -1375,7 +1423,7 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     height: 43px; spacing:8px;
                     Btn { title:"返回"; hit=>{root.action("dismiss","");} }
-                    Btn { blocked: root.risk && risk-delay.running; title:root.ai-verifying ? "验证并授权" : root.final-risk ? "提交模拟单" : root.risk ? "确认风险" : root.mode==3 ? "确认实盘操作" : "确认"; primary:true;danger:root.mode==3 || root.risk;hit=>{root.action("confirm","");} }
+                    Btn { blocked: root.risk && risk-delay.running; title:root.dialog==root.update-button ? root.update-button : root.ai-verifying ? "验证并授权" : root.final-risk ? "提交模拟单" : root.risk ? "确认风险" : root.mode==3 ? "确认实盘操作" : "确认"; primary:true;danger:(root.mode==3 && root.dialog!=root.update-button) || root.risk;hit=>{root.action("confirm","");} }
                 }
             }
         }

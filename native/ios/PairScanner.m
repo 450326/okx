@@ -138,3 +138,24 @@ void okx_open_external(const char *raw) {
         [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
     });
 }
+
+// Invoked on the Slint main thread. The user chooses Files or a signing app.
+int okx_share_update(const char *raw) {
+    if (!raw || !NSThread.isMainThread) return 0;
+    NSString *path = [NSString stringWithUTF8String:raw];
+    if (![path.pathExtension isEqualToString:@"ipa"] || ![NSFileManager.defaultManager fileExistsAtPath:path]) return 0;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class] || scene.activationState != UISceneActivationStateForegroundActive) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            UIViewController *root = window.rootViewController;
+            if (!window.isKeyWindow || !root || root.presentedViewController) continue;
+            UIActivityViewController *sheet = [[UIActivityViewController alloc]
+                initWithActivityItems:@[[NSURL fileURLWithPath:path]] applicationActivities:nil];
+            sheet.popoverPresentationController.sourceView = root.view;
+            sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(root.view.bounds), CGRectGetMidY(root.view.bounds), 1, 1);
+            [root presentViewController:sheet animated:YES completion:nil];
+            return 1;
+        }
+    }
+    return 0;
+}
