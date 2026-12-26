@@ -1,6 +1,6 @@
 # OKX AI Agent 软件更新
 
-「设置 → 软件更新」分别显示客户端版本和当前内容版本。2.1.0 为第 9 版开发预览。旧版 2.0.0-alpha.8 只支持行情筛选热更新。首次使用完整内容更新需升级客户端，保留原来的应用身份和数据目录。
+「设置 → 软件更新」分别显示客户端版本和当前内容版本。[2.1.0](https://github.com/450326/okx/releases/tag/v2.1.0) 为第 9 版，已公开预发布。旧版 2.0.0-alpha.8 只支持行情筛选热更新。首次使用完整内容更新需升级客户端，保留原来的应用身份和数据目录。
 
 自动检查默认开启。应用启动约 10 秒后首次检查，运行时每 6 小时检查一次。失败后约 15 分钟重试。移动系统挂起应用期间不保证定时运行。关闭自动检查后可随时手动检查。检查只访问 GitHub 上的公开文件，不需要登录或部署交易服务器。
 
@@ -38,7 +38,9 @@
 | 普通客户端更新 | 2.4.4 | `node scripts/native-version.cjs next normal app` |
 | 重大更新或重构 | 3.3.4 | `node scripts/native-version.cjs next major app` |
 
-需要重新编译的小修复可以用 `next small app`。例如先从 2.3.4 更新内容到 2.3.5，下一次普通客户端更新就是 2.4.5。版本序号按项目已有 8 次公开发布接续，每个新版本计一次。热更新只改变内容版本与项目序号。Android versionCode、iOS CFBundleVersion 仅在新增安装包版本时各增 1。重跑构建、验证或补传同一版都不执行 `next`。
+需要重新编译的小修复可以用 `next small app`。例如先从 2.3.4 更新内容到 2.3.5，下一次普通客户端更新就是 2.4.5。版本序号从更名前的 8 次公开发布接续，2.1.0 为第 9 版，每个新版本计一次。热更新只改变内容版本与项目序号。Android versionCode、iOS CFBundleVersion 仅在新增安装包版本时各增 1。重跑构建、验证或补传同一版都不执行 `next`。
+
+在 Windows 上执行下列命令前，从仓库根目录运行 `. .\scripts\native-env.ps1`。当前会话使用项目内的 `build/okx-native` 存放开发数据库、构建缓存、安装工具和临时文件。Windows x64 GNU 工具链使用随 Rust 提供的链接器，支持包含中文的项目路径。安装包放在 `native/output` 对应版本目录。
 
 ### 维护热更新内容
 
@@ -79,4 +81,4 @@ node scripts/publish-native.cjs publish $dir $commit
 
 2.1.0 是改名过渡版。旧程序按固定名称查找文件，发布脚本会用相同字节额外提供五个 `OKX-Native-` 兼容下载名，无需重复编译。Windows 免安装版通过安装程序升级。匿名回读全部文件并验证通过后，首次同时提交 `updates/native.json` 和 `updates/agent.json`。此后旧清单停在过渡版，新版使用 `updates/agent.json`，后续发布只提供新名称。正式切换后可用 `cargo test --manifest-path native/Cargo.toml --locked --lib verify_live -- --ignored` 验证公开通道。
 
-维护者应妥善保管 Windows 用户配置及本机 %LOCALAPPDATA%\OKXNativePublisher 下的签名资料。更新清单私钥和 Android 密钥库密码由当前 Windows 用户的 DPAPI 保护。只提交公钥和签过名的清单，任何私密材料都不得随安装包、源码或构建日志发布。切换电脑前需要安全迁移密钥。更换密钥会影响已安装客户端的后续升级。
+维护者应妥善保管 Windows 用户配置及本项目受限目录 `build/private/OKXNativePublisher` 下的签名资料。该目录已被 Git 忽略，清理构建缓存时必须保留并单独离线备份，避免在仓库中执行会清除被忽略文件的命令。更新清单私钥和 Android 密钥库密码由当前 Windows 用户的 DPAPI 保护。只提交公钥和签过名的清单，任何私密材料都不得随安装包、源码或构建日志发布。切换电脑前需要安全迁移密钥。更换密钥会影响已安装客户端的后续升级。

@@ -6,9 +6,11 @@
 
 新版 Rust 客户端在 `main` 维护，旧 Windows 正式版保留在 [v1.1.1 标签](https://github.com/450326/okx/tree/v1.1.1)。[多端功能对照表](docs/windows-parity.md)逐项列出移植进度和待实测内容。Alpha 5 增加多模型行情分析、本地指标解读和分账户的七天自动交易授权。
 
-## OKX AI Agent 2.1.0（第 9 版开发预览）
+## OKX AI Agent 2.1.0（第 9 版，预发布）
 
-当前新版尚未发布。已公开的 [第 8 版](https://github.com/450326/okx/releases/tag/v2.0.0-alpha.8) 保留原安装包、下载链接和签名。使用新内容通道需先安装一次 2.1.0 客户端。
+[下载 Windows、Linux、Android、iOS 安装包](https://github.com/450326/okx/releases/tag/v2.1.0) · [SHA-256 校验文件](https://github.com/450326/okx/releases/download/v2.1.0/SHA256SUMS.txt)
+
+首次使用完整内容热更新需先升级到 2.1.0。Alpha 7 和 Alpha 8 用户可直接在软件里检查更新。手动下载只需选择适合自己设备的 `OKX-AI-Agent-` 文件，`OKX-Native-` 前缀文件供旧客户端升级使用。[历史版本](https://github.com/450326/okx/releases)保留原安装包与下载链接。
 
 ### 软件更新
 
@@ -110,6 +112,8 @@ Windows、Linux、Android 和 iOS 共用这套功能。打开「交易 → AI �
 5. 本机 SQLite 快照保存在应用数据目录中，运行期间约每 6 小时备份，最多保留 28 份。可在「设置」手动备份或按时间选择恢复。恢复前会先保存当前账本，只恢复本地模拟盘。快照不加密，也不防止设备丢失。请勿对外分享数据库或快照。
 
 ### 开发验证
+
+Windows 本机在仓库根目录先运行 `. .\scripts\native-env.ps1`，仅对当前 PowerShell 会话生效。工具链缓存、调试数据库和临时文件在 `build/okx-native`，安装包在 `native/output` 对应版本目录。发布材料在 `build/private`，请勿清理或提交此目录。
 
 在 `native` 目录执行 `cargo test --locked --lib --test core`，覆盖界面交互、尺寸切换和模拟账本。单独执行 `cargo test --locked --test core -- --ignored --nocapture` 可测试公开行情。桌面端使用 `cargo run --locked --release --bin okx-native`，环境变量 `OKX_NATIVE_HOME` 可指定独立测试目录。移动端工具链及打包参数见 [工作流](.github/workflows/native.yml)、[iOS 脚本](native/ios/build.sh) 和 [Android 脚本](native/android/build.sh)。
 

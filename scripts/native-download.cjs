@@ -3,7 +3,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
-const cache = process.env.OKX_NATIVE_CACHE || path.join(__dirname, '../native/target/downloads');
+const cache = process.env.OKX_NATIVE_CACHE || path.join(__dirname, '../build/okx-native/installer-tools');
 function sha256(file) {
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }

@@ -1,4 +1,4 @@
-# For the release maintainer on Windows. No signing secrets enter the checkout or Actions.
+# The private signing files stay under the gitignored project build directory.
 param(
     [Parameter(Mandatory)][ValidateSet('Init','Android','Index','Features','Catalog')][string]$Task,
     [string]$Artifacts,
@@ -10,7 +10,18 @@ param(
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Security
 $repo=Split-Path -Parent $PSScriptRoot
-$keys=Join-Path $env:LOCALAPPDATA 'OKXNativePublisher'
+. "$PSScriptRoot\native-env.ps1"
+$keys=Join-Path $repo 'build\private\OKXNativePublisher'
+foreach ($part in @('build','build\private','build\private\OKXNativePublisher')) {
+    $location=Join-Path $repo $part
+    if ((Test-Path -LiteralPath $location) -and ((Get-Item -LiteralPath $location -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Use a project-local signing directory, not a junction'
+    }
+}
+foreach ($name in @('update-key.dpapi','android-pass.dpapi','android-release.p12')) {
+    git -C $repo check-ignore -q -- "build/private/OKXNativePublisher/$name"
+    if ($LASTEXITCODE) {throw 'The publisher directory must be excluded from Git'}
+}
 $secret=Join-Path $keys 'update-key.dpapi'
 $pin=Join-Path $keys 'android-pass.dpapi'
 $store=Join-Path $keys 'android-release.p12'
@@ -61,6 +72,7 @@ $tool=Join-Path $JavaHome 'bin\keytool.exe'
 $packages=@(Get-ChildItem -LiteralPath $dir -File -Filter 'OKX-AI-Agent-*.apk')
 if ($packages.Count -ne 2) {throw 'Expected both Android ABIs'}
 if (!(Test-Path -LiteralPath $pin)) {
+    if (Test-Path -LiteralPath (Join-Path $repo 'updates/native.json')) {throw 'Restore the existing Android release credentials before signing'}
     if (Test-Path -LiteralPath $store) {throw 'Restore the original keystore credentials'}
     $value=& $Node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
     if ($LASTEXITCODE) {throw 'Could not generate keystore credentials'}

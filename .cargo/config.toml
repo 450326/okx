@@ -1,0 +1,4 @@
+# GNU ld misreads UTF-8 response files in Windows paths containing Chinese.
+# Use the linker and runtime objects shipped with the Rust GNU toolchain.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-Clinker=rust-lld", "-Clink-self-contained=yes"]

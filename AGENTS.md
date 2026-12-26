@@ -10,3 +10,8 @@
 - 产品展示名使用 OKX AI Agent。以 updates/versions.json 最后一条的三段版本号为基准，每次只给对应的一位加 1，另外两位保持原值，禁止进位清零、逐位累计或通过递增 Alpha 序号代替。以 2.3.4 为例，小更新（含一般热更新）为 2.3.5，普通更新为 2.4.4，重大更新或重构为 3.3.4。下次从实际选定的新版本继续计算。
 - 每个新版本只规划一次。使用 node scripts/native-version.cjs next small hot 规划内容小更新，安装包用 next small app、next normal app 或 next major app。重新编译、重复校验、重传同一版不再改号。Android versionCode 和 iOS CFBundleVersion 为安装计数器，仅在新安装包版本递增，不能用作产品版本。
 - 可通过已安装客户端支持的签名数据格式交付的改动优先热更新。内容独立更新时保留原安装包及其更新源，不改身份、订单、鉴权或风控。提交前运行 node scripts/native-version.cjs check 和对应测试。历史标签、签名身份、数据路径和旧包名称保留兼容。
+
+## 项目数据存放
+
+- 在本机使用当前项目根目录（本项目位于 P 盘）下的对应文件夹保存开发、构建、调试、测试、打包和发布数据。不要再写到 C 盘的 AppData、系统临时目录或从 C 盘联接绕行。不要改变其他项目、系统全局路径或已安装用户的应用数据目录。
+- Windows 开发前先在项目根目录执行 . .\scripts\native-env.ps1。工具链、缓存、测试数据、日志与临时文件放在 build/okx-native 各子目录。发布签名材料仅存放在受保护且被 Git 忽略的 build/private/OKXNativePublisher。最终安装包与校验文件放在 native/output 对应版本目录。清理构建缓存时保留 build/private，绝不提交、上传或打包签名私钥。

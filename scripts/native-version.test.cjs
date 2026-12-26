@@ -2,7 +2,6 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const os = require('node:os');
 const crypto = require('node:crypto');
 const {execFileSync} = require('node:child_process');
 const {next,plan,prepare,check} = require('./native-version.cjs');
@@ -26,7 +25,9 @@ test('the signed catalog and all installer versions match the local plan',()=>ch
 
 // Exercise the exact signing tool in a disposable directory with an ephemeral test key.
 function fixture(t) {
-  const tmp=fs.realpathSync(os.tmpdir());
+  const buildTmp=path.resolve(__dirname,'../build/okx-native/tmp');
+  fs.mkdirSync(buildTmp,{recursive:true});
+  const tmp=fs.realpathSync(buildTmp);
   const dir=fs.mkdtempSync(path.join(tmp,'agent-version-test-'));
   t.after(()=>{
     assert.equal(path.dirname(fs.realpathSync(dir)),tmp);

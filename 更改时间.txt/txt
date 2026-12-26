@@ -610,3 +610,13 @@ iPhone Duo 全屏包验证完成
 - 在 native/output/agent-2.1.0 生成本地 OKX AI Agent Windows x64 安装版（7,588,743 字节）、免安装压缩包（9,942,636 字节）和 SHA256SUMS.txt。复核安装程序名称、版本、两份摘要及免安装主程序字节一致性。
 - 从已校验的 2.0.0-alpha.8 免安装包在独立测试目录创建数据库，经 /OKXUPDATE 升级到 2.1.0，自动重启后的窗口名为 OKX AI Agent，程序摘要正确，测试记录保留且 SQLite 完整性检查通过。未操作用户账户或实盘。
 - iOS Info.plist、Android Manifest 的名称、版本和原应用标识核对通过，iOS、Android 构建脚本的 Bash 语法及 Linux 归档命名已检查。按要求仅保留本地版本，未触发云构建，Linux、Android 和 iOS 未重新出包，未验证线上新通道。
+2026.12.27
+- scripts/native-env.ps1、打包与签名脚本、版本测试、AGENTS.md 和更新文档改为直接使用本项目 P 盘路径。工具缓存与开发数据放在 build/okx-native，发布签名目录为 build/private/OKXNativePublisher。核对该目录被 Git 忽略，并限制为当前用户和系统可访问。签名公钥、Android 发布证书均与原版匹配。
+2026.12.27
+- .cargo/config.toml 为 Windows x64 GNU 工具链使用 Rust 自带的 rust-lld 和运行库，修复 MinGW 在 P 盘中文项目路径下读取链接参数失败。原目录通过 50 项库测试与 12 项核心测试。scripts/native-env.ps1、native-download.cjs 和 package-native-windows.cjs 复用项目下 installer-tools 内已核验的安装工具缓存。
+2026.12.27
+- 复用已规划的第 9 版 2.1.0，在 main 提交 acb289f 上通过 GitHub Actions 51976738137 的 Linux、Android 双架构与 iOS 构建测试。复核 Linux x64 可执行文件、iOS 15 起的 arm64 未签名 IPA、Pro Max 截图和 Duo 模拟器两轮开合共 7 个状态。Android 双架构在本机使用原发布证书签名，v2、v3 和对齐检查均通过。
+- 在 GitHub 将 OKX AI Agent v2.1.0 作为预发布版公开。Windows 安装版及免安装包、Linux、两个 Android APK、iOS IPA 共 6 份安装文件，另带 5 个旧版兼容文件名和 SHA256SUMS.txt。全部 12 个文件已匿名重新下载并核验长度、SHA-256。updates/native.json、updates/agent.json 使用同一份经原密钥签名的清单，README.md 和 docs/native-updates.md 更新下载说明。
+- 在项目的 P 盘目录重跑 Windows 离线测试，62 项通过。版本计划、内容签名、兼容名称等 4 项 Node 测试通过。未进行手机真机验证和实盘交易。
+2026.12.27
+- 使用 P 盘项目目录的全套工具链完成 Windows Release 复编与 NSIS 打包测试，复核测试包产品名称、2.1.0 版本、校验文件和系统动态库依赖。测试输出仅在本项目的构建目录，不替换已公开的文件。
