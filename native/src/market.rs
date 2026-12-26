@@ -150,30 +150,42 @@ impl Tick {
 pub fn encoded(v: &str) -> String {
     url::form_urlencoded::byte_serialize(v.as_bytes()).collect()
 }
+#[derive(Clone, Copy, Debug)]
+pub struct ContractRule {
+    pub face: D,
+    pub step: D,
+    pub minimum: D,
+}
 pub struct ContractCatalog {
     pub classes: std::collections::HashMap<String, bool>,
-    pub sizes: std::collections::HashMap<String, D>,
+    pub rules: std::collections::HashMap<String, ContractRule>,
 }
 pub fn instruments() -> Result<ContractCatalog> {
     let data = get(&format!("{OKX}/api/v5/public/instruments?instType=SWAP"))?;
     let classes = instrument_classes(list(&data["data"])?);
     ensure!(!classes.is_empty(), "未获取合约分类");
-    let sizes = list(&data["data"])?
-        .iter()
+    let rules = contract_rules(list(&data["data"])?);
+    Ok(ContractCatalog { classes, rules })
+}
+fn contract_rules(rows: &[V]) -> std::collections::HashMap<String, ContractRule> {
+    rows.iter()
         .filter_map(|row| {
             let id = row["instId"].as_str()?;
-            let val = dec(&row["ctVal"]);
+            let rule = ContractRule {
+                face: number(row["ctVal"].as_str()?).ok()?,
+                step: number(row["lotSz"].as_str()?).ok()?,
+                minimum: number(row["minSz"].as_str()?).ok()?,
+            };
             let multiplier = s(&row["ctMult"]);
             (row["state"] == "live"
                 && row["ctType"] == "linear"
                 && row["settleCcy"] == "USDT"
                 && id.split('-').next() == row["ctValCcy"].as_str()
                 && (multiplier.is_empty() || dec(&row["ctMult"]) == D::ONE)
-                && val > D::ZERO)
-                .then(|| (id.to_owned(), val))
+                && id.ends_with("-USDT-SWAP"))
+            .then(|| (id.to_owned(), rule))
         })
-        .collect();
-    Ok(ContractCatalog { classes, sizes })
+        .collect()
 }
 fn instrument_classes(rows: &[V]) -> std::collections::HashMap<String, bool> {
     rows.iter()
@@ -186,6 +198,31 @@ fn instrument_classes(rows: &[V]) -> std::collections::HashMap<String, bool> {
             .then(|| (id.to_owned(), category == "3"))
         })
         .collect()
+}
+
+#[cfg(test)]
+#[test]
+fn only_live_linear_base_contracts_supply_order_sizes() {
+    let mut row = json!({"instId":"BTC-USDT-SWAP","ctType":"linear","state":"live",
+        "settleCcy":"USDT","ctValCcy":"BTC","ctMult":"1","ctVal":"0.01","lotSz":"0.25","minSz":"0.5"});
+    let rule = contract_rules(std::slice::from_ref(&row))["BTC-USDT-SWAP"];
+    assert_eq!(
+        (rule.face, rule.step, rule.minimum),
+        (D::new(1, 2), D::new(25, 2), D::new(5, 1))
+    );
+    for (field, bad) in [
+        ("ctMult", "2"),
+        ("state", "suspend"),
+        ("ctValCcy", "USD"),
+        ("ctVal", "0"),
+        ("lotSz", ""),
+        ("minSz", "-1"),
+    ] {
+        let saved = row[field].take();
+        row[field] = json!(bad);
+        assert!(contract_rules(std::slice::from_ref(&row)).is_empty());
+        row[field] = saved;
+    }
 }
 
 #[cfg(test)]

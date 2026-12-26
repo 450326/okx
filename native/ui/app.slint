@@ -4,7 +4,8 @@ import "fonts/TradeSans-Regular.ttf";
 import "fonts/TradeSans-Bold.ttf";
 
 import { Editing, Row, Colors, Locale, Label, Caption, Btn, Field } from "controls.slint";
-export { Editing, Row, Colors, Locale }
+import { OrderFields, SideEstimate, TicketEstimate } from "ticket.slint";
+export { Editing, Row, Colors, Locale, SideEstimate, TicketEstimate }
 import { DesktopNav, AccountGrid, DepthBook } from "desktop.slint";
 
 component Balance inherits Rectangle {
@@ -50,74 +51,34 @@ component Balance inherits Rectangle {
         }
     }
 }
-component OrderFields inherits VerticalLayout {
-    in-out property <string> gear;
-    in-out property <string> quantity;
-    in-out property <string> limit-price;
-    in-out property <string> tp;
-    in-out property <string> sl;
-    in-out property <bool> cross;
-    in-out property <bool> limit-order;
-    in property <bool> high-leverage;
-    in property <int> source;
-    in property <int> mode;
-    in property <string> available;
-    callback action(string, string);
-    spacing: 8px;
-    HorizontalLayout {
-        height: 33px; spacing: 5px;
-        Btn { title: "市价"; active: !root.limit-order; hit=>{root.limit-order=false;} }
-        Btn { title: "限价"; active: root.limit-order; hit=>{root.limit-order=true;} }
-        if root.source==0 || root.source==2: Btn { title: root.cross ? "全仓" : "逐仓"; hit=>{root.cross=!root.cross;} }
-    }
-    if root.limit-order: Field { value <=> root.limit-price; hint: "委托价格"; pad:"limit-price"; }
-    HorizontalLayout {
-        height: 43px; spacing: 6px;
-        Field { value <=> root.quantity; hint: root.mode>=2 ? "数量（合约张数）" : root.source==4 ? "买入份额" : "数量（基础币）"; pad:"quantity"; }
-        if root.source==0 || root.source==2: Field { width: 62px; value <=> root.gear; hint: "杠杆"; pad:"gear"; }
-        if root.source==0 || root.source==2: Caption { width: 28px; caption: "倍"; }
-    }
-    if root.source==0 || root.source==2: HorizontalLayout {
-        height: 36px; spacing: 3px;
-        for n in [1,5,10,20,50]: Btn {
-            title:n+"×"; active:root.gear==n+""; size:12px;
-            hit=>{root.gear=n;}
-        }
-        if root.mode<2: Btn {
-            width:80px; title:"高倍模拟";active:root.high-leverage;danger:root.high-leverage;
-            hit=>{root.action("leverage","");}
-        }
-    }
-    if root.high-leverage && root.mode<2 && (root.source==0 || root.source==2): HorizontalLayout {
-        height:38px;spacing:4px;
-        for n in [100,500,1000,2000]: Btn {
-            title:n+"×"; active:root.gear==n+""; danger:true;
-            hit=>{root.gear=n;}
-        }
-    }
-    if root.mode==0 || (root.mode==1 && root.source==0): HorizontalLayout {
-        height:34px;spacing:4px;
-        for n in [25,50,75,100]: Btn {title:n+"%";size:12px;hit=>{root.action("size",n);}}
-    }
-    if root.high-leverage && root.mode<2: Caption {height:32px;wrap:word-wrap;color:Colors.minus;caption:"高倍模拟，价格轻微波动即可强平。";}
-    if root.mode<2 && (root.source==0 || root.source==2): HorizontalLayout {
-        height: 43px; spacing: 6px;
-        Field { value <=> root.tp; hint: "止盈价（选填）"; pad:"tp"; }
-        Field { value <=> root.sl; hint: "止损价（选填）"; pad:"sl"; }
-    }
-    Caption { caption: "可用  " + root.available + " USDT"; height: 18px; }
-    HorizontalLayout {
-        height: 45px; spacing: 8px;
-        Btn { title: (root.source==0 || root.source==2) ? "开多" : "买入"; primary: true; hit=>{root.action("order","long");} }
-        if root.source==0 || root.source==2: Btn { title: "开空"; primary: true; danger: true; hit=>{root.action("order","short");} }
-    }
-}
-
 export component MainWindow inherits Window {
     title: "OKX Native";
     default-font-family: "Trade Sans";
     in-out property <int> language <=> Locale.language;
     in-out property <bool> high-leverage;
+    in property <TicketEstimate> ticket;
+    in-out property <int> order-unit;
+    in-out property <bool> unit-picker;
+    in-out property <bool> sell-spot;
+    private property <int> unit-draft;
+    private property <bool> show-stops;
+    private property <bool> ticket-pad: root.pad-target=="quantity" || root.pad-target=="gear" || root.pad-target=="limit-price";
+    private property <bool> swap: root.source==0 || root.source==2;
+    private property <bool> split-pad: root.swap && root.ticket.short.total!=root.ticket.buy.total;
+    private property <SideEstimate> pad-summary: root.split-pad ? root.ticket.short : root.ticket.buy;
+    private property <string> ticket-label: root.order-unit==3 ? "成本 USDT" : root.order-unit==2 ? "金额 USDT" : "数量 "+(root.order-unit==1 ? "张" : root.ticket.coin);
+    private property <bool> chart-expanded;
+    private property <bool> compact-chart: root.page==1 && !root.wide && !root.chart-expanded && !root.show-indicators;
+    out property <length> trade-preview-height: root.compact-chart && root.chart.width>0 && pane.height>=754px
+        ? clamp(pane.height - 768px, 44px, 108px) : 0px;
+    private property <bool> inline-book: !root.wide && root.page==1 && root.left-col>=331px;
+    changed quantity => { root.action("estimate",""); }
+    changed gear => { root.action("estimate",""); }
+    changed limit-price => { root.action("estimate",""); }
+    changed limit-order => { root.action("estimate",""); }
+    changed draft => { if root.ticket-pad { root.action("estimate",""); } }
+    changed pad-target => { if root.page==1 {root.action("estimate","");} }
+    changed unit-picker => {if root.unit-picker {root.unit-draft=root.order-unit;}}
     in property <string> selected;
     in-out property <string> pad-target;
     in-out property <string> draft;
@@ -125,7 +86,7 @@ export component MainWindow inherits Window {
     in property <string> license;
     callback pad-key(string);
     public function finish-edit() { Editing.finish(); }
-    changed page => { Editing.finish(); root.pad-target = ""; root.valuation-open = false; root.news-open = false; }
+    changed page => { root.unit-picker=false; Editing.finish(); root.pad-target = ""; root.valuation-open = false; root.news-open = false; }
     changed dialog => { Editing.finish(); risk-delay.running = root.risk; if root.risk { risk-delay.restart(); } }
     risk-delay := Timer { interval: 800ms; running: false; triggered => { self.running = false; } }
     out property <bool> editing-text: Editing.focused != "";
@@ -546,8 +507,18 @@ export component MainWindow inherits Window {
                             height:32px;spacing:5px;
                             Caption {caption:root.change;}
                             if root.page==0 && root.desktop: Btn {width:92px;primary:true;title:"去交易";size:12px;hit=>{root.action("page","1");}}
+                            if root.page==1 && !root.wide: Btn {
+                                title:root.compact-chart ? "展开K线" : "收起K线";width:68px;size:12px;active:!root.compact-chart;
+                                hit=>{root.chart-expanded=root.compact-chart;root.show-indicators=false;}
+                            }
                             Btn {title:"AI 分析";width:68px;size:12px;active:true;hit=>{root.action("ai-open","0");}}
                             Btn {title:"指标";width:62px;size:12px;active:root.show-indicators;hit=>{root.show-indicators=!root.show-indicators;}}
+                        }
+                        if root.trade-preview-height>0px: Rectangle {
+                            height:root.trade-preview-height;
+                            clip:true;
+                            Image {width:parent.width; height:parent.height;source:root.chart;image-fit:fill;}
+                            TouchArea {clicked=>{Editing.finish();root.chart-expanded=true;}}
                         }
                         if root.show-indicators: VerticalLayout {
                             spacing:5px;
@@ -570,13 +541,13 @@ export component MainWindow inherits Window {
                             }
                             Btn {title:"恢复默认指标";height:34px;bare:true;hit=>{root.action("defaults","");}}
                         }
-                        HorizontalLayout {
+                        if !root.compact-chart: HorizontalLayout {
                             height: 31px; spacing: 1px;
                             for t[i] in root.times: Btn { title: t; active: root.period==i; size: 11px; bare: true; hit=>{root.action("period",i);} }
                             Btn { title: "−"; width: 32px; hit=>{root.zoom(-1);} }
                             Btn { title: "+"; width: 32px; hit=>{root.zoom(1);} }
                         }
-                        Rectangle {
+                        if !root.compact-chart: Rectangle {
                             height: root.plot-height;
                             clip: true;
                             Image { x: 0px; width: parent.width - 56px; height: parent.height; source: root.chart; image-fit: fill; }
@@ -630,21 +601,32 @@ export component MainWindow inherits Window {
                                 horizontal-alignment: i==0 ? left : i==2 ? right : center;
                             }
                         }
-                        Caption { min-height: 20px; wrap:word-wrap; caption: root.chart-info; }
+                        if !root.compact-chart: Caption { min-height: 20px; wrap:word-wrap; caption: root.chart-info; }
                         if root.page==0 && !root.desktop: Btn {height:42px;primary:true;title:"去交易";hit=>{root.action("page","1");}}
-                        if root.page==1 && !root.wide: OrderFields {
-                            gear <=> root.gear; quantity <=> root.quantity;
-                            limit-price <=> root.limit-price; tp <=> root.tp; sl <=> root.sl;
-                            cross <=> root.cross; limit-order <=> root.limit-order;
-                            high-leverage: root.high-leverage; source: root.source; mode: root.mode;
-                            available: root.available;
-                            action(key,arg)=>{root.action(key,arg);}
+                        if root.page==1 && !root.wide: HorizontalLayout {
+                            spacing:9px;
+                            OrderFields {
+                                tight:root.inline-book;
+                                gear <=> root.gear; quantity <=> root.quantity;
+                                limit-price <=> root.limit-price; tp <=> root.tp; sl <=> root.sl;
+                                cross <=> root.cross; limit-order <=> root.limit-order;
+                                high-leverage: root.high-leverage; source: root.source; mode: root.mode;
+                                ticket: root.ticket; order-unit: root.order-unit; sell:root.sell-spot; busy:root.busy;
+                                show-stops <=> root.show-stops;
+                                choose-unit=>{root.unit-draft=root.order-unit;root.unit-picker=true;}
+                                action(key,arg)=>{root.action(key,arg);}
+                            }
+                            if root.inline-book: DepthBook {
+                                width:clamp(root.left-col*0.39,129px,195px); height:root.swap ? 404px : 318px; compact:true;
+                                levels:root.levels; bids:root.bid-sizes; asks:root.ask-sizes;
+                                price:root.price;rising:root.rising;stacked:true;
+                            }
                         }
                         if root.desktop && root.page==0: DepthBook {
                             height:176px; levels:root.levels; bids:root.bid-sizes; asks:root.ask-sizes;
                         }
-                        if !root.desktop: HorizontalLayout {height: 24px; Caption {caption:"买盘 / 数量";} Caption {caption:"卖盘 / 数量"; horizontal-alignment: right;} }
-                        for row in (root.desktop ? [] : root.levels): HorizontalLayout {
+                        if !root.desktop && !root.inline-book: HorizontalLayout {height: 24px; Caption {caption:"买盘 / 数量";} Caption {caption:"卖盘 / 数量"; horizontal-alignment: right;} }
+                        for row in (root.desktop || root.inline-book ? [] : root.levels): HorizontalLayout {
                             height: 19px;
                             Label { caption: row.name; color:Colors.plus; }
                             Caption { caption: row.meta; }
@@ -686,7 +668,9 @@ export component MainWindow inherits Window {
                             limit-price <=> root.limit-price; tp <=> root.tp; sl <=> root.sl;
                             cross <=> root.cross; limit-order <=> root.limit-order;
                             high-leverage: root.high-leverage; source: root.source; mode: root.mode;
-                            available: root.available;
+                            ticket: root.ticket; order-unit: root.order-unit; sell:root.sell-spot; busy:root.busy;
+                            show-stops <=> root.show-stops;
+                            choose-unit=>{root.unit-draft=root.order-unit;root.unit-picker=true;}
                             action(key,arg)=>{root.action(key,arg);}
                         }
                         if root.desktop && !root.depth-column: DepthBook {
@@ -1412,7 +1396,7 @@ export component MainWindow inherits Window {
                 Label { caption:root.dialog; color:root.risk ? Colors.minus : Colors.ink; height:29px; font-size:19px; font-weight:700; }
                 Label { caption:root.details; wrap:word-wrap; min-height:root.risk ? 132px : 84px; font-size:13px; color:Colors.ink; }
                 if root.ai-verifying: Field {value<=>root.ai-pass;secret:true;hint:"重新输入本机授权密码";}
-                if root.need-amount: Field { value <=> root.amount;hint:"数量（留空全部平仓）";pad:"amount"; }
+                if root.need-amount: Field { value <=> root.amount;hint:root.mode>=2 ? "张数（留空全部平仓）" : "数量（留空全部平仓）";pad:"amount"; }
                 if root.can-edit-stops: Btn {height:38px;title:"修改止盈止损";active:true;hit=>{root.action("edit-stops","");}}
                 if root.editing-stops: VerticalLayout {
                     spacing:6px;
@@ -1467,21 +1451,70 @@ export component MainWindow inherits Window {
             }
         }
     }
+    if root.unit-picker: Rectangle {
+        background:#0009;
+        TouchArea { clicked=>{root.unit-picker=false;} }
+        picker := Rectangle {
+            x:root.modal-x; width:root.modal-width; height:min(pane.height,root.swap ? 320px : 246px);
+            y:pane.y + (pane.height - self.height) * (root.desktop ? 0.5 : 1);
+            border-radius:18px; background:Colors.panel;
+            VerticalLayout {
+                padding:14px;spacing:8px;
+                HorizontalLayout {
+                    height:32px;
+                    Label {caption:"下单方式";font-weight:700;font-size:18px;}
+                    Btn {width:76px;title:"取消";bare:true;hit=>{root.unit-picker=false;}}
+                }
+                if root.swap: Label {caption:"按数量下单";height:24px;font-weight:700;color:root.unit-draft!=3 ? Colors.accent : Colors.ink;}
+                if root.swap: Caption {caption:"数量固定，调整杠杆会改变占用。";height:30px;wrap:word-wrap;}
+                HorizontalLayout {
+                    height:42px;spacing:6px;
+                    Btn {title:root.swap ? root.ticket.coin : "数量 "+root.ticket.coin;active:root.unit-draft==0;hit=>{root.unit-draft=0;}}
+                    Btn {title:root.swap ? "USDT" : "金额 USDT";active:root.unit-draft==2;hit=>{root.unit-draft=2;}}
+                    if root.source==0: Btn {title:"张";active:root.unit-draft==1;hit=>{root.unit-draft=1;}}
+                }
+                if root.swap: Btn {title:"按成本下单 (USDT)";height:40px;active:root.unit-draft==3;hit=>{root.unit-draft=3;}}
+                Caption {
+                    height:42px;wrap:word-wrap;
+                    caption:root.swap ? "成本含预估手续费。调整杠杆时，预算不变，可开数量随之变化。" : root.sell-spot ? "100% 将卖出当前可用持币。" : "100% 按可用余额计算，已预留手续费。";
+                }
+                Btn {height:42px;title:"确认";primary:true;hit=>{root.action("order-unit",root.unit-draft);}}
+            }
+        }
+    }
+
     if root.pad-target!="": Rectangle {
         background:#000b;
         TouchArea { clicked=>{root.pad-key("cancel");} }
         Rectangle {
-            x:root.modal-x; width:root.modal-width; height:min(372px,pane.height);
+            x:root.modal-x; width:root.modal-width; height:min(root.ticket-pad ? 452px : 372px,pane.height);
             y:pane.y + (pane.height - self.height)/2;
             border-radius:16px;background:Colors.card;
             VerticalLayout {
                 padding:12px;spacing:6px;
                 HorizontalLayout {
                     height:36px;
-                    Label {caption:root.pad-target=="gear" ? "杠杆" : (root.pad-target=="tp" || root.pad-target=="edit-tp") ? "止盈价" : (root.pad-target=="sl" || root.pad-target=="edit-sl") ? "止损价" : root.pad-target=="limit-price" ? "委托价格" : root.pad-target=="amount" ? "数量 / 保证金" : "数量";font-weight:700;}
+                    Label {caption:root.pad-target=="quantity" ? root.ticket-label : root.pad-target=="gear" ? "杠杆" : (root.pad-target=="tp" || root.pad-target=="edit-tp") ? "止盈价" : (root.pad-target=="sl" || root.pad-target=="edit-sl") ? "止损价" : root.pad-target=="limit-price" ? "委托价格" : root.pad-target=="amount" ? "数量 / 保证金" : "数量";font-weight:700;}
                     Btn {width:70px;bare:true;title:"取消";hit=>{root.pad-key("cancel");}}
                 }
                 Label {height:42px; caption:root.draft=="" ? "—" : root.draft;horizontal-alignment:right;font-size:23px;}
+                if root.ticket-pad && pane.height>=368px: VerticalLayout {
+                    height:64px; spacing:2px;
+                    if root.ticket.error!="": Caption {caption:root.ticket.error;color:Colors.minus;wrap:word-wrap;}
+                    if root.ticket.error=="": HorizontalLayout {
+                        Caption {caption:"可用";}
+                        Label {caption:root.ticket.available+" "+(root.sell-spot ? root.ticket.coin : "USDT"); horizontal-alignment:right;}
+                    }
+                    if root.ticket.error=="" && root.pad-summary.error!="": Caption {caption:root.pad-summary.error;color:Colors.minus;wrap:word-wrap;}
+                    if root.ticket.error=="" && root.pad-summary.error=="": HorizontalLayout {
+                        Caption {caption:root.sell-spot ? "预计到账" : root.split-pad ? "开空占用" : "预计占用";}
+                        Label {caption:root.pad-summary.total=="" ? "—" : root.pad-summary.total+" USDT"; horizontal-alignment:right;font-weight:700;}
+                    }
+                    if root.pad-summary.total!="": HorizontalLayout {
+                        Caption {caption:root.pad-summary.shortage ? "还差" : root.sell-spot ? "剩余持币" : "下单后可用";}
+                        Label {caption:root.pad-summary.left+" "+(root.sell-spot ? root.ticket.coin : "USDT");horizontal-alignment:right;color:root.pad-summary.shortage ? Colors.minus : Colors.plus;}
+                    }
+                }
                 for row in [["1","2","3"],["4","5","6"],["7","8","9"],[".","0","delete"]]: HorizontalLayout {
                     spacing:6px;
                     for key in row: Btn {title:key=="delete" ? "删除" : key=="." && root.pad-target=="gear" ? "00" : key;size:18px;active:true;hit=>{root.pad-key(key);}}

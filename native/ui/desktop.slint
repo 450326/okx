@@ -133,12 +133,13 @@ component DepthLine inherits Rectangle {
     in property <Row> line;
     in property <float> ratio;
     in property <bool> bid;
+    in property <bool> compact;
     property <color> ink: root.bid ? Colors.plus : Colors.minus;
     Rectangle { width:parent.width * root.ratio; x:parent.width - self.width; background:root.ink.transparentize(0.89); }
     HorizontalLayout {
         padding-left: 4px; padding-right: 4px; spacing: 4px;
-        Label { caption:root.bid ? root.line.name : root.line.value; color:root.ink; font-size:12px; }
-        Label { caption:root.bid ? root.line.meta : root.line.detail; horizontal-alignment:right; font-size:12px; }
+        Label { caption:root.bid ? root.line.name : root.line.value; color:root.ink; font-size:root.compact ? 11px : 12px; }
+        Label { caption:root.bid ? root.line.meta : root.line.detail; horizontal-alignment:right; font-size:root.compact ? 11px : 12px; }
     }
 }
 
@@ -149,9 +150,10 @@ export component DepthBook inherits Rectangle {
     in property <string> price;
     in property <bool> rising;
     in property <bool> stacked;
+    in property <bool> compact;
     background: Colors.panel; border-radius: 10px; clip: true;
     VerticalLayout {
-        padding: 10px; spacing: 2px;
+        padding: root.compact ? 5px : 10px; spacing: 2px;
         HorizontalLayout {
             height: 24px;
             if root.stacked: Label { caption:"盘口"; font-weight:700; }
@@ -164,7 +166,7 @@ export component DepthBook inherits Rectangle {
             height: (root.height - 86px)/2;
             spacing: 2px;
             for row[i] in root.levels: DepthLine {
-                line: root.levels[root.levels.length - 1 - i]; ratio: root.asks[root.levels.length - 1 - i];
+                compact:root.compact;line: root.levels[root.levels.length - 1 - i]; ratio: root.asks[root.levels.length - 1 - i];
             }
         }
         if root.stacked && root.levels.length > 0: Label {
@@ -173,7 +175,7 @@ export component DepthBook inherits Rectangle {
         }
         for row[i] in root.levels: HorizontalLayout {
             spacing: 14px;
-            DepthLine { line:row; ratio:root.bids[i]; bid:true; }
+            DepthLine { compact:root.compact;line:row; ratio:root.bids[i]; bid:true; }
             if !root.stacked: DepthLine { line:row; ratio:root.asks[i]; }
         }
     }

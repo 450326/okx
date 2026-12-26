@@ -1,5 +1,6 @@
 mod assistant;
 mod remote_control;
+mod ticket;
 mod updater;
 use crate::{
     book::{fmt, number, Book, Kind, Order},
@@ -85,7 +86,8 @@ enum Prompt {
     Ai(Box<assistant::Permit>, u8),
     AiDelete(usize),
     EnableHigh,
-    Risk(Order),
+    Risk(ticket::Ready),
+    Entry(ticket::Ready),
     Trade(Operation),
     Restore(std::path::PathBuf),
     Reset,
@@ -113,6 +115,8 @@ pub struct Desk {
     selected: String,
     stars: HashSet<String>,
     contract_sizes: HashMap<String, D>,
+    contract_rules: HashMap<String, market::ContractRule>,
+    rules_at: Option<Instant>,
     classes: HashMap<String, bool>,
     classes_at: Instant,
     sample_at: Instant,
@@ -200,6 +204,8 @@ impl Desk {
             stars,
             classes,
             contract_sizes: HashMap::new(),
+            contract_rules: HashMap::new(),
+            rules_at: None,
             classes_at: time,
             sample_at: time,
             remote_samples: Vec::new(),
@@ -303,8 +309,11 @@ impl Desk {
             .unwrap_or_default();
         self.choose(ui, key);
     }
-    // Quantity means coins in simulation but contracts for direct exchange orders.
     fn clear_order(ui: &MainWindow) {
+        ui.set_pad_target("".into());
+        ui.set_unit_picker(false);
+        ui.set_order_unit(i32::from(ui.get_mode() >= 2));
+        ui.set_sell_spot(false);
         ui.set_quantity("".into());
         ui.set_tp("".into());
         ui.set_sl("".into());
@@ -323,6 +332,7 @@ impl Desk {
         self.bars.clear();
         self.ai.bars_at = None;
         Self::clear_order(ui);
+        self.restore_unit(ui);
         ui.set_levels(model(vec![]));
         self.details_at = Instant::now();
         if let Some(t) = self.tick() {
@@ -372,45 +382,6 @@ impl Desk {
         let value = number(format!("{:.12}", top + (bottom - top) * y).as_str())?;
         ui.set_limit_price(value.normalize().to_string().into());
         ui.set_limit_order(true);
-        Ok(())
-    }
-    fn size_order(&self, ui: &MainWindow, percent: u32) -> Result<()> {
-        ensure!(
-            matches!(percent, 25 | 50 | 75 | 100) && ui.get_mode() < 2,
-            "仅支持模拟账户"
-        );
-        let t = self.current(&self.selected)?;
-        let available = if self.session.is_some() {
-            ensure!(
-                t.source == 0 && self.account_at.is_some_and(|t| t.elapsed().as_secs() < 60),
-                "请先刷新并确认账户状态"
-            );
-            self.account.available
-        } else {
-            self.book.free()
-        };
-        let price = if ui.get_limit_order() {
-            number(&ui.get_limit_price())?
-        } else {
-            t.price
-        };
-        let leverage = if t.kind() == Kind::Swap {
-            ui.get_gear()
-                .trim()
-                .parse::<u32>()
-                .context("请输入有效杠杆倍数")?
-        } else {
-            1
-        };
-        let order = Order {
-            kind: t.kind(),
-            long: true,
-            leverage,
-            high_leverage: leverage > 50 && ui.get_high_leverage(),
-            ..Default::default()
-        };
-        let qty = order.size_for_budget(available, price, percent)?;
-        ui.set_quantity(qty.normalize().to_string().into());
         Ok(())
     }
     pub fn adjust(&mut self, ui: &MainWindow, zoom: i32, pan: f32) {
@@ -543,7 +514,13 @@ impl Desk {
             }
             Update::Classes(result) => match result {
                 Ok(classes) => {
-                    self.contract_sizes = classes.sizes;
+                    self.contract_rules = classes.rules;
+                    self.rules_at = Some(Instant::now());
+                    self.contract_sizes = self
+                        .contract_rules
+                        .iter()
+                        .map(|(k, rule)| (k.clone(), rule.face))
+                        .collect();
                     self.classes = classes.classes;
                     self.classes_at = Instant::now() + Duration::from_secs(3600);
                     self.store.set("okx-instrument-classes", &self.classes)?;
@@ -567,7 +544,7 @@ impl Desk {
             }
             Update::Depth(key, res) if key == self.selected => {
                 let levels = res?;
-                if ui.get_desktop() {
+                {
                     // Both sides share the same scale so bar widths can be compared.
                     let size = |s: &str| {
                         s.parse::<f32>()
@@ -629,6 +606,7 @@ impl Desk {
                 ui.set_auth_step(0);
                 ui.set_account_search("".into());
                 ui.set_mode(session.mode);
+                self.restore_unit(ui);
                 ui.set_scope(session.label().into());
                 self.clear_remote_curve();
                 self.session = Some(session);
@@ -830,6 +808,8 @@ impl Desk {
         self.ai_pump(ui);
         if dirty {
             self.render(ui);
+        } else if ui.get_page() == 1 {
+            self.render_ticket(ui);
         }
         self.status(ui);
         Ok(())
@@ -1092,6 +1072,9 @@ impl Desk {
         ui.set_equity(display(a.equity));
         ui.set_card_free(display(a.available));
         ui.set_available(fmt(a.available, 4).into());
+        if page == 1 {
+            self.render_ticket(ui);
+        }
         ui.set_pnl(display(a.pnl));
         ui.set_profit(a.pnl >= D::ZERO);
         if matches!(page, 0 | 3) || ui.get_valuation_open() {
@@ -1214,103 +1197,6 @@ impl Desk {
 }
 
 impl Desk {
-    fn prepare(&mut self, ui: &MainWindow, long: bool) -> Result<()> {
-        ensure!(
-            self.session.as_ref().is_none_or(Session::can_trade),
-            "账户为只读，无法下单"
-        );
-        let t = self.current(&self.selected)?;
-        let swap = t.kind() == Kind::Swap;
-        ensure!(
-            self.session.is_none() || t.source == 0,
-            "联网账户仅支持 OKX 永续合约，请切换市场"
-        );
-        let direct = ui.get_mode() >= 2;
-        let leverage = if swap {
-            ui.get_gear()
-                .trim()
-                .parse::<u32>()
-                .context("请输入有效杠杆倍数")?
-        } else {
-            1
-        };
-        if leverage > 50 {
-            ensure!(!direct, "直连不支持高倍模拟");
-            ensure!(ui.get_high_leverage(), "请先开启高倍模拟");
-        }
-        let o = Order {
-            id: 0,
-            market: t.key.clone(),
-            kind: t.kind(),
-            long,
-            qty: number(&ui.get_quantity())?,
-            limit: if ui.get_limit_order() {
-                Some(number(&ui.get_limit_price())?)
-            } else {
-                None
-            },
-            leverage,
-            high_leverage: leverage > 50,
-            cross: swap && ui.get_cross(),
-            tp: if swap && !direct {
-                optional(ui.get_tp())?
-            } else {
-                None
-            },
-            sl: if swap && !direct {
-                optional(ui.get_sl())?
-            } else {
-                None
-            },
-        };
-        let price = o.limit.unwrap_or(t.price);
-        o.validate(price)?;
-        let side = if long { "买入" } else { "开空" };
-        let kind = if o.limit.is_some() {
-            "限价"
-        } else {
-            "市价"
-        };
-        let unit = if direct {
-            "张"
-        } else if t.source == 4 {
-            "份"
-        } else {
-            "币"
-        };
-        let margin = if direct {
-            format!("{}× · 以 OKX 实际成交为准", o.leverage)
-        } else {
-            format!(
-                "{}× · 预计占用 {} USDT\n预估手续费  {} USDT",
-                o.leverage,
-                fmt(o.margin(price), 6),
-                fmt(o.fee(price, false), 8)
-            )
-        };
-        let warning = if o.high_leverage {
-            "\n高倍模拟，价格轻微波动即可强平。"
-        } else {
-            ""
-        };
-        let text = format!(
-            "{} · {}\n{kind} {side}  {} {unit}  @  {price}\n{margin}{warning}",
-            ui.get_scope(),
-            t.label,
-            o.qty
-        );
-        self.confirm_at = Instant::now();
-        ui.set_details(text.into());
-        if o.high_leverage {
-            ui.set_risk(true);
-            ui.set_dialog("高倍风险确认 1/2".into());
-            self.prompt = Some(Prompt::Risk(o));
-        } else {
-            self.prompt = Some(Prompt::Trade(Operation::Open(o)));
-            ui.set_dialog("确认委托".into());
-        }
-        Ok(())
-    }
     fn select(&mut self, ui: &MainWindow, key: &str) -> Result<()> {
         if ui.get_page() == 0 {
             self.choose(ui, key.into());
@@ -1322,11 +1208,13 @@ impl Desk {
         if !(ui.get_page() == 2 || (ui.get_desktop() && ui.get_page() == 1)) || ui.get_tab() == 2 {
             return Ok(());
         }
+        self.manage(ui, key, ui.get_tab() == 0)
+    }
+    fn manage(&mut self, ui: &MainWindow, key: &str, close: bool) -> Result<()> {
         ensure!(
             self.session.as_ref().is_none_or(Session::can_trade),
             "账户为只读，无法操作"
         );
-        let close = ui.get_tab() == 0;
         let local;
         let a = if self.session.is_some() {
             &self.account
@@ -1462,6 +1350,12 @@ impl Desk {
         Ok(())
     }
     pub fn action(&mut self, ui: &MainWindow, action: &str, arg: &str) -> Result<()> {
+        if action == "estimate" {
+            if ui.get_page() == 1 {
+                self.render_ticket(ui);
+            }
+            return Ok(());
+        }
         if action.starts_with("rc-") {
             ensure!(
                 ui.get_rc_open() || matches!(action, "rc-open" | "rc-cut"),
@@ -1518,6 +1412,7 @@ impl Desk {
                     | "restore"
                     | "reset"
                     | "select"
+                    | "ticket-close"
             )
         {
             bail!("正在同步账户，请稍候")
@@ -1546,7 +1441,21 @@ impl Desk {
                 self.plot(ui);
             }
             "pick" => self.choose_price(ui, arg.parse()?)?,
-            "size" => self.size_order(ui, arg.parse()?)?,
+            "size" => {
+                self.size_order(ui, arg.parse()?)?;
+                self.render_ticket(ui);
+                return Ok(());
+            }
+            "order-unit" => self.switch_unit(ui, arg.parse()?)?,
+            "ticket-close" => self.manage_current(ui)?,
+            "spot-side" => {
+                ensure!(matches!(ui.get_source(), 1 | 3), "请选择现货");
+                ui.set_sell_spot(arg == "sell");
+                if ui.get_sell_spot() {
+                    ui.set_limit_order(false);
+                }
+                ui.set_quantity("".into());
+            }
             "currency" => {
                 let index = arg.parse::<i32>()?;
                 ensure!((0..=2).contains(&index), "未知操作");
@@ -1962,7 +1871,7 @@ impl Desk {
                         ui.set_details(
                             format!("{}\n再次确认将提交模拟委托。", ui.get_details()).into(),
                         );
-                        self.prompt = Some(Prompt::Trade(Operation::Open(order)));
+                        self.prompt = Some(Prompt::Entry(order));
                     }
                     Prompt::Restore(file) => {
                         ensure!(self.session.is_none(), "请先回到本地模拟");
@@ -1979,6 +1888,10 @@ impl Desk {
                         self.rotate_local_authority()?;
                         self.persist(Book::default())?;
                         self.note(ui, "已重置本地模拟账户");
+                    }
+                    Prompt::Entry(ready) => {
+                        ensure!(action == "confirm", "请确认委托");
+                        self.submit_entry(ui, ready)?;
                     }
                     Prompt::Trade(op) => {
                         ensure!(
@@ -2031,6 +1944,7 @@ impl Desk {
         self.account_at = None;
         Self::clear_order(ui);
         ui.set_mode(0);
+        self.restore_unit(ui);
         ui.set_scope("本地模拟".into());
         ui.set_unread(-1);
         ui.set_account_search("".into());
@@ -2342,6 +2256,7 @@ mod ui_tests {
             assert_eq!(desk.store.get("language").unwrap(), Some(lang));
         }
         desk.action(&ui, "page", "1").unwrap();
+        ticket::exercise(&mut desk, &ui, &snap, &tap);
         ui.set_quantity("1".into());
         let mut act = |op: &str| desk.action(&ui, op, "long").unwrap();
         act("leverage");

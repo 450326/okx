@@ -122,7 +122,7 @@ OKX 模拟盘	OKX demo	OKX 練習	OKX 모의
 币	coins	通貨	코인
 以	See	確認	확인
 实际成交为准	fills for details	の約定を参照	실제 체결 기준
-预计占用	Est. margin	必要証拠金	예상 증거금
+预计占用	Est. cost	必要額	예상 비용
 开启高倍模拟	Enable high leverage	高倍率を有効化	고배율 모의 시작
 仅限模拟盘。100 / 500 / 1000 / 2000× 下可能瞬间损失全部保证金。	Demo only. At 100 / 500 / 1000 / 2000×, all margin can be lost instantly.	練習専用。100 / 500 / 1000 / 2000倍では証拠金を瞬時に失う恐れがあります。	모의 전용. 100 / 500 / 1000 / 2000배에서 증거금 전액을 즉시 잃을 수 있습니다.
 高倍风险确认 1/2	Leverage risk 1/2	リスク確認 1/2	고배율 위험 1/2
@@ -242,7 +242,7 @@ OKX 模拟盘	OKX demo	OKX 練習	OKX 모의
 会话已过期，请重新登录	Session expired. Sign in again.	セッションが切れました。再ログインしてください。	세션이 만료됐습니다. 다시 로그인하세요.
 修改止盈止损	Edit take profit and stop loss	利確・損切を変更	익절 및 손절 수정
 留空将取消对应的止盈或止损。	Leave a field blank to remove that exit.	空欄にするとその設定が解除されます。	비워 둔 항목의 설정은 취소됩니다.
-预估手续费	Estimated fee	手数料見積	예상 수수료
+预估手续费	Est. fee	手数料見積	예상 수수료
 停用两步验证	Disable 2FA	二段階認証を無効化	2단계 인증 해제
 全部已读	Mark all read	すべて既読にする	모두 읽음
 动态验证码	Authenticator code	認証コード	인증 코드
@@ -462,3 +462,55 @@ API Key（编辑时留空沿用）	API key (leave blank to keep)	API キー（�
 无法解压更新，请安装 tar 和 xz	Cannot extract update. Install tar and xz.	展開できません。tar と xz をインストールしてください。	tar 및 xz를 설치하세요.
 新版启动失败，已恢复旧版	New version failed to start. Restored the previous version.	起動できなかったため旧版を復元しました。	새 버전 시작 실패. 이전 버전으로 복원했습니다.
 请使用原始程序文件名后再更新	Restore the original executable name before updating.	ファイル名を元に戻してから更新してください。	원래 실행 파일 이름으로 복원한 후 업데이트하세요.
+下单后可用	Free after	注文後残高	주문 후 잔액
+余额不足	Low balance	残高不足	잔액 부족
+持币不足	Low balance	保有量不足	보유량 부족
+剩余持币	Remaining	残り数量	잔여 수량
+卖出	Sell	売却	매도
+可买	Max buy	購入可能	매수 가능
+可卖	Max sell	売却可能	매도 가능
+可开	Max size	注文可能	주문 가능
+可开多	Max long	買建可能	롱 가능
+可开空	Max short	売建可能	숏 가능
+委托价值	Value	注文額	주문 가치
+委托价格 (USDT)	Limit price (USDT)	指値 (USDT)	지정가 (USDT)
+市价卖出	Market sell	成行売り	시장가 매도
+市价委托	Market	成行注文	시장가
+限价委托	Limit	指値注文	지정가
+开多占用	Long cost	買建コスト	롱 비용
+开空占用	Short cost	売建コスト	숏 비용
+成本	Cost	コスト	비용
+成本 USDT	Cost USDT	コスト USDT	비용 USDT
+金额	Amount	金額	금액
+金额 USDT	Value USDT	金額 USDT	금액 USDT
+收起止盈止损	Hide TP / SL	利確・損切を隠す	TP / SL 접기
+已设止盈止损	TP / SL set	利確・損切設定済み	TP / SL 설정됨
++ 止盈 / 止损	+ TP / SL	+ 利確 / 損切	+ 익절 / 손절
+还差	Short by	不足額	부족
+预计到账	Net proceeds	受取見込	예상 수령
+预计数量	Est. size	予定数量	예상 수량
+合约参数不可用，请稍后刷新	Contract details unavailable. Refresh shortly.	契約情報を取得できません。再読み込みしてください	계약 정보를 새로 고치세요
+数量精度超出限制	Too many decimal places	数量の小数桁が多すぎます	수량 소수 자릿수 초과
+现货卖出仅支持本地市价	Local spot sales are market only	現物売却はローカル成行のみ	현물 매도는 로컬 시장가만 지원
+行情或账户已变化，请重新核对订单	Price or account changed. Review the order.	価格または口座が変わりました。注文を再確認してください	가격이나 계정이 변경되었습니다. 주문을 다시 확인하세요
+请输入委托价格	Enter a limit price	指値を入力してください	지정가를 입력하세요
+请选择下单单位	Choose an order unit	注文単位を選択	주문 단위 선택
+100% 将卖出当前可用持币。	100% sells the full available holding.	100%で保有分をすべて売却します。	100%는 매도 가능 수량 전체입니다.
+100% 按可用余额计算，已预留手续费。	100% uses the available balance, allowing for fees.	100%は手数料を含む利用可能残高です。	100%는 수수료를 포함한 가용 잔액입니다.
+下单方式	Order sizing	注文方法	주문 방식
+展开K线	Chart	チャート	차트
+收起K线	Hide chart	閉じる	접기
+按数量下单	By quantity	数量指定	수량 기준
+按成本下单 (USDT)	By cost (USDT)	コスト指定 (USDT)	비용 기준 (USDT)
+数量固定，调整杠杆会改变占用。	With size fixed, leverage changes the cost.	数量固定でレバレッジにより必要額が変わります。	수량 고정 시 레버리지에 따라 비용이 변합니다.
+成本含预估手续费。调整杠杆时，预算不变，可开数量随之变化。	Includes estimated fees. Changing leverage changes the size and keeps your budget fixed.	手数料込みの予算を固定し、レバレッジに応じて数量を調整します。	예상 수수료 포함. 레버리지 변경 시 예산은 유지되고 수량이 조정됩니다.
+按 0.05% 估算，实际以成交为准。	Fee estimate at 0.05%. Actual fills may vary.	手数料は0.05%で試算。実際の約定によります。	수수료 0.05% 추정. 실제 체결과 다를 수 있습니다.
+保证金	Margin	証拠金	증거금
+估算价格	Est. price	概算価格	예상 가격
+最少	Min.	最小	최소
+步长	Step	刻み	단위
+请确认委托	Review your order	注文を確認してください	주문을 확인하세요
+开仓	Open	新規	진입
+平仓管理	Close	決済管理	청산 관리
+当前合约暂无持仓	No position in this contract	この契約に建玉はありません	현재 계약의 포지션이 없습니다
+张数（留空全部平仓）	Contracts (blank for all)	枚数（空欄で全決済）	계약 수 (비우면 모두 청산)

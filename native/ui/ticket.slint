@@ -1,0 +1,207 @@
+import { Editing, Colors, Locale, Label, Caption, Btn, Field } from "controls.slint";
+
+export struct SideEstimate {
+    maximum: string, size: string, total: string, margin: string, fee: string,
+    left: string, shortage: bool, valid: bool, percent: int, error: string,
+}
+export struct TicketEstimate {
+    coin: string, available: string, has-position: bool, buy: SideEstimate, short: SideEstimate, error: string,
+}
+
+component AmountLine inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> value;
+    in property <color> ink: Colors.ink;
+    in property <bool> strong;
+    height: root.strong ? 22px : 18px;
+    spacing: 3px;
+    Caption { caption:root.title; color:root.strong ? root.ink : Colors.dim; font-size:root.strong ? 12px : 11px; }
+    Label {
+        horizontal-stretch:1; horizontal-alignment:right; caption:root.value=="" ? "—" : root.value;
+        color:root.ink; font-weight:root.strong ? 700 : 500;
+        font-size:root.strong ? 13px : 12px;
+    }
+}
+
+component Allocation inherits Rectangle {
+    in property <int> percent;
+    in property <bool> enabled;
+    callback change(int);
+    private property <int> drag: 0;
+    private property <int> show: track.pressed ? root.drag : root.percent;
+    private property <length> span: root.width - 24px;
+    function move-to(x: length) {
+        let pct = clamp(round((x - 12px) * 100 / root.span),0,100);
+        let snap = round(pct/25)*25;
+        let target = abs(snap - pct)<=3 ? snap : pct;
+        if (target != self.drag || !track.pressed) {
+            self.drag = target;
+            self.change(target);
+        }
+    }
+    height:38px;
+    opacity: root.enabled ? 1 : 0.45;
+    Rectangle {x:12px; y:12px; height:3px; width:root.span; background:Colors.line;}
+    Rectangle {x:12px; y:12px; height:3px; width:root.span * root.show / 100; background:Colors.accent;}
+    for mark in [0,25,50,75,100]: Rectangle {
+        width:8px; height:8px; border-radius:4px; x:8px + root.span * mark / 100; y:9px;
+        background:root.show >= mark ? Colors.accent : Colors.dim;
+        Caption {
+            x: -12px; width:32px; y:12px; height:16px; font-size:10px;
+            horizontal-alignment:center; caption:mark+"%";
+            color:root.show==mark ? Colors.accent : Colors.dim;
+        }
+    }
+    Rectangle {
+        width:16px; height:16px; x:4px + root.span * root.show / 100; y:5px;
+        background:Colors.panel; border-width:3px; border-radius:8px; border-color:Colors.accent;
+    }
+    track := TouchArea {
+        enabled: root.enabled; mouse-cursor:pointer;
+        pointer-event(e) => { if e.kind==down {Editing.finish(); root.drag=-1;root.move-to(self.mouse-x);} }
+        moved => {if self.pressed {root.move-to(self.mouse-x);}}
+    }
+}
+
+export component OrderFields inherits VerticalLayout {
+    in-out property <string> gear;
+    in-out property <string> quantity;
+    in-out property <string> limit-price;
+    in-out property <string> tp;
+    in-out property <string> sl;
+    in-out property <bool> cross;
+    in-out property <bool> limit-order;
+    in property <bool> high-leverage;
+    in property <int> source;
+    in property <int> mode;
+    in property <TicketEstimate> ticket;
+    in property <int> order-unit;
+    in property <bool> sell;
+    in property <bool> busy;
+    in-out property <bool> show-stops;
+    callback action(string, string);
+    callback choose-unit();
+    property <bool> swap: root.source==0 || root.source==2;
+    property <bool> spot: root.source==1 || root.source==3;
+    in property <bool> tight;
+    property <SideEstimate> buy:root.ticket.buy;
+    property <SideEstimate> short:root.ticket.short;
+    property <bool> split:root.swap && (root.buy.total!=root.short.total || root.buy.size!=root.short.size || root.short.error!=root.buy.error);
+    property <string> funds-unit:root.sell ? root.ticket.coin : "USDT";
+    property <string> error:root.ticket.error!="" ? root.ticket.error : root.buy.error;
+    spacing: 4px;
+    if root.spot: HorizontalLayout {
+        height:36px; spacing:4px;
+        Btn {title:"买入";primary:!root.sell;hit=>{root.action("spot-side","buy");}}
+        Btn {title:"卖出";primary:root.sell;danger:root.sell;hit=>{root.action("spot-side","sell");}}
+    }
+    if root.swap && !Editing.desktop: HorizontalLayout {
+        height:33px;spacing:4px;
+        Btn {title:"开仓";active:true;}
+        Btn {title:"平仓管理";blocked:!root.ticket.has-position || root.busy;hit=>{root.action("ticket-close","");}}
+    }
+    if root.swap: HorizontalLayout {
+        height:43px;spacing:5px;
+        Btn {title:root.cross ? "全仓" : "逐仓"; size:12px;active:true;hit=>{root.cross=!root.cross;}}
+        Field {width:root.tight ? 64px : 80px;value<=>root.gear;hint:"杠杆";pad:"gear";}
+        Caption {width:12px;caption:"×";}
+        if root.mode<2: Btn {
+            width:root.tight ? 58px : 78px;title:"高倍模拟";size:12px;active:root.high-leverage;danger:root.high-leverage;
+            hit=>{root.action("leverage","");}
+        }
+    }
+    if root.swap: HorizontalLayout {
+        height:27px;spacing:3px;
+        for n in [1,5,10,20,50]: Btn {
+            title:n+"×"; active:root.gear==n+""; size:12px; bare:true;hit=>{root.gear=n;}
+        }
+    }
+    if root.high-leverage && root.mode<2 && root.swap: HorizontalLayout {
+        height:34px;spacing:3px;
+        for n in [100,500,1000,2000]: Btn {
+            title:n+"×"; active:root.gear==n+""; size:12px;danger:true;hit=>{root.gear=n;}
+        }
+    }
+    if root.high-leverage && root.mode<2: Caption {min-height:20px;wrap:word-wrap;color:Colors.minus;caption:"高倍模拟，价格轻微波动即可强平。";}
+    HorizontalLayout {
+        height:34px;spacing:4px;
+        Btn {title:root.sell ? "市价卖出" : "市价委托";active:!root.limit-order;hit=>{root.limit-order=false;}}
+        if !root.sell: Btn {title:"限价委托";active:root.limit-order;hit=>{root.limit-order=true;}}
+    }
+    if root.limit-order: Field {value <=> root.limit-price;hint:"委托价格 (USDT)";pad:"limit-price";}
+    HorizontalLayout {
+        height:43px;spacing:4px;
+        Field {value <=> root.quantity;hint:root.order-unit==3 ? "成本" : root.order-unit==2 ? "金额" : "数量";pad:"quantity";}
+        Btn {
+            width:root.tight ? 89px : 105px;active:true;size:root.tight ? 11px : 12px;
+            title:(root.order-unit==3 ? "成本 USDT" : root.order-unit==2 ? "USDT" : root.order-unit==1 ? "张" : root.ticket.coin)+"  ▼";
+            hit=>{root.choose-unit();}
+        }
+    }
+    Allocation {
+        enabled:root.ticket.error=="" && root.ticket.available!="" && root.ticket.available!="0";
+        percent:root.split ? max(root.buy.percent,root.short.percent) : root.buy.percent;
+        change(n)=>{root.action("size",n);}
+    }
+    AmountLine {title:"可用";strong:true; value:root.ticket.available=="" ? "" : root.ticket.available+" "+root.funds-unit;}
+    if root.ticket.error=="": AmountLine {
+        title:root.swap && root.buy.maximum!=root.short.maximum ? "可开多" : root.swap ? "可开" : root.sell ? "可卖" : "可买";
+        value:root.buy.maximum;
+    }
+    if root.swap && root.buy.maximum!=root.short.maximum: AmountLine {title:"可开空";value:root.short.maximum;}
+    if root.error!="": Caption {caption:root.error;wrap:word-wrap;min-height:20px;color:Colors.minus;}
+    if root.error=="" && root.buy.size!="": AmountLine {
+        title:root.order-unit>=2 ? "预计数量" : "委托价值";value:root.buy.size;
+    }
+    if root.mode<2 && root.swap: Btn {
+        height:26px;title:root.show-stops ? "收起止盈止损" : (root.tp!="" || root.sl!="") ? "已设止盈止损" : "+ 止盈 / 止损";
+        active:root.show-stops || root.tp!="" || root.sl!="";bare:true;size:12px;hit=>{root.show-stops=!root.show-stops;}
+    }
+    if root.show-stops && root.mode<2 && root.swap: HorizontalLayout {
+        height:43px;spacing:5px;
+        Field {value<=>root.tp;hint:"止盈价";pad:"tp";}
+        Field {value<=>root.sl;hint:"止损价";pad:"sl";}
+    }
+    if root.ticket.error=="": Rectangle {
+        height:costs.preferred-height;
+        border-radius:9px; background:root.buy.shortage ? Colors.minus.transparentize(0.91) : Colors.panel;
+        costs := VerticalLayout {
+            padding:7px;spacing:2px;
+            AmountLine {title:root.sell ? "预计到账" : root.split ? "开多占用" : "预计占用";strong:true;
+                value:root.buy.total=="" ? "" : root.buy.total+" USDT";ink:root.buy.shortage ? Colors.minus : Colors.ink;}
+            if root.buy.total!="" && root.swap: AmountLine {title:"保证金";value:root.buy.margin;}
+            if root.buy.total!="": AmountLine {title:"预估手续费";value:root.buy.fee;}
+            if root.buy.total!="": AmountLine {
+                title:root.buy.shortage ? "还差" : root.sell ? "剩余持币" : "下单后可用";strong:true;
+                value:root.buy.left+" "+root.funds-unit;ink:root.buy.shortage ? Colors.minus : Colors.plus;
+            }
+            if root.split: Rectangle {height:1px;background:Colors.line;}
+            if root.split: AmountLine {title:"开空占用";strong:true;
+                value:root.short.total=="" ? "" : root.short.total+" USDT";ink:root.short.shortage ? Colors.minus : Colors.ink;}
+            if root.split && root.short.error!="": Caption {caption:root.short.error;color:Colors.minus;wrap:word-wrap;}
+            if root.split && root.order-unit==3 && root.short.total!="": AmountLine {title:"预计数量";value:root.short.size;}
+            if root.split && root.short.total!="": AmountLine {title:"保证金";value:root.short.margin;}
+            if root.split && root.short.total!="": AmountLine {title:"预估手续费";value:root.short.fee;}
+            if root.split && root.short.total!="": AmountLine {
+                title:root.short.shortage ? "还差" : "下单后可用";strong:true;
+                value:root.short.left+" USDT";ink:root.short.shortage ? Colors.minus : Colors.plus;
+            }
+        }
+    }
+    if root.mode>0 && root.ticket.error=="": Caption {min-height:18px;wrap:word-wrap;caption:"按 0.05% 估算，实际以成交为准。";}
+    if root.buy.shortage && !root.split: Caption {
+        caption:root.sell ? "持币不足" : "余额不足"; color:Colors.minus; height:17px; horizontal-alignment:center;
+    }
+    HorizontalLayout {
+        height:44px;spacing:6px;
+        Btn {
+            title:root.swap ? "开多 "+root.gear+"×" : (root.sell ? "卖出 " : "买入 ")+root.ticket.coin;
+            blocked:!root.buy.valid || root.busy;primary:true;danger:root.sell;
+            hit=>{root.action("order","long");}
+        }
+        if root.swap: Btn {
+            title:"开空 "+root.gear+"×";primary:true;danger:true;
+            blocked:!root.short.valid || root.busy;hit=>{root.action("order","short");}
+        }
+    }
+}
