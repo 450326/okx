@@ -580,3 +580,8 @@ iPhone Duo 全屏包验证完成
 - Windows 本机 cargo test --locked --offline --lib --test core 通过 57 项，1 项忽略，cargo clippy --locked --offline --all-targets -- -D warnings 通过。独立目录与回环 WSS 实测断开电脑、手机登录开仓挂单、桌面重启自动对账、交回交易权、首次登录中断重试、错误密码及重复账本。检查手机、桌面、展开布局渲染，未使用实盘或真机下单。
 2026.12.26
 - native/ui/app.slint、personal.slint 补充 Duo 展开时的左侧登录步骤与连接信息，右侧保留操作面板，小屏单列。已检查 951×669 和 375×780 的 Slint 软件渲染，修改后 57 项本地测试再次通过。
+2026.12.26
+- 057f773 的 GitHub Actions 51936072414 全部成功。Linux 通过 58 项测试并启动验证，含 5 项本地账号同步测试。Android 两种架构的测试签名通过 APK v2/v3 校验。iOS 未签名 arm64 IPA 核验最低系统版本为 15.0。Windows x64 免安装版在独立数据目录启动成功，未接入用户的交易账户。
+- 补正前面 Windows 测试统计，库测试和 core 测试各有一项联网测试默认跳过，合计两项。已另行跑通公开更新清单签名及 OKX 现货、永续、Binance、Coinbase、预测市场行情，共 59 项通过。5 项账号和断线重连测试又连续运行三轮全部通过。
+- 下载并校验 GitHub 构建归档和内部包摘要、架构，连同 Windows 版共 5 份试用包放在 native/output/personal-sync。生成 SHA256SUMS.txt 并用 Get-FileHash 逐项复核。保留原 Alpha 7 发布页和更新源。Android 为临时测试签名，iOS 需自签。
+- Pro Max 启动及 Duo 开合模拟器测试通过。下载预览并重新执行 native/ios/verify-duo.py 验证 7 个状态，确认同一进程的屏幕切换、搜索及下单草稿保留。账号扫码登录和跨网同步仍待两台真机验证，未操作实盘。
