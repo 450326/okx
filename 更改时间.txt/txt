@@ -556,3 +556,6 @@ iPhone Duo 全屏包验证完成
 - Windows NSIS 支持在原目录替换并重启，Linux 支持本地解压更新与启动失败回退，Android 检查版本和签名后移交系统安装器，iOS 支持分享未签名 IPA 交给自签工具。Cargo、平台清单与构建脚本更新为 2.0.0-alpha.7。
 - scripts/native-release.ps1、native-index.cjs 与 docs/native-updates.md 增加本机签名与发布流程。仓库仅含清单公钥与签名结果，updates/native.json 初始指向已公开的 Alpha 6.1。README.md 补充首次升级说明。
 - Windows 本地 34 项库测试及 12 项集成测试通过，严格 Clippy 通过。已在含空格与中文的隔离目录完成旧客户端替换、重启和数据保留检查，两套 Android 测试副本用同一证书重新签名并通过 v2/v3 校验。已补充在线清单及 Linux 替换测试，后续验证以构建结果为准。
+2026.12.26
+- GitHub Actions 51905584079 的两种 Android 包均已编译、验签，但文件名误带 Slint 版本号导致上传失败。新增 native/version.sh 仅读取 Cargo 的 package 版本并验证格式，供 Android、iOS 和 Linux 使用；.gitattributes 固定脚本行尾，移除 news.rs 在 Android 下的未使用导入。已通过两端打包脚本语法检查，实测只输出 2.0.0-alpha.7。
+- Windows 35 项库测试、12 项集成测试、严格 Clippy 和真实 GitHub 清单下载校验均通过。隔离目录中实际运行 Alpha 6.1 后升级到 Alpha 7，程序自动重启，保留旧账本、语言设置，SQLite 完整性检查通过。

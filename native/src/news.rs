@@ -303,7 +303,7 @@ mod platform {
 
 #[cfg(target_os = "android")]
 mod platform {
-    use anyhow::{Context, Result};
+    use anyhow::Result;
     use jni::{
         objects::{JObject, JValue},
         JavaVM,

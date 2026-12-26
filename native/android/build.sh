@@ -44,7 +44,7 @@ if [[ -z ${OKX_ANDROID_KEYSTORE:-} ]]; then
   keytool -genkeypair -keystore "$OKX_ANDROID_KEYSTORE" -storepass:env OKX_ANDROID_STORE_PASS \
     -alias test -keyalg RSA -keysize 2048 -validity 365 -dname "CN=OKX Native Test"
 fi
-version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+version=$(bash version.sh)
 grep -Fq "android:versionName=\"$version\"" android/AndroidManifest.xml
 name="OKX-Native-$version-$abi.apk"
 "$tools/apksigner" sign --ks "$OKX_ANDROID_KEYSTORE" --ks-pass env:OKX_ANDROID_STORE_PASS \

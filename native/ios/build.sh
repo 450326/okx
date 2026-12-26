@@ -55,7 +55,7 @@ if codesign -d "$app/OKXNative" 2>/dev/null; then
   codesign --remove-signature "$app/OKXNative"
 fi
 if codesign -d "$app/OKXNative" 2>/dev/null; then exit 1; fi
-version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+version=$(bash version.sh)
 name=OKX-Native-$version-iOS-unsigned.ipa
 (cd "$stage" && zip -q -r "$name" Payload)
 mv "$stage/$name" "$out/"
