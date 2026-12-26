@@ -52,6 +52,9 @@ impl Preferences {
     }
 }
 impl Personal {
+    pub(super) fn updating_blocked(&self) -> bool {
+        self.scanner.is_some() || self.channel.pairing() || self.active.as_ref().is_some_and(|a|a.state.handing_over || a.state.pending())
+    }
     pub fn active(&self) -> bool {
         self.active.is_some()
     }

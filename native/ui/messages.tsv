@@ -617,3 +617,16 @@ API Key（编辑时留空沿用）	API key (leave blank to keep)	API キー（�
 账号通道不接收交易指令	The account sync channel does not accept trade commands	同期接続では取引指示を受け付けません	계정 동기화 연결에서는 거래 명령을 받지 않습니다
 同步请求过于频繁	Too many sync requests	同期リクエストが多すぎます	동기화 요청이 너무 많습니다
 同步地址不可用，请检查私网 IP 和端口	Cannot use sync address. Check the private IP and port.	同期アドレスを利用できません。プライベート IP とポートを確認してください	동기화 주소를 사용할 수 없습니다. 사설 IP와 포트를 확인하세요
+有更新	Update	更新あり	업데이트
+自动检查 · 开	Auto-check · On	自動確認 · オン	자동 확인 · 켜짐
+自动检查 · 关	Auto-check · Off	自動確認 · オフ	자동 확인 · 꺼짐
+自动下载 · 开	Auto-fetch · On	自動取得 · オン	자동 받기 · 켜짐
+自动下载 · 关	Auto-fetch · Off	自動取得 · オフ	자동 받기 · 꺼짐
+请先开启自动检查	Enable automatic checks first	先に自動確認をオンにしてください	먼저 자동 확인을 켜세요
+启动后及每 6 小时检查，行情筛选可直接更新。	Checks on launch and every 6 hours. Market filters update in place.	起動時と 6 時間ごとに確認します。相場フィルターは再起動不要です。	시작할 때와 6시간마다 확인합니다. 시세 필터는 바로 적용됩니다.
+自动下载可能使用移动流量，安装前仍会征求确认。	Downloads may use mobile data. Installation requires confirmation.	モバイル通信を使う場合があります。インストール前に確認します。	모바일 데이터를 사용할 수 있습니다. 설치 전 확인이 필요합니다.
+筛选更新失败，保留现有版本	Filter update failed. Current filters kept.	更新失敗。現在のフィルターを維持	필터 업데이트 실패. 기존 필터 유지
+行情筛选已生效	Market filters active	相場フィルター適用済み	시세 필터 적용됨
+快捷筛选	Quick filters	クイック絞り込み	빠른 필터
+清除筛选	Clear filter	解除	필터 해제
+请先完成账号配对或交易权交接	Finish pairing or transferring trading rights first	アカウント連携または取引権限の移管を完了してください	먼저 계정 페어링 또는 거래 권한 이전을 완료하세요

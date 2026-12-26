@@ -1,0 +1,10 @@
+{
+  "schema": "okx.market-views.v1",
+  "revision": 1,
+  "views": [
+    {"name": ["24H 涨幅前十", "Top 10 gainers", "上昇率上位 10", "상승률 상위 10"], "rank": "gainers", "limit": 10},
+    {"name": ["24H 跌幅前十", "Top 10 decliners", "下落率上位 10", "하락률 상위 10"], "rank": "decliners", "limit": 10},
+    {"name": ["24H 涨跌超 5%", "24h moves over 5%", "24 時間変動 5% 超", "24시간 등락 5% 초과"], "rank": "movers", "threshold": 5, "limit": 50},
+    {"name": ["24H 成交额前二十", "Top 20 by turnover", "売買代金上位 20", "거래대금 상위 20"], "rank": "turnover", "limit": 20}
+  ]
+}

@@ -251,7 +251,7 @@ impl Desk {
             news_loading: false,
             news_request: 0,
         };
-        updater::Updater::init(ui);
+        d.updater.init(ui, &d.store);
         ui.set_news_enabled(news_enabled);
         ui.set_news_loading(false);
         let mut remote = std::mem::take(&mut d.remote);
@@ -678,7 +678,8 @@ impl Desk {
         Ok(())
     }
     pub fn pump(&mut self, ui: &MainWindow) -> Result<()> {
-        self.updater.pump(ui);
+        let allow_check = self.prompt.is_none() && !self.personal.updating_blocked();
+        let presets_changed = self.updater.pump(ui, &self.store, allow_check);
         self.personal_pump(ui);
         let time = Instant::now();
         if ui.get_news_open() {
@@ -739,7 +740,7 @@ impl Desk {
             self.store.snapshot(false)?;
             ui.set_backup(self.store.backup_note.clone().into());
         }
-        let mut dirty = false;
+        let mut dirty = presets_changed;
         while let Ok(update) = self.updates.try_recv() {
             if let Err(err) = self.process(ui, update) {
                 self.note(ui, err);
@@ -1118,13 +1119,16 @@ impl Desk {
             ui.set_sort_key(view.sort);
             ui.set_ascending(view.ascending);
             ui.set_no_classes(view.group >= 2 && self.classes.is_empty());
-            let rows = view.rows(
+            let mut rows = view.rows(
                 self.ticks.get(&src).map(Vec::as_slice).unwrap_or_default(),
                 &self.classes,
                 &self.stars,
                 ui.get_only_stars(),
                 &ui.get_search(),
             );
+            if src != 4 {
+                self.updater.filter(&mut rows);
+            }
             ui.set_selection_visible(rows.iter().any(|t| t.key == self.selected));
             let rows = rows
                 .into_iter()
@@ -1593,6 +1597,10 @@ impl Desk {
                 self.refresh_at = Instant::now();
             }
             "filter" => {}
+            "market-preset" => {
+                ensure!(ui.get_source() != 4 && ui.get_page() == 0, "无效的行情筛选条件");
+                self.updater.select(ui, arg.parse()?)?;
+            }
             "group" | "sort" | "direction" => {
                 let src = ui.get_source() as usize;
                 let mut views = self.views;
@@ -1607,6 +1615,9 @@ impl Desk {
                     }
                 }
                 ensure!(view.valid(src), "无效的行情筛选条件");
+                if action != "group" {
+                    self.updater.select(ui, -1)?;
+                }
                 self.store.set("market-views", &views)?;
                 self.views = views;
             }
@@ -2673,10 +2684,11 @@ mod ui_tests {
             desk.action(ui, "page", page).unwrap();
             snap(&format!("desktop-{name}"));
         }
+        updater::exercise(desk, ui, snap);
         assert_eq!(ui.get_app_version(), env!("CARGO_PKG_VERSION"));
         assert!(desk.action(ui, "update-apply", "").is_err());
         assert!(desk.action(ui, "update-download", "").is_err());
-        ui.set_update_version("2.0.0-alpha.8  ·  7.2 MB".into());
+        ui.set_update_version("2.0.0-alpha.9  ·  7.2 MB".into());
         ui.set_update_status("发现新版本".into());
         ui.set_update_notes("优化桌面交易布局和手机快捷配对。".into());
         snap("update-available");
@@ -2685,6 +2697,7 @@ mod ui_tests {
         ui.set_update_running(true);
         ui.set_update_percent(64);
         ui.set_update_status("正在下载".into());
+        ui.set_update_downloading(true);
         snap("update-download");
         desk.action(ui, "update-cancel", "").unwrap();
         assert!(!ui.get_update_running());

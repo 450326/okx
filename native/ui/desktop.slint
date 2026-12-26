@@ -31,6 +31,7 @@ component NavItem inherits Rectangle {
 export component DesktopNav inherits Rectangle {
     in property <int> page;
     in property <bool> online;
+    in property <bool> has-update;
     callback action(string, string);
     background: Colors.panel;
     Rectangle { x: parent.width - 1px; width: 1px; background: Colors.line; }
@@ -56,7 +57,7 @@ export component DesktopNav inherits Rectangle {
         NavItem { title: "AI 分析"; icon: @image-url("icons/ai.svg"); hit => { root.action("ai-open","0"); } }
         NavItem { title: "远程控制"; icon: @image-url("icons/remote.svg"); active: root.online; hit => { root.action("rc-open",""); } }
         Rectangle { vertical-stretch: 1; }
-        NavItem { title: "设置"; icon: @image-url("icons/settings.svg"); active: root.page == 4; hit => { root.action("page","4"); } }
+        NavItem { title: root.has-update ? "有更新" : "设置"; icon: @image-url("icons/settings.svg"); active: root.page == 4 || root.has-update; hit => { root.action("page","4"); } }
     }
 }
 

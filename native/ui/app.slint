@@ -129,7 +129,7 @@ export component MainWindow inherits Window {
     in property <int> sort-key;
     in property <bool> ascending;
     in property <bool> no-classes;
-    private property <bool> show-sort;
+    in-out property <bool> show-sort;
     private property <[string]> metrics: ["成交额","涨跌幅","最新价","成交量","量价积"];
     in-out property <string> quantity;
     in-out property <string> limit-price;
@@ -261,6 +261,13 @@ export component MainWindow inherits Window {
     in-out property <bool> ai-share;
     in property <string> app-version;
     in property <string> update-version;
+    in property <bool> auto-check;
+    in property <bool> auto-download;
+    in property <bool> update-downloading;
+    in property <bool> feature-failed;
+    in property <string> feature-revision: "0";
+    in property <[string]> market-presets;
+    in property <int> market-preset: -1;
     in property <string> update-status;
     in property <string> update-notes;
     in property <string> update-button;
@@ -313,7 +320,7 @@ export component MainWindow inherits Window {
     property <length> modal-width: root.desktop ? 500px : min(430px, root.right-col);
     property <length> modal-x: root.desktop ? (root.width - root.modal-width)/2 : pane.x + root.right-x + (root.right-col - root.modal-width) / 2;
     if root.desktop: DesktopNav {
-        x: 0px; y: 0px; width: root.nav-width; height:root.height; page: root.page; online: root.rc-online;
+        x: 0px; y: 0px; width: root.nav-width; height:root.height; page: root.page; online: root.rc-online; has-update:root.update-version!="";
         action(key,arg) => { root.action(key,arg); }
     }
     pane := Rectangle {
@@ -387,8 +394,8 @@ export component MainWindow inherits Window {
                                 title:group; active:i==root.market-group;bare:true;size:11px;
                                 hit=>{root.action("group",i);}
                             }
-                            Btn {width: min(92px,parent.width * 0.29); size:11px;
-                                title:root.desktop && root.left-col>=430px ? "行情排序" : root.metrics[root.sort-key]+" "+(root.ascending ? "↑" : "↓");
+                            Btn {width: min(106px,parent.width * 0.29); size:11px; active:root.market-preset>=0;
+                                title: root.market-preset>=0 ? root.market-presets[root.market-preset] : root.desktop && root.left-col>=430px ? "行情排序" : root.metrics[root.sort-key]+" "+(root.ascending ? "↑" : "↓");
                                 hit=>{root.show-sort=true;}
                             }
                         }
@@ -466,7 +473,7 @@ export component MainWindow inherits Window {
                                 font-size: 15px; horizontal-alignment: center;
                             }
                             list := ListView {
-                                property <string> filters: root.source+"|"+root.market-group+"|"+root.sort-key+"|"+(root.ascending ? "A" : "D")+(root.only-stars ? "S" : "N")+root.search+"|"+root.account-search+"|"+root.tab;
+                                property <string> filters: root.source+"|"+root.market-group+"|"+root.market-preset+"|"+root.sort-key+"|"+(root.ascending ? "A" : "D")+(root.only-stars ? "S" : "N")+root.search+"|"+root.account-search+"|"+root.tab;
                                 changed filters => {self.content-y=0px;}
                                 for row in root.rows: Rectangle {
                                     property <bool> single: root.desktop && root.left-col >= 430px && root.source!=4;
@@ -762,6 +769,22 @@ export component MainWindow inherits Window {
                                         hit=>{root.action(root.update-running ? "update-cancel" : "update-check","");}
                                     }
                                 }
+                                HorizontalLayout {
+                                    height:36px; spacing:6px;
+                                    Btn {title:root.auto-check ? "自动检查 · 开" : "自动检查 · 关"; size:12px; active:root.auto-check;
+                                        hit=>{root.action("update-auto","");}}
+                                    Btn {title:root.auto-check && root.auto-download ? "自动下载 · 开" : "自动下载 · 关"; size:12px; blocked:!root.auto-check; active:root.auto-check && root.auto-download;
+                                        hit=>{root.action("update-auto-download","");}}
+                                }
+                                if root.auto-check: Caption {
+                                    caption:root.auto-download ? "自动下载可能使用移动流量，安装前仍会征求确认。" : "启动后及每 6 小时检查，行情筛选可直接更新。";
+                                    wrap:word-wrap; height:self.preferred-height + 3px;
+                                }
+                                if root.feature-revision!="0" || root.feature-failed: HorizontalLayout {
+                                    height:22px; spacing:4px;
+                                    Caption {caption:root.feature-failed ? "筛选更新失败，保留现有版本" : "行情筛选已生效"; color:root.feature-failed ? Colors.minus : Colors.dim;}
+                                    Caption {caption:"v"+root.feature-revision;literal:true;width:48px;horizontal-alignment:right;}
+                                }
                                 if root.update-status!="": Label {
                                     caption:root.update-status;wrap:word-wrap;font-size:12px;
                                     color:root.update-ready && root.update-status=="已通过签名和文件校验" ? Colors.accent : Colors.dim;
@@ -771,7 +794,7 @@ export component MainWindow inherits Window {
                                     spacing:7px;
                                     Label {height:22px;font-size:14px;font-weight:700;color:Colors.accent;literal:true;caption:"v"+root.update-version;}
                                     if root.update-notes!="": Caption {wrap:word-wrap;literal:true;caption:root.update-notes;height:self.preferred-height + 3px;}
-                                    if root.update-running: HorizontalLayout {
+                                    if root.update-downloading: HorizontalLayout {
                                         height:22px; spacing:8px;
                                         Rectangle {height:6px;y:8px;border-radius:3px;background:Colors.line;
                                             Rectangle {x:0px;height:6px;border-radius:3px;background:Colors.accent;width:parent.width * root.update-percent / 100;}
@@ -919,7 +942,7 @@ export component MainWindow inherits Window {
             }
             if !root.desktop: HorizontalLayout {
                 height: 47px; spacing: 3px;
-                for title[i] in ["行情","交易","持仓","资产","设置"]: Btn {title:title;active:i==root.page;bare:true;size:root.language==1 ? (pane.width < 330px ? 10px : 12px) : 14px;hit=>{root.action("page",i);}}
+                for title[i] in ["行情","交易","持仓","资产","设置"]: Btn {title: i==4 && root.update-version!="" ? "有更新" : title; active:i==root.page || (i==4 && root.update-version!="");bare:true;size:root.language==1 ? (pane.width < 330px ? 10px : 12px) : 14px;hit=>{root.action("page",i);}}
             }
         }
     }
@@ -1454,7 +1477,7 @@ export component MainWindow inherits Window {
         background: #000a;
         TouchArea { clicked=>{ root.show-sort=false; } }
         Rectangle {
-            width:min(380px,root.left-col); height:min(366px,pane.height);
+            width:min(380px,root.left-col); height:min(root.market-presets.length>0 ? 566px : 366px,pane.height);
             x:pane.x+(root.left-col - self.width)/2; y:pane.y+(pane.height - self.height)/2;
             border-radius:16px; background:Colors.card;
             VerticalLayout {
@@ -1464,11 +1487,30 @@ export component MainWindow inherits Window {
                     Label {caption:"行情排序";font-weight:700;font-size:17px;}
                     Btn {width:76px; active:true; title:root.ascending ? "升序" : "降序";hit=>{root.action("direction","");}}
                 }
-                for key[i] in root.metrics: Btn {
-                    title:key; active:root.sort-key==i;
-                    hit=>{root.action("sort",i);root.show-sort=false;}
+                ScrollView {
+                    vertical-stretch:1; horizontal-scrollbar-policy:always-off;
+                    VerticalLayout {
+                        spacing:5px; padding-right:5px; alignment:start;
+                        if root.market-presets.length>0: VerticalLayout {
+                            spacing:5px;
+                            HorizontalLayout {
+                                height:30px; spacing:6px;
+                                Label {caption:"快捷筛选"; font-weight:700;}
+                                if root.market-preset>=0:Btn {width:100px; title:"清除筛选";size:12px;hit=>{root.action("market-preset","-1");}}
+                            }
+                            for name[i] in root.market-presets: Btn {
+                                title:name; height:35px; active:root.market-preset==i;
+                                hit=>{root.action("market-preset",i);root.show-sort=false;}
+                            }
+                            Rectangle {height:1px;background:Colors.line;}
+                        }
+                        for key[i] in root.metrics: Btn {
+                            height:36px; title:key; active:root.market-preset<0 && root.sort-key==i;
+                            hit=>{root.action("sort",i);root.show-sort=false;}
+                        }
+                        Caption {caption:"量价积为最新价乘以成交量，不代表市值。";wrap:word-wrap;height:32px;}
+                    }
                 }
-                Caption {caption:"量价积为最新价乘以成交量，不代表市值。";wrap:word-wrap;height:32px;}
                 Btn {height:36px;title:"完成";primary:true;hit=>{root.show-sort=false;}}
             }
         }

@@ -1,6 +1,6 @@
 # For the release maintainer on Windows. No signing secrets enter the checkout or Actions.
 param(
-    [Parameter(Mandatory)][ValidateSet('Init','Android','Index')][string]$Task,
+    [Parameter(Mandatory)][ValidateSet('Init','Android','Index','Features')][string]$Task,
     [string]$Artifacts,
     [string]$Notes,
     [string]$JavaHome=$env:JAVA_HOME,
@@ -35,6 +35,11 @@ if ($Task -eq 'Init') {
     }
     Get-ProtectedValue $secret | & $Node "$PSScriptRoot\native-index.cjs" init
     if ($LASTEXITCODE) { throw 'Publisher key failed validation' }
+    return
+}
+if ($Task -eq 'Features') {
+    Get-ProtectedValue $secret | & $Node "$PSScriptRoot\native-index.cjs" features
+    if ($LASTEXITCODE) {throw 'Feature signing failed'}
     return
 }
 if (!$Artifacts) {throw 'Specify -Artifacts'}

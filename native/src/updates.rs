@@ -1,6 +1,7 @@
 //! A signed release index is fetched only from the official repo. No login or trading
 //! data enters this client. A verified version and a fixed platform suffix determine
 //! the only file it can download.
+pub(crate) mod features;
 mod install;
 #[cfg(test)]
 mod tests;
@@ -84,7 +85,7 @@ impl Release {
     fn path(&self, dir: &Path) -> PathBuf {
         dir.join(&self.file.name)
     }
-    pub fn install(&self, dir: &Path) -> Result<&'static str> {
+    fn verify_file(&self, dir: &Path) -> Result<File> {
         let path = self.path(dir);
         let mut options = File::options();
         options.read(true);
@@ -101,11 +102,15 @@ impl Release {
             format!("{:x}", digest.finalize()) == self.file.sha256,
             CORRUPT
         );
-        install::apply(&path)
+        Ok(file)
+    }
+    pub fn install(&self, dir: &Path) -> Result<&'static str> {
+        let _verified = self.verify_file(dir)?;
+        install::apply(&self.path(dir))
     }
 }
 
-fn inspect(data: &[u8], key: &[u8], installed: &str, suffix: &str) -> Result<Option<Release>> {
+fn verified(data: &[u8], key: &[u8]) -> Result<Vec<u8>> {
     ensure!(data.len() as u64 <= MAX_INDEX, BAD);
     let wrap: Envelope = serde_json::from_slice(data).context(BAD)?;
     let raw = B64.decode(wrap.payload).context(BAD)?;
@@ -113,7 +118,11 @@ fn inspect(data: &[u8], key: &[u8], installed: &str, suffix: &str) -> Result<Opt
     UnparsedPublicKey::new(&ED25519, key)
         .verify(&raw, &sig)
         .map_err(|_| anyhow::anyhow!("更新签名不匹配，已停止更新"))?;
-    let index: Index = serde_json::from_slice(&raw).context(BAD)?;
+    Ok(raw)
+}
+
+fn inspect(data: &[u8], key: &[u8], installed: &str, suffix: &str) -> Result<Option<Release>> {
+    let index: Index = serde_json::from_slice(&verified(data, key)?).context(BAD)?;
     let remote = Version::parse(&index.version).context(BAD)?;
     let local = Version::parse(installed).context(BAD)?;
     ensure!(
@@ -212,11 +221,9 @@ fn request(address: &str, limit: u64) -> Result<ureq::Response> {
     }
     bail!(NETWORK)
 }
-fn check(cancel: &AtomicBool) -> Result<Option<Release>> {
-    let target = platform()?;
-    let key = B64.decode(PUBLIC_KEY.trim()).context(BAD)?;
+fn fetch_index(addresses: [&str; 2], cancel: &AtomicBool) -> Result<Vec<u8>> {
     let mut last = anyhow::anyhow!(NETWORK);
-    for address in [INDEX, API] {
+    for address in addresses {
         if cancel.load(Ordering::Relaxed) {
             bail!("已取消更新")
         }
@@ -227,7 +234,7 @@ fn check(cancel: &AtomicBool) -> Result<Option<Release>> {
                 .read_to_end(&mut bytes)
                 .context(NETWORK)
         }) {
-            Ok(_) => return inspect(&bytes, &key, VERSION, target),
+            Ok(_) => return Ok(bytes),
             Err(e) => last = e,
         }
     }
@@ -296,7 +303,8 @@ fn save(
 }
 
 pub enum Event {
-    Checked(Option<Release>),
+    Checked(Option<Release>, bool),
+    Features(features::Features, String),
     Progress(i32),
     Downloaded,
     Failed(String),
@@ -323,8 +331,16 @@ impl Job {
         });
         Self { events, cancel }
     }
-    pub fn check() -> Self {
-        Self::spawn(|cancel, _| check(cancel).map(Event::Checked))
+    pub fn check(dir: PathBuf) -> Self {
+        Self::spawn(move |cancel, _| {
+            let data = fetch_index([INDEX, API], cancel)?;
+            let key = B64.decode(PUBLIC_KEY.trim()).context(BAD)?;
+            let release = inspect(&data, &key, VERSION, platform()?)?;
+            let ready = release
+                .as_ref()
+                .is_some_and(|v| v.verify_file(&dir).is_ok());
+            Ok(Event::Checked(release, ready))
+        })
     }
     pub fn download(dir: PathBuf, release: Release) -> Self {
         Self::spawn(move |cancel, tx| {

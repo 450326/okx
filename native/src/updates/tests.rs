@@ -24,7 +24,7 @@ fn fixture(version: &str, suffix: &str, data: &[u8]) -> serde_json::Value {
         {"name":format!("OKX-Native-{version}-{suffix}"),"size":data.len(),"sha256":format!("{:x}",Sha256::digest(data))}
     ]})
 }
-fn signed(doc: &serde_json::Value) -> (Vec<u8>, Vec<u8>) {
+pub(super) fn signed(doc: &serde_json::Value) -> (Vec<u8>, Vec<u8>) {
     let key = Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
     let key = Ed25519KeyPair::from_pkcs8(key.as_ref()).unwrap();
     let raw = serde_json::to_vec(doc).unwrap();
@@ -157,4 +157,29 @@ fn verify_live_release_without_installing() {
     println!("Verified {} ({} bytes)", release.file.name, release.size());
     fs::remove_file(release.path(&dir)).unwrap();
     let _ = fs::remove_dir(dir);
+}
+
+#[test]
+#[ignore = "requires the public signed feature channel"]
+fn verify_live_features() {
+    let bytes = fetch_index(
+        [
+            "https://raw.githubusercontent.com/450326/okx/main/updates/features.json",
+            "https://api.github.com/repos/450326/okx/contents/updates/features.json?ref=main",
+        ],
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    let doc = features::Features::inspect(&bytes).unwrap();
+    println!(
+        "Verified live feature revision {} with {} market views",
+        doc.revision,
+        doc.views.len()
+    );
+    assert!(
+        doc.revision
+            >= features::Features::inspect(include_bytes!("../../../updates/features.json"))
+                .unwrap()
+                .revision
+    );
 }
