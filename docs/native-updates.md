@@ -43,4 +43,20 @@ $dir = 'native\output\alpha8'
 .\scripts\native-release.ps1 -Task Index -Artifacts $dir -Notes '新增本地账号与同步、快捷筛选和自动查新。'
 ```
 
+### 发布工具
+
+在 Windows 上用 Node 22 以上版本运行 `scripts/publish-native.cjs`。先确认要发布的完整提交号属于 `origin/main`，六个包均来自该提交，发布说明已保存为 UTF-8 文本。脚本读取 Git Credential Manager 已有的 GitHub 授权，发布时不会上传私钥、签名资料、调试日志或整个目录。
+
+```powershell
+$commit = git rev-parse HEAD
+node scripts/publish-native.cjs verify $dir $commit
+node scripts/publish-native.cjs stage $dir $commit .\release-notes.md
+# 检查草稿与四端验证结果，确认准备公开发布后执行
+node scripts/publish-native.cjs publish $dir $commit
+```
+
+`verify` 只核对本地签名、版本及文件摘要。`stage` 创建预发布草稿，只上传六个安装文件及 SHA256SUMS.txt。上传中断时可重跑同一命令，已有文件必须与签名清单匹配。不会替换已公开版本。
+
+`publish` 检查对应提交的跨平台工作流成功后，公开预发布版并保留原稳定版。脚本逐一回读公开文件，通过全部校验后才将签名清单写入工作区。若发布已成功但回读中断，用 `node scripts/publish-native.cjs public $dir $commit` 重试。最后按仓库约定核对、记录并推送 `updates/native.json`，执行在线验证。已发布的原生功能均需对应更高版本号，单独更新快捷筛选时无需走安装包流程。
+
 维护者应妥善保管 Windows 用户配置及本机 %LOCALAPPDATA%\OKXNativePublisher 下的签名资料。更新清单私钥和 Android 密钥库密码由当前 Windows 用户的 DPAPI 保护。只提交公钥和签过名的清单，任何私密材料都不得随安装包、源码或构建日志发布。切换电脑前需要安全迁移密钥。更换密钥会影响已安装客户端的后续升级。

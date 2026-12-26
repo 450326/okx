@@ -590,3 +590,8 @@ iPhone Duo 全屏包验证完成
 - native/src/desk/updater.rs、updates.rs、desk.rs、desk/personal.rs 和原生设置界面新增启动后及每 6 小时自动查新、可选自动下载、已下载文件重新校验和设置入口提醒。安装前保留确认和备份，账号正在配对或交接时禁止安装。
 - native/src/updates/features.rs、updates/market-views.json、features.json 与 scripts/native-index.cjs、native-release.ps1 新增签名的只读行情筛选热更新。第一版提供涨幅、跌幅、波动和成交额排行，支持版本去重、缓存复验及离线读取。只处理数据规则，不接收可执行文件或交易指令。
 - native/ui、字体和四语文案、README.md、docs/native-updates.md、docs/personal-sync.md 补充快捷筛选、更新说明和平台限制。修复重新载入时同语言菜单未刷新的问题。Windows 本地 59 项离线测试通过，3 项网络测试留至发布时执行，Clippy 全目标无警告。核对了行情筛选弹窗与手机更新界面。
+2026.12.26
+- scripts/publish-native.cjs 和 docs/native-updates.md 增加本机发布流程，核对签名和文件、暂存草稿、检查构建结果、公开预发布版并匿名下载复验。测试用截短文件在上传前即被拦截。发布私钥保留在本机。
+- b585749 的 GitHub Actions 51940551461 已通过。Linux 通过 60 项测试及启动检查。Android 两种架构均以原发布密钥签名，复核 v2/v3、对齐、版本与 Alpha 7 签名一致性。iOS 未签名 arm64 包最低版本 15.0，Pro Max 和 Duo 模拟器验证 7 个状态，包括两轮开合与下单草稿保留。未验证手机真机覆盖升级。
+- Windows 在隔离目录用 Alpha 7 免安装版验证覆盖升级和重新启动，核对新程序与 Alpha 8 免安装版一致，确认自动接收第 1 版 4 个行情筛选。未使用真实交易账户。
+- v2.0.0-alpha.8 已作为 GitHub 预发布版公开。匿名下载 6 个安装文件和 SHA256SUMS.txt，逐项核对大小和 SHA-256 后将签名清单写入 updates/native.json，保留 v1.1.1 稳定版及历史下载。
