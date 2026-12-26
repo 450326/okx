@@ -572,3 +572,11 @@ iPhone Duo 全屏包验证完成
 2026.12.26
 - 提交 0ba2077 的 GitHub Actions 51919414847 验证通过。下载 Linux x64、Android arm64-v8a 与 armeabi-v7a、iOS 未签名 IPA，核对工作流归档摘要、包内校验文件及目标架构。与本地 Windows x64 免安装版共五份试用文件存放于 native/output/order-entry，重新生成并逐一核验 SHA256SUMS.txt。Android 保留临时测试签名，不可直接覆盖正式签名版本，未动 Alpha 7 发布页和更新源。
 - Pro Max 启动与 Duo 两轮开合模拟器测试通过。核对同一进程七个界面记录，外屏、展开、半开、折回均保留交易草稿的数量与限价。外屏限价单完整费用明细需向下滚动，数字键盘另有实时预估。未使用交易所私有接口下单或验证真机安装。
+2026.12.26
+- native/src/desk/personal 及 personal.rs、native/src/store.rs、ai.rs 增加免自建服务器的本地账号、设备端加密账本、密码登录及可选记住登录。新建时复制桌面模拟账本，退出后回到原单机数据。设备之间不传交易所密钥或 AI、远程授权。
+- native/src/remote.rs、remote/link.rs 与 desk/personal/network.rs 新增专用私网 WSS 同步通道。首次登录用两分钟二维码、相同账号密码和电脑确认，持久化设备身份后自动重连。交易权先落盘再交接，账本按版本去重，支持断点重连、暂停及核对原设备后重新扫码。
+- native/src/desk.rs 及 desk 下单、AI、远程控制模块拦截只读端下单、止盈止损、自动撮合和单机回滚。手机接管后可独立模拟交易，电脑启动应用后自动同步仓位、余额、挂单、历史、权益与交易端偏好。
+- native/ui/app.slint、personal.slint、messages.tsv 及字体补齐设置入口、交易权标识、四语提示。README.md、docs/personal-sync.md 说明异地私网、凭据、应用运行条件和交接限制。
+- Windows 本机 cargo test --locked --offline --lib --test core 通过 57 项，1 项忽略，cargo clippy --locked --offline --all-targets -- -D warnings 通过。独立目录与回环 WSS 实测断开电脑、手机登录开仓挂单、桌面重启自动对账、交回交易权、首次登录中断重试、错误密码及重复账本。检查手机、桌面、展开布局渲染，未使用实盘或真机下单。
+2026.12.26
+- native/ui/app.slint、personal.slint 补充 Duo 展开时的左侧登录步骤与连接信息，右侧保留操作面板，小屏单列。已检查 951×669 和 375×780 的 Slint 软件渲染，修改后 57 项本地测试再次通过。

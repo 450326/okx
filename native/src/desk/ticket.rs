@@ -321,7 +321,7 @@ fn unit_key(ui: &MainWindow) -> String {
     format!("order-unit-{}-{}", ui.get_mode(), ui.get_source())
 }
 
-fn supports_unit(source: i32, unit: i32) -> bool {
+pub(super) fn supports_unit(source: i32, unit: i32) -> bool {
     matches!(unit, COINS | VALUE)
         || (unit == LOTS && source == 0)
         || (unit == COST && matches!(source, 0 | 2))
@@ -342,6 +342,7 @@ impl Desk {
             );
             self.account.available.max(D::ZERO)
         } else {
+            self.personal.can_write()?;
             self.book.free()
         };
         let (available, sale) = if ui.get_sell_spot() {
@@ -513,6 +514,12 @@ impl Desk {
     }
 
     pub(super) fn restore_unit(&self, ui: &MainWindow) {
+        if ui.get_mode() == 0 {
+            if let Some(units) = self.personal.units() {
+                ui.set_order_unit(units.get(ui.get_source() as usize).copied().unwrap_or(COINS));
+                return;
+            }
+        }
         let default = if ui.get_source() == 0 && ui.get_mode() >= 2 {
             LOTS
         } else {
@@ -530,7 +537,9 @@ impl Desk {
 
     pub(super) fn switch_unit(&self, ui: &MainWindow, unit: i32) -> Result<()> {
         ensure!(supports_unit(ui.get_source(), unit), "请选择下单单位");
-        self.store.set(&unit_key(ui), &unit)?;
+        if ui.get_mode() != 0 || !self.personal.active() {
+            self.store.set(&unit_key(ui), &unit)?;
+        }
         if unit != ui.get_order_unit() {
             // Never reinterpret a number previously entered in another denomination.
             ui.set_quantity("".into());

@@ -192,7 +192,7 @@ fn random<const N: usize>() -> Result<[u8; N]> {
         .map_err(|_| anyhow!("无法生成随机数"))?;
     Ok(buf)
 }
-fn derive(pass: &str, salt: &[u8; 16]) -> Result<Zeroizing<[u8; 32]>> {
+pub(crate) fn derive(pass: &str, salt: &[u8; 16]) -> Result<Zeroizing<[u8; 32]>> {
     ensure!(
         (8..=256).contains(&pass.chars().count()) && !pass.trim().is_empty(),
         "本机授权密码为 8 至 256 个字符"
@@ -207,7 +207,7 @@ fn derive(pass: &str, salt: &[u8; 16]) -> Result<Zeroizing<[u8; 32]>> {
     );
     Ok(key)
 }
-fn cipher(key: &[u8]) -> Result<aead::LessSafeKey> {
+pub(crate) fn cipher(key: &[u8]) -> Result<aead::LessSafeKey> {
     Ok(aead::LessSafeKey::new(
         aead::UnboundKey::new(&aead::AES_256_GCM, key).map_err(|_| anyhow!("无法初始化加密"))?,
     ))

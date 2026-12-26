@@ -757,6 +757,9 @@ impl Control {
     }
     fn submit(&mut self, d: &mut Desk, ui: &MainWindow, r: &Request, plan: Plan) -> Result<()> {
         self.valid(d, ui, r)?;
+        if d.session.is_none() {
+            d.personal.can_write()?;
+        }
         let l = self.limits.clone().context("远程交易未授权")?;
         let mut local = d.book.clone();
         if d.session.is_none() {

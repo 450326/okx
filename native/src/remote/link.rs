@@ -54,7 +54,7 @@ pub fn token() -> Result<String> {
 pub fn device() -> Result<String> {
     Ok(B64.encode(random::<9>()?))
 }
-fn random<const N: usize>() -> Result<[u8; N]> {
+pub(crate) fn random<const N: usize>() -> Result<[u8; N]> {
     let mut data = [0; N];
     SystemRandom::new()
         .fill(&mut data)
@@ -148,10 +148,17 @@ impl ServerCertVerifier for Pin {
 fn tls_provider() -> rustls::crypto::CryptoProvider {
     provider::default_provider()
 }
+pub(crate) fn generate_identity() -> Result<Vec<u8>> {
+    Ok(Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
+        .map_err(|_| anyhow!("TLS 密钥生成失败"))?
+        .as_ref()
+        .to_vec())
+}
 fn tls_host() -> Result<(ServerConfig, [u8; 32])> {
-    let pk = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
-        .map_err(|_| anyhow!("TLS 密钥生成失败"))?;
-    let key = provider::sign::any_eddsa_type(&PrivatePkcs8KeyDer::from(pk.as_ref()))?;
+    tls_identity(&Zeroizing::new(generate_identity()?))
+}
+fn tls_identity(pk: &[u8]) -> Result<(ServerConfig, [u8; 32])> {
+    let key = provider::sign::any_eddsa_type(&PrivatePkcs8KeyDer::from(pk))?;
     let public = key
         .public_key()
         .context("无法创建 TLS 公钥")?
@@ -167,11 +174,13 @@ fn tls_host() -> Result<(ServerConfig, [u8; 32])> {
         ))));
     Ok((cfg, pin))
 }
-fn config() -> Option<WebSocketConfig> {
+const SYNC_LIMIT: usize = 12 * 1024 * 1024;
+fn config(sync: bool) -> Option<WebSocketConfig> {
+    let max = if sync { SYNC_LIMIT } else { 32768 };
     Some(
         WebSocketConfig::default()
-            .max_message_size(Some(32768))
-            .max_frame_size(Some(32768))
+            .max_message_size(Some(max))
+            .max_frame_size(Some(max))
             .read_buffer_size(4096)
             .write_buffer_size(0),
     )
@@ -251,7 +260,15 @@ impl Channel {
         };
         p.mac = B64.encode(hmac::sign(&self.key, &self.canonical(&p)?).as_ref());
         let raw = serde_json::to_string(&p)?;
-        ensure!(raw.len() <= 32768, "消息过长");
+        ensure!(
+            raw.len()
+                <= if matches!(wire, Wire::Ledger(_)) {
+                    SYNC_LIMIT
+                } else {
+                    32768
+                },
+            "消息过长"
+        );
         Ok(Message::text(raw))
     }
     fn unpack(&mut self, raw: &str, clock: i64) -> Result<Wire> {
@@ -312,13 +329,14 @@ impl Drop for Link {
     }
 }
 struct Runtime {
+    sync: bool,
     auth: Auth,
     stop: Flag,
     socket: Arc<Mutex<Option<TcpStream>>>,
     events: SyncSender<Event>,
 }
-fn setup(auth: Auth) -> (Link, Runtime) {
-    let (events, rx) = sync_channel(96);
+fn setup(auth: Auth, sync: bool) -> (Link, Runtime) {
+    let (events, rx) = sync_channel(if sync { 4 } else { 96 });
     let stop = Arc::new(AtomicBool::new(false));
     let socket = Arc::new(Mutex::new(None));
     (
@@ -328,6 +346,7 @@ fn setup(auth: Auth) -> (Link, Runtime) {
             socket: socket.clone(),
         },
         Runtime {
+            sync,
             auth,
             stop,
             socket,
@@ -409,15 +428,16 @@ impl Runtime {
                     Err(err)
                 }
             };
-        let ws =
-            tungstenite::accept_hdr_with_config(stream, callback, config()).map_err(|_reason| {
+        let ws = tungstenite::accept_hdr_with_config(stream, callback, config(self.sync)).map_err(
+            |_reason| {
                 let _ = self.events.try_send(Event::Rejected(
                     ip.to_string(),
                     offered.borrow().clone(),
                     "设备不在白名单或密钥错误".into(),
                 ));
                 anyhow!("设备鉴权失败")
-            })?;
+            },
+        )?;
         ws.get_ref()
             .sock
             .set_read_timeout(Some(Duration::from_millis(120)))?;
@@ -451,7 +471,7 @@ impl Runtime {
             "x-okx-proof",
             B64.encode(self.auth.proof(&bind).as_ref()).parse()?,
         );
-        let (ws, _) = client_with_config(request, StreamOwned::new(tls, tcp), config())
+        let (ws, _) = client_with_config(request, StreamOwned::new(tls, tcp), config(self.sync))
             .map_err(|_reason| anyhow!("设备未授权、密钥错误或主机处于冷却期"))?;
         ws.get_ref()
             .sock
@@ -467,7 +487,7 @@ impl Runtime {
         mut limits: Option<&mut Limits>,
     ) -> Result<()> {
         let host = limits.is_some();
-        let (tx, rx) = sync_channel(64);
+        let (tx, rx) = sync_channel(if self.sync { 4 } else { 64 });
         let closed = Arc::new(AtomicBool::new(false));
         struct End(Flag);
         impl Drop for End {
@@ -520,7 +540,17 @@ impl Runtime {
                             return Err(e);
                         }
                     };
-                    if let Some(l) = limits.as_mut() {
+                    if self.sync {
+                        ensure!(
+                            matches!(wire, Wire::Heartbeat | Wire::Ledger(_)),
+                            "账号通道不接收交易指令"
+                        );
+                        if !matches!(wire, Wire::Heartbeat) {
+                            if let Some(l) = limits.as_mut() {
+                                ensure!(l.allow(ip, true), "同步请求过于频繁");
+                            }
+                        }
+                    } else if let Some(l) = limits.as_mut() {
                         ensure!(
                             matches!(wire, Wire::Request { .. } | Wire::Heartbeat),
                             "不支持的指令"
@@ -567,7 +597,10 @@ impl Runtime {
                             bail!("指令过于频繁，冷却 60 秒")
                         }
                     } else {
-                        ensure!(!matches!(wire, Wire::Request { .. }), "手机不接收委托请求")
+                        ensure!(
+                            !matches!(wire, Wire::Request { .. } | Wire::Ledger(_)),
+                            "手机不接收委托请求"
+                        )
                     }
                     seen = Instant::now();
                     if !matches!(wire, Wire::Heartbeat) {
@@ -603,17 +636,47 @@ pub fn listen(addr: SocketAddrV4, device: &str) -> Result<(Link, String)> {
 fn listen_on(listener: TcpListener, device: &str) -> Result<(Link, String)> {
     ensure!(valid_id(device), "设备标识无效");
     let (cfg, pin) = tls_host()?;
-    let cfg = Arc::new(cfg);
     let key = Zeroizing::new(random::<16>()?);
     let mut bytes = Zeroizing::new([0u8; 48]);
     bytes[..32].copy_from_slice(&pin);
     bytes[32..].copy_from_slice(&*key);
     let code = B64.encode(*bytes);
+    let link = start_listener(listener, device, key, cfg, false)?;
+    Ok((link, code))
+}
+
+// The sync service never shares a key, socket, or command queue with remote control.
+pub(crate) fn sync_host(
+    addr: SocketAddrV4,
+    device: &str,
+    key: [u8; 16],
+    identity: &[u8],
+) -> Result<(Link, [u8; 32])> {
+    address(&addr.to_string())?;
+    let (cfg, pin) = tls_identity(identity)?;
+    let listener = TcpListener::bind(addr).context("同步地址不可用，请检查私网 IP 和端口")?;
+    Ok((
+        start_listener(listener, device, Zeroizing::new(key), cfg, true)?,
+        pin,
+    ))
+}
+fn start_listener(
+    listener: TcpListener,
+    device: &str,
+    key: Secret,
+    cfg: ServerConfig,
+    sync: bool,
+) -> Result<Link> {
+    ensure!(valid_id(device), "设备标识无效");
+    let cfg = Arc::new(cfg);
     listener.set_nonblocking(true)?;
-    let (link, rt) = setup(Auth {
-        device: device.into(),
-        key,
-    });
+    let (link, rt) = setup(
+        Auth {
+            device: device.into(),
+            key,
+        },
+        sync,
+    );
     std::thread::spawn(move || {
         let mut limits = Limits::default();
         while !rt.stop.load(Ordering::Acquire) {
@@ -644,7 +707,7 @@ fn listen_on(listener: TcpListener, device: &str) -> Result<(Link, String)> {
             }
         }
     });
-    Ok((link, code))
+    Ok(link)
 }
 pub fn connect(addr: SocketAddrV4, device: &str, code: &str) -> Result<Link> {
     ensure!(valid_id(device) && private(*addr.ip()), "设备或地址无效");
@@ -654,10 +717,33 @@ pub fn connect(addr: SocketAddrV4, device: &str, code: &str) -> Result<Link> {
     pin.copy_from_slice(&bytes[..32]);
     let mut key = Zeroizing::new([0; 16]);
     key.copy_from_slice(&bytes[32..]);
-    let (link, rt) = setup(Auth {
-        device: device.into(),
-        key,
-    });
+    start_client(addr, device, key, pin, false)
+}
+
+pub(crate) fn sync_client(
+    addr: SocketAddrV4,
+    device: &str,
+    key: [u8; 16],
+    pin: [u8; 32],
+) -> Result<Link> {
+    address(&addr.to_string())?;
+    start_client(addr, device, Zeroizing::new(key), pin, true)
+}
+fn start_client(
+    addr: SocketAddrV4,
+    device: &str,
+    key: Secret,
+    pin: [u8; 32],
+    sync: bool,
+) -> Result<Link> {
+    ensure!(valid_id(device), "设备标识无效");
+    let (link, rt) = setup(
+        Auth {
+            device: device.into(),
+            key,
+        },
+        sync,
+    );
     std::thread::spawn(move || {
         let mut backoff = 2;
         while !rt.stop.load(Ordering::Acquire) {
@@ -680,7 +766,7 @@ pub fn connect(addr: SocketAddrV4, device: &str, code: &str) -> Result<Link> {
                 }
                 std::thread::sleep(Duration::from_millis(100));
             }
-            backoff = (backoff * 2).min(60);
+            backoff = (backoff * 2).min(if rt.sync { 15 } else { 60 });
         }
     });
     Ok(link)

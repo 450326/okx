@@ -40,6 +40,9 @@ pub struct Store {
     pub backup_note: String,
 }
 impl Store {
+    pub(crate) fn login_file(&self) -> PathBuf {
+        self.root.join("personal-session-v1")
+    }
     pub(crate) fn update_dir(&self) -> PathBuf {
         self.root.join("updates")
     }
@@ -73,7 +76,7 @@ impl Store {
         }
         Ok(s)
     }
-    fn check_book(b: &Book) -> Result<()> {
+    pub(crate) fn check_book(b: &Book) -> Result<()> {
         use rust_decimal::Decimal as D;
         ensure!(
             b.positions.len() + b.pending.len() <= 200 && b.sequence < u64::MAX,

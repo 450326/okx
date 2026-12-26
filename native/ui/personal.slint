@@ -1,0 +1,147 @@
+import { ScrollView } from "std-widgets.slint";
+import { Colors, Label, Caption, Btn, Field, Editing } from "controls.slint";
+
+export struct PersonalInfo {
+    exists: bool, pairing: bool, online: bool, ready: bool, candidate: string, device: string,
+    note: string, error: string, active: bool, host: bool, paired: bool, owner: bool,
+    sending: bool, paused: bool, name: string, revision: string, address: string, last: string,
+}
+
+component Help inherits Label {
+    color: Colors.dim;
+    wrap: word-wrap;
+    font-size: 12px;
+    min-height: 22px;
+}
+
+component SyncHelp inherits VerticalLayout {
+    spacing: 10px;
+    Help { caption: "使用同一局域网或 Tailscale 私网。同步时请保持两端应用打开。"; }
+    Help { caption: "同步模拟账本和交易端偏好。交易所密钥、AI 授权和远程控制权限仅保留在本机。"; }
+}
+
+export component PersonalGuide inherits Rectangle {
+    in property <PersonalInfo> info;
+    border-radius: 14px; background: Colors.panel;
+    ScrollView {
+        horizontal-scrollbar-policy: always-off;
+        VerticalLayout {
+            padding: 18px; spacing: 14px; alignment: start;
+            Label { caption: "本地账号与同步"; font-weight: 700; font-size: 19px; height: 36px; }
+            if !root.info.active: VerticalLayout {
+                spacing: 8px;
+                for item[i] in ["在电脑上创建账号", "生成手机登录码", "扫码登录", "确认登录并交给手机交易"]: HorizontalLayout {
+                    height: 36px; spacing: 10px;
+                    Label { width: 25px; caption: "0" + (i + 1); literal: true; color: Colors.accent; font-weight: 700; }
+                    Label { caption: item; wrap: word-wrap; }
+                }
+            }
+            if root.info.active: VerticalLayout {
+                spacing: 8px;
+                Label { caption: "电脑私网地址"; color: Colors.dim; }
+                Label { caption: root.info.address; literal: true; font-weight: 700; }
+                Label { caption: root.info.online ? "已连接" : "未连接"; color: root.info.online ? Colors.plus : Colors.dim; }
+            }
+            Rectangle { height: 1px; background: Colors.line; }
+            SyncHelp {}
+        }
+    }
+}
+
+export component PersonalPanel inherits Rectangle {
+    in property <bool> dual;
+    in property <PersonalInfo> info;
+    in property <image> qr;
+    in-out property <string> name;
+    in-out property <string> pass;
+    in-out property <string> addr;
+    in-out property <bool> remember;
+    callback act(string);
+    private property <bool> fresh: !root.info.exists && !root.info.active;
+    private property <bool> pending: root.info.active && !root.info.host && root.info.revision == "0";
+    private property <bool> can-transfer: root.info.paired && root.info.owner && root.info.online && root.info.ready;
+    background: Colors.bg;
+    VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            height: 42px; spacing: 6px;
+            Btn { width: 56px; title: "返回"; bare: true; hit => { root.act("back"); } }
+            Label { caption: "本地账号与同步"; font-size: 17px; font-weight: 700; }
+            if Editing.focused != "": Btn { width: 58px; title: "完成"; active: true; hit => { Editing.finish(); } }
+        }
+        if root.info.error != "": Help { caption: root.info.error; color: Colors.minus; }
+        if root.info.note != "" && root.info.error == "": Help { caption: root.info.note; color: Colors.accent; }
+        ScrollView {
+            horizontal-scrollbar-policy: always-off;
+            VerticalLayout {
+                alignment: start; spacing: 9px; padding-right: 6px; padding-bottom: 16px;
+                if root.info.active && !root.info.pairing: Rectangle {
+                    height: 94px; border-radius: 12px; background: Colors.card;
+                    VerticalLayout {
+                        padding: 12px; spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Label { caption: root.info.name; literal: true; font-size: 17px; font-weight: 700; }
+                            Label {
+                                caption: root.info.owner ? "本机可交易" : "本机只读";
+                                color: root.info.owner ? Colors.plus : Colors.dim;
+                                horizontal-alignment: right;
+                            }
+                        }
+                        HorizontalLayout {
+                            Label { caption: root.info.online ? "已连接" : root.info.paired ? "未连接" : "未绑定手机"; color: root.info.online ? Colors.plus : Colors.dim; }
+                            Caption { caption: "#" + root.info.revision; literal: true; horizontal-alignment: right; }
+                        }
+                        HorizontalLayout {
+                            Caption { caption: "上次同步"; }
+                            Caption { caption: root.info.last == "" ? "—" : root.info.last; literal: true; horizontal-alignment: right; }
+                        }
+                    }
+                }
+                if !root.info.pairing && !root.info.active: VerticalLayout {
+                    alignment: start; spacing: 9px;
+                    Label { caption: root.info.exists ? "登录本机账号" : Editing.desktop ? "在电脑上创建账号" : "登录电脑上的账号"; font-size: 15px; font-weight: 700; }
+                    Help { caption: root.info.exists ? "此设备可离线登录。联网后自动同步。" : Editing.desktop ? "创建时复制当前模拟账本，保留原数据。手机首次登录时需在此确认。" : "首次登录请填写同一账号和密码，扫描电脑的登录码。本机原有模拟账本会保留。"; }
+                    Field { hint: "本地账号"; value <=> root.name; }
+                    Field { hint: "账号密码（至少 8 位）"; secret: true; value <=> root.pass; }
+                    if root.fresh && Editing.desktop: Label { caption: "电脑私网地址"; }
+                    if root.fresh && Editing.desktop: Field { hint: "192.168.1.10:8444"; value <=> root.addr; }
+                    Btn { height: 40px; title: root.remember ? "记住登录 · 已开启" : "记住登录 · 已关闭"; active: root.remember; hit => { root.remember = !root.remember; } }
+                    if root.remember: Help { caption: "启动时自动登录并重连。仅在自己的设备上保存登录凭据。"; }
+                    Btn {
+                        height: 45px; primary: true;
+                        title: root.info.exists ? "登录" : Editing.desktop ? "创建本地账号" : "扫码登录";
+                        hit => { root.act(root.info.exists ? "login" : Editing.desktop ? "create" : "scan"); }
+                    }
+                }
+                if root.info.pairing: VerticalLayout {
+                    alignment: start; spacing: 9px;
+                    if root.qr.width > 0: Image { height: 212px; source: root.qr; image-fit: contain; image-rendering: pixelated; }
+                    if root.info.device != "" || root.info.candidate != "": Label { caption: "手机标识"; }
+                    if root.info.device != "" || root.info.candidate != "": Help { caption: root.info.candidate != "" ? root.info.candidate : root.info.device; literal: true; color: Colors.ink; font-size: 15px; }
+                    if root.info.candidate != "": Btn { height: 45px; title: "确认登录并交给手机交易"; primary: true; hit => { root.act("approve"); } }
+                    Btn { height: 40px; title: "取消配对"; hit => { root.act("cancel"); } }
+                }
+                if root.info.active && !root.info.pairing: VerticalLayout {
+                    alignment: start; spacing: 9px;
+                    if root.info.paired && !root.pending: Help { caption: root.info.owner ? "本机可独立模拟交易。交接后本机转为只读，需对方在线交回交易权。" : "另一台设备负责模拟交易。两端上线后自动同步，交易权由对方主动交回。"; }
+                    if root.pending: Help { caption: "首次同步尚未完成。若电脑仍显示未绑定，请重新扫码。"; }
+                    if root.info.owner || root.pending: Field { hint: "重新输入账号密码"; secret: true; value <=> root.pass; }
+                    if !root.info.paired: Btn { height: 44px; title: "生成手机登录码"; primary: true; hit => { root.act("invite"); } }
+                    if root.pending: Btn { height: 40px; title: "重新扫码"; hit => { root.act("scan"); } }
+                    if root.info.owner && root.info.paired: Btn { height: 44px; blocked: !root.can-transfer; title: root.info.host ? "将交易权交给手机" : "将交易权交给电脑"; active: true; hit => { root.act("handover"); } }
+                    Label { caption: "电脑私网地址"; }
+                    Field { hint: "192.168.1.10:8444"; value <=> root.addr; }
+                    HorizontalLayout {
+                        height: 40px; spacing: 6px;
+                        Btn { title: root.info.paused ? "恢复同步" : "保存地址"; hit => { root.act(root.info.paused ? "resume" : "address"); } }
+                        if root.info.paired && !root.info.paused: Btn { title: "暂停同步"; hit => { root.act("pause"); } }
+                    }
+                    Btn { height: 40px; title: "退出本地账号"; blocked: root.info.sending; danger: true; hit => { root.act("logout"); } }
+                }
+                if !root.dual: Rectangle { height: 1px; background: Colors.line; }
+                if !root.dual: SyncHelp {}
+            }
+        }
+    }
+}

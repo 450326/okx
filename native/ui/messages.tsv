@@ -514,3 +514,106 @@ API Key（编辑时留空沿用）	API key (leave blank to keep)	API キー（�
 平仓管理	Close	決済管理	청산 관리
 当前合约暂无持仓	No position in this contract	この契約に建玉はありません	현재 계약의 포지션이 없습니다
 张数（留空全部平仓）	Contracts (blank for all)	枚数（空欄で全決済）	계약 수 (비우면 모두 청산)
+本地账号与同步	Local account & sync	ローカルアカウントと同期	로컬 계정 및 동기화
+本机可交易	Trading here	この端末で取引可	이 기기에서 거래 가능
+本机只读	View only	この端末は閲覧のみ	읽기 전용
+已连接	Connected	接続済み	연결됨
+未连接	Offline	未接続	연결 안 됨
+未绑定手机	No phone linked	スマホ未連携	휴대폰 미연결
+上次同步	Last sync	最終同期	최근 동기화
+登录本机账号	Sign in on this device	この端末でログイン	이 기기에서 로그인
+在电脑上创建账号	Create an account on this computer	パソコンでアカウントを作成	컴퓨터에서 계정 만들기
+登录电脑上的账号	Sign in with your computer account	パソコンのアカウントでログイン	컴퓨터 계정으로 로그인
+此设备可离线登录。联网后自动同步。	Sign in offline. Sync resumes when both devices connect.	オフラインでもログインできます。再接続時に自動同期します。	오프라인으로 로그인할 수 있습니다. 연결 시 자동 동기화됩니다.
+创建时复制当前模拟账本，保留原数据。手机首次登录时需在此确认。	Start with a copy of this paper account. The original remains here. Approve the first phone sign-in on this computer.	現在の模擬口座をコピーし、元のデータを残します。スマホの初回ログインはここで承認します。	현재 모의 계정을 복사하며 원본은 보존됩니다. 휴대폰 첫 로그인은 여기에서 승인하세요.
+首次登录请填写同一账号和密码，扫描电脑的登录码。本机原有模拟账本会保留。	For first sign-in, enter the same name and password and scan the computer's QR code. Your existing paper account is kept.	初回は同じアカウントとパスワードを入力し、パソコンの QR コードを読み取ります。元の模擬口座は残ります。	첫 로그인 시 같은 계정과 비밀번호를 입력하고 컴퓨터의 QR 코드를 스캔하세요. 기존 모의 계정은 보존됩니다.
+本地账号	Local account	ローカルアカウント	로컬 계정
+账号密码（至少 8 位）	Password (8+ characters)	パスワード（8 文字以上）	비밀번호 (8자 이상)
+记住登录 · 已开启	Remember sign-in · On	ログインを保持 · オン	로그인 유지 · 켜짐
+记住登录 · 已关闭	Remember sign-in · Off	ログインを保持 · オフ	로그인 유지 · 꺼짐
+启动时自动登录并重连。仅在自己的设备上保存登录凭据。	Sign in and reconnect on startup. Save credentials only on a device you own.	起動時に自動ログインして再接続します。自分の端末でのみ保存してください。	시작할 때 자동 로그인하고 다시 연결합니다. 본인 기기에만 로그인 정보를 저장하세요.
+创建本地账号	Create local account	ローカルアカウントを作成	로컬 계정 만들기
+扫码登录	Scan to sign in	QR コードでログイン	스캔하여 로그인
+手机标识	Phone ID	スマホ識別子	휴대폰 ID
+确认登录并交给手机交易	Approve and trade on phone	承認してスマホに取引を移す	로그인 승인 및 휴대폰으로 거래 이전
+本机可独立模拟交易。交接后本机转为只读，需对方在线交回交易权。	You can paper trade here independently. After a transfer, this device is read-only until the other device transfers trading back online.	この端末で単独で模擬取引できます。移管後は相手がオンラインで権限を戻すまで閲覧専用です。	이 기기에서 독립적으로 모의 거래할 수 있습니다. 이전 후에는 상대 기기가 온라인에서 권한을 돌려줄 때까지 읽기 전용입니다.
+另一台设备负责模拟交易。两端上线后自动同步，交易权由对方主动交回。	The other device handles paper trades. Both apps sync when connected. Transfer trading back from the other device.	別の端末で模擬取引中です。両方の接続時に自動同期し、権限は相手側から戻せます。	다른 기기에서 모의 거래 중입니다. 양쪽이 연결되면 자동으로 동기화됩니다. 다른 기기에서 거래 권한을 돌려받으세요.
+首次同步尚未完成。若电脑仍显示未绑定，请重新扫码。	First sync is pending. Scan again if the computer still shows no phone linked.	初回同期が未完了です。パソコンで未連携と表示される場合は再度読み取ってください。	첫 동기화 대기 중입니다. 컴퓨터가 아직 미연결이면 다시 스캔하세요.
+重新输入账号密码	Re-enter account password	パスワードを再入力	계정 비밀번호 다시 입력
+生成手机登录码	Show sign-in QR code	ログイン用 QR コードを表示	휴대폰 로그인 QR 코드 표시
+重新扫码	Scan again	再スキャン	다시 스캔
+将交易权交给手机	Transfer trading to phone	スマホに取引を移す	휴대폰으로 거래 권한 이전
+将交易权交给电脑	Transfer trading to computer	パソコンに取引を移す	컴퓨터로 거래 권한 이전
+恢复同步	Resume sync	同期を再開	동기화 재개
+保存地址	Save address	アドレスを保存	주소 저장
+暂停同步	Pause sync	同期を一時停止	동기화 일시 중지
+退出本地账号	Sign out of local account	ローカルアカウントからログアウト	로컬 계정 로그아웃
+使用同一局域网或 Tailscale 私网。同步时请保持两端应用打开。	Use the same LAN or Tailscale network. Keep both apps open to sync.	同じ LAN または Tailscale に接続し、同期中は両端末でアプリを開いてください。	같은 LAN 또는 Tailscale 네트워크를 사용하세요. 동기화 중에는 양쪽 앱을 열어 두세요.
+同步模拟账本和交易端偏好。交易所密钥、AI 授权和远程控制权限仅保留在本机。	Sync the paper ledger and trading device preferences. Exchange keys, AI approvals and remote permissions stay on each device.	模擬台帳と取引側の設定を同期します。取引所キー、AI 認可、遠隔操作権限は各端末にのみ保存します。	모의 거래 내역과 거래 기기의 설정을 동기화합니다. 거래소 키와 AI 및 원격 제어 권한은 각 기기에만 보관합니다.
+另一台设备持有交易权，当前账本只读	The other device holds trading rights. This ledger is read-only.	別の端末に取引権限があり、この台帳は閲覧専用です	다른 기기에 거래 권한이 있어 이 장부는 읽기 전용입니다
+请先登录本地账号	Sign in to your local account first	先にローカルアカウントにログインしてください	먼저 로컬 계정에 로그인하세요
+请先退出联网账户、停止自动交易和远程控制	Sign out of the online account and stop automation and remote control first	オンライン口座からログアウトし、自動取引と遠隔操作を停止してください	온라인 계정에서 로그아웃하고 자동 거래 및 원격 제어를 중지하세요
+共享账本不能用单机快照恢复或重置	A shared ledger cannot be reset or replaced by a local snapshot	共有台帳は単体のバックアップで復元・初期化できません	공유 장부는 로컬 백업으로 복원하거나 초기화할 수 없습니다
+同步已暂停	Sync paused	同期を一時停止中	동기화 일시 중지됨
+交易权已冻结，等待对端确认接收	Trading locked until receipt is confirmed	移管の受領確認まで取引を停止しています	상대 기기 수신 확인까지 거래가 잠깁니다
+等待电脑发送账本	Waiting for the computer's ledger	パソコンからの台帳を待機中	컴퓨터 장부 수신 대기 중
+请选择市场	Select a market	市場を選択してください	시장을 선택하세요
+自动登录失效，请输入账号密码	Sign in again with your name and password	アカウントとパスワードで再ログインしてください	계정과 비밀번호로 다시 로그인하세요
+同步模拟 · 可交易	Synced paper · Trade	同期模擬 · 取引可	동기화 모의 · 거래 가능
+同步模拟 · 只读	Synced paper · View	同期模擬 · 閲覧のみ	동기화 모의 · 읽기 전용
+扫码已超时或取消	Scan timed out or canceled	スキャンがタイムアウトまたはキャンセルされました	스캔 제한 시간 초과 또는 취소
+本地账号交易权已变更	Local trading rights changed	ローカル取引権限が変更されました	로컬 거래 권한이 변경되었습니다
+请先打开本地账号	Open the local account panel first	先にローカルアカウントを開いてください	먼저 로컬 계정 화면을 여세요
+请扫描电脑上的账号二维码	Scan the account QR code on your computer	パソコンのアカウント QR コードを読み取ってください	컴퓨터의 계정 QR 코드를 스캔하세요
+配对已取消	Pairing canceled	ペアリングを中止しました	페어링 취소됨
+请先取消配对	Cancel pairing first	ペアリングを先に中止してください	먼저 페어링을 취소하세요
+请先退出本地账号	Sign out of the local account first	先にローカルアカウントからログアウトしてください	먼저 로컬 계정에서 로그아웃하세요
+请填写手机可访问的私网地址	Enter a private address your phone can reach	スマホから接続できるプライベートアドレスを入力してください	휴대폰에서 접근 가능한 사설 주소를 입력하세요
+已登录本地账号	Signed in locally	ローカルログイン済み	로컬 로그인 완료
+该账号已有绑定设备	This account already has a linked device	このアカウントは端末と連携済みです	이미 연결된 기기가 있는 계정입니다
+本机已有账号，请先登录	An account exists here. Sign in first.	この端末の既存アカウントでログインしてください	이 기기의 기존 계정에 먼저 로그인하세요
+请先填写电脑上的账号和密码	Enter the account and password used on the computer	パソコンと同じアカウントとパスワードを入力してください	컴퓨터에서 사용하는 계정과 비밀번호를 입력하세요
+请先等待两端连接并完成同步	Wait until both devices connect and sync	両端末の接続と同期の完了をお待ちください	양쪽 기기가 연결되고 동기화될 때까지 기다리세요
+正在连接	Connecting	接続中	연결 중
+请先等待交易权交接完成	Wait for the trading transfer to finish	取引権限の移管完了をお待ちください	거래 권한 이전이 완료될 때까지 기다리세요
+登录码已失效，请在电脑上重新生成	Sign-in code expired. Generate a new one on the computer.	ログインコードが無効です。パソコンで再発行してください	로그인 코드가 만료되었습니다. 컴퓨터에서 다시 생성하세요
+同步消息无效	Invalid sync message	同期メッセージが無効です	잘못된 동기화 메시지
+账本过大，无法同步	Ledger too large to sync	台帳が大きすぎるため同期できません	장부가 너무 커서 동기화할 수 없습니다
+请在手机输入同一账号密码，扫码登录。二维码两分钟有效。	Enter the same account and password on your phone and scan. This code lasts two minutes.	スマホに同じアカウントとパスワードを入力し、2 分以内にスキャンしてください。	휴대폰에서 같은 계정과 비밀번호를 입력하고 스캔하세요. QR 코드는 2분 동안 유효합니다.
+请扫描原电脑的登录码	Scan the sign-in code on the original computer	元のパソコンのログインコードを読み取ってください	기존 컴퓨터의 로그인 코드를 스캔하세요
+正在登录电脑上的本地账号	Signing in to the computer's local account	パソコンのローカルアカウントにログイン中	컴퓨터의 로컬 계정에 로그인 중
+正在等待手机保存登录凭据	Waiting for phone to save sign-in credentials	スマホでの認証情報の保存を待機中	휴대폰 로그인 정보 저장 대기 중
+同步身份不匹配	Sync identity mismatch	同期先の識別情報が一致しません	동기화 기기가 일치하지 않습니다
+等待另一台设备上线	Waiting for the other device to connect	相手端末の接続を待機中	다른 기기 연결 대기 중
+账号状态变化，已取消配对	Account changed. Pairing canceled.	アカウント状態が変わり、ペアリングを中止しました	계정 상태가 변경되어 페어링을 취소했습니다
+同步已断开，等待重连	Sync disconnected. Waiting to reconnect.	同期が切断されました。再接続を待っています	동기화 연결 끊김. 재연결 대기 중
+请在电脑核对手机标识并确认登录	Check the phone ID and approve sign-in on your computer	パソコンでスマホ識別子を照合し、ログインを承認してください	컴퓨터에서 휴대폰 ID를 확인하고 로그인을 승인하세요
+已连接，等待对账	Connected. Waiting to sync.	接続済み、照合待ち	연결됨. 장부 대조 대기 중
+登录未完成，请检查私网地址、账号和密码后重新扫码	Sign-in incomplete. Check the private address, name and password, then scan again.	ログイン未完了です。アドレス、アカウント、パスワードを確認し再スキャンしてください	로그인이 완료되지 않았습니다. 사설 주소, 계정, 비밀번호를 확인하고 다시 스캔하세요
+连接已断开，等待自动重连	Disconnected. Reconnecting automatically.	接続が切れました。自動再接続を待機中	연결 끊김. 자동 재연결 대기 중
+请核对手机标识。确认后，手机接管模拟交易。	Verify the phone ID. Approving moves paper trading to that phone.	スマホ識別子を確認してください。承認すると模擬取引をスマホに移します。	휴대폰 ID를 확인하세요. 승인하면 모의 거래 권한이 휴대폰으로 이전됩니다.
+同步账号不匹配	Sync account mismatch	同期アカウントが一致しません	동기화 계정 불일치
+请等待重连或在电脑重新生成登录码	Wait for reconnect or generate a new code on the computer	再接続を待つかパソコンでログインコードを再発行してください	다시 연결될 때까지 기다리거나 컴퓨터에서 로그인 코드를 다시 생성하세요
+登录凭据未保存，下次请手动登录	Sign-in not saved. Sign in manually next time.	認証情報を保存できませんでした。次回は手動でログインしてください	로그인 정보가 저장되지 않았습니다. 다음에는 직접 로그인하세요
+已绑定，等待手机连接	Linked. Waiting for phone.	連携済み、スマホの接続待ち	등록 완료. 휴대폰 연결 대기 중
+已同步	Synced	同期済み	동기화 완료
+等待重新对账	Waiting to sync again	再照合を待機中	장부 재대조 대기 중
+正在对账	Syncing ledger	台帳を照合中	장부 대조 중
+本地账号或密码错误	Incorrect local account or password	アカウントまたはパスワードが違います	로컬 계정 또는 비밀번호가 잘못되었습니다
+账号保存失败	Could not save account	アカウントを保存できません	계정 저장 실패
+账号限 1–36 个字母、汉字、数字或 _ - .	Use 1–36 letters, Chinese characters, digits or _ - .	1～36 文字の英字、漢字、数字、_ - . を使用してください	문자, 한자, 숫자, _ - . 로 1–36자까지 입력하세요
+账号密码为 8 至 256 个字符	Use a password of 8 to 256 characters	パスワードは 8～256 文字です	비밀번호는 8~256자입니다
+同步设置无效	Invalid sync settings	同期設定が無効です	잘못된 동기화 설정
+同步账本校验失败	Ledger validation failed	同期台帳の検証に失敗しました	동기화 장부 검증 실패
+当前设备没有交易权	Trading is disabled on this device	この端末に取引権限がありません	이 기기에 거래 권한이 없습니다
+同步次数已达上限	Sync limit reached	同期回数の上限です	동기화 한도에 도달했습니다
+尚未注册本地账号	No local account yet	ローカルアカウント未登録	등록된 로컬 계정 없음
+请重新登录本地账号	Sign in to your local account again	ローカルアカウントに再ログインしてください	로컬 계정에 다시 로그인하세요
+同步账本超过 8 MiB，已停止写入	Ledger exceeds 8 MiB. Writes stopped.	台帳が 8 MiB を超えたため書き込みを停止しました	장부가 8 MiB를 초과하여 쓰기를 중단했습니다
+账号已在其他窗口变更，请重新登录	Account changed in another window. Sign in again.	別のウィンドウで変更されました。再ログインしてください	다른 창에서 계정이 변경되었습니다. 다시 로그인하세요
+交易权版本冲突	Trading rights conflict	取引権限のバージョンが競合しています	거래 권한 버전 충돌
+本机偏好临时生效，共享偏好请在交易端修改	Temporary change here. Edit shared preferences on the trading device.	この端末で一時的に有効です。共有設定は取引端末で変更してください	이 기기에만 임시 적용됩니다. 공유 설정은 거래 기기에서 변경하세요
+请先关闭本地账号页面	Close the local account panel first	先にローカルアカウント画面を閉じてください	먼저 로컬 계정 화면을 닫으세요
+账号通道不接收交易指令	The account sync channel does not accept trade commands	同期接続では取引指示を受け付けません	계정 동기화 연결에서는 거래 명령을 받지 않습니다
+同步请求过于频繁	Too many sync requests	同期リクエストが多すぎます	동기화 요청이 너무 많습니다
+同步地址不可用，请检查私网 IP 和端口	Cannot use sync address. Check the private IP and port.	同期アドレスを利用できません。プライベート IP とポートを確認してください	동기화 주소를 사용할 수 없습니다. 사설 IP와 포트를 확인하세요

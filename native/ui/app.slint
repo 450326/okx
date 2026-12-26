@@ -1,3 +1,5 @@
+import { PersonalGuide, PersonalPanel, PersonalInfo } from "personal.slint";
+export { PersonalInfo }
 import { ScrollView, ListView } from "std-widgets.slint";
 
 import "fonts/TradeSans-Regular.ttf";
@@ -184,6 +186,13 @@ export component MainWindow inherits Window {
     in property <bool> editing-stops;
     in-out property <string> edit-tp;
     in-out property <string> edit-sl;
+    in property <PersonalInfo> personal-info;
+    in-out property <bool> personal-open;
+    in-out property <string> personal-name;
+    in-out property <string> personal-pass;
+    in-out property <string> personal-addr;
+    in-out property <bool> personal-remember: true;
+    in property <image> personal-qr;
     in-out property <bool> rc-open;
     in-out property <int> rc-method;
     in property <bool> rc-pairing;
@@ -347,6 +356,11 @@ export component MainWindow inherits Window {
                 height: 19px; spacing: 6px;
                 Rectangle { y: 6px; width: 6px; height: 6px; border-radius: 3px; background: root.connected ? Colors.plus : #e6ad5c; }
                 Caption { caption: root.status; }
+                if root.mode==0 && root.personal-info.active: Caption {
+                    width: min(104px, pane.width * 0.33); horizontal-alignment: right;
+                    caption: root.personal-info.owner ? "本机可交易" : "本机只读";
+                    color: root.personal-info.owner ? Colors.plus : #df9e39;
+                }
             }
             if !root.desktop && (root.page==0 || root.page==1): HorizontalLayout {
                 height: 35px; spacing: 2px;
@@ -729,6 +743,7 @@ export component MainWindow inherits Window {
                         if root.rate-hint!="": Caption {height:22px;caption:root.rate-hint;}
                         if root.currency==2: Caption {height:28px;caption:"ExchangeRate-API · " + Locale.translate("仅供显示，交易仍以 USDT 计价",root.language);wrap:word-wrap;}
                         Btn {height:40px;title:"AI 分析与模型配置";active:true;hit=>{root.action("ai-open","1");}}
+                        Btn {height:42px;title:"本地账号与同步";active:root.personal-info.active;hit=>{root.action("personal","open");}}
                         Btn {height:40px;title:"远程控制";active:root.rc-active;hit=>{root.action("rc-open","");}}
                         Rectangle {
                             border-radius:12px; background:Colors.card; border-color:Colors.line; border-width:1px;
@@ -784,7 +799,7 @@ export component MainWindow inherits Window {
                         width:settings.panel-size; height:self.preferred-height;
                         spacing:10px;
                         Label { caption: "数据与交易模式"; font-size: 17px; font-weight: 700; height: 38px; }
-                        Btn { height:44px; title: root.mode==0 ? "本地模拟 · 已启用" : root.mode==1 ? "退出服务器账户" : "退出当前会话，回到本地模拟"; active: root.mode==0; hit=>{root.action("local","");} }
+                        Btn { height:44px; title: root.mode==0 ? (root.personal-info.active ? root.scope : "本地模拟 · 已启用") : root.mode==1 ? "退出服务器账户" : "退出当前会话，回到本地模拟"; active: root.mode==0; hit=>{root.action("local","");} }
                         if root.mode==0: VerticalLayout {
                             spacing: 8px;
                             HorizontalLayout {
@@ -888,6 +903,10 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     spacing: 10px;
                     Rectangle { y: 14px; width: 7px; height: 7px; border-radius: 4px; background: root.connected ? Colors.plus : #e6ad5c; }
+                    if root.mode==0 && root.personal-info.active: Caption {
+                        width: min(112px,pane.width * 0.14); caption: root.personal-info.owner ? "本机可交易" : "本机只读";
+                        color: root.personal-info.owner ? Colors.plus : #df9e39;
+                    }
                     Caption { caption: root.status; font-size:12px; }
                     if pane.width >= 900px: Caption { width: 76px; caption:"资产估值"; horizontal-alignment:right; }
                     Label { width: min(180px,pane.width*0.18); caption:root.equity+" "+root.unit; font-weight:700; }
@@ -1382,6 +1401,24 @@ export component MainWindow inherits Window {
                     for name[i] in root.archives: Btn { height:44px; title:name; bare:true; hit=>{root.action("restore",i);} }
                 }
                 Btn {title:"取消";height:42px;hit=>{root.action("dismiss","");}}
+            }
+        }
+    }
+    if root.personal-open: Rectangle {
+        background: root.desktop ? #0009 : Colors.bg;
+        TouchArea { clicked => { Editing.finish(); } }
+        if root.wide && !root.desktop: PersonalGuide {
+            x:pane.x; width:root.left-col; y:pane.y + 6px; height:pane.height - 12px; info:root.personal-info;
+        }
+        Rectangle {
+            x:root.modal-x; width:root.modal-width; height:min(root.desktop ? 710px : pane.height,pane.height);
+            y:pane.y + (pane.height - self.height)/2; background:Colors.bg; border-radius:12px;
+            PersonalPanel {
+                x:10px; width:parent.width - 20px; y:6px; height:parent.height - 12px;
+                info: root.personal-info; qr:root.personal-qr; dual:root.wide && !root.desktop;
+                name <=> root.personal-name; pass <=> root.personal-pass;
+                addr <=> root.personal-addr; remember <=> root.personal-remember;
+                act(arg) => { root.action("personal",arg); }
             }
         }
     }

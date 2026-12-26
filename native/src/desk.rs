@@ -1,4 +1,5 @@
 mod assistant;
+mod personal;
 mod remote_control;
 mod ticket;
 mod updater;
@@ -104,6 +105,7 @@ struct NewsCache {
 }
 const NEWS_TTL: Duration = Duration::from_secs(600);
 pub struct Desk {
+    personal: personal::Personal,
     updater: updater::Updater,
     remote: remote_control::Control,
     ai: assistant::Assistant,
@@ -195,6 +197,7 @@ impl Desk {
             .filter(Indicators::valid)
             .unwrap_or_default();
         let mut d = Self {
+            personal: Default::default(),
             updater: Default::default(),
             remote: Default::default(),
             ai: assistant::Assistant::default(),
@@ -256,6 +259,7 @@ impl Desk {
         d.remote = remote;
         d.show_indicators(ui);
         d.default_tick(ui);
+        d.personal_init(ui)?;
         d.render(ui);
         Ok(d)
     }
@@ -291,7 +295,7 @@ impl Desk {
     }
     fn persist(&mut self, mut b: Book) -> Result<()> {
         b.sample_equity(crate::book::now());
-        self.store.set("book", &b)?;
+        self.personal.save_book(&self.store, &b)?;
         self.book = b;
         Ok(())
     }
@@ -428,7 +432,7 @@ impl Desk {
         self.curve_at = Instant::now();
     }
     fn update_equity(&mut self, ui: &MainWindow, time: Instant) -> Result<()> {
-        if time >= self.sample_at {
+        if time >= self.sample_at && self.personal.writer() {
             self.sample_at = time + Duration::from_secs(300);
             if self
                 .book
@@ -488,16 +492,18 @@ impl Desk {
         Ok(())
     }
     fn on_markets(&mut self, ui: &MainWindow, src: usize, values: Vec<Tick>) -> Result<()> {
-        let mut b = self.book.clone();
-        for tick in &values {
-            if b.positions.iter().any(|p| p.order.market == tick.key)
-                || b.pending.iter().any(|o| o.market == tick.key)
-            {
-                b.mark(&tick.key, tick.price)?;
+        if self.personal.writer() {
+            let mut b = self.book.clone();
+            for tick in &values {
+                if b.positions.iter().any(|p| p.order.market == tick.key)
+                    || b.pending.iter().any(|o| o.market == tick.key)
+                {
+                    b.mark(&tick.key, tick.price)?;
+                }
             }
-        }
-        if !b.positions.is_empty() || b.history.len() != self.book.history.len() {
-            self.persist(b)?;
+            if !b.positions.is_empty() || b.history.len() != self.book.history.len() {
+                self.persist(b)?;
+            }
         }
         self.received.insert(src, Instant::now());
         self.store.set(&format!("cache-{src}"), &values)?;
@@ -673,6 +679,7 @@ impl Desk {
     }
     pub fn pump(&mut self, ui: &MainWindow) -> Result<()> {
         self.updater.pump(ui);
+        self.personal_pump(ui);
         let time = Instant::now();
         if ui.get_news_open() {
             self.request_news(ui, false);
@@ -767,12 +774,9 @@ impl Desk {
             {
                 t.price = price;
                 self.last_ws = Some(time);
-                if self
-                    .book
-                    .positions
-                    .iter()
-                    .any(|p| p.order.market == self.selected)
-                    || self.book.pending.iter().any(|o| o.market == self.selected)
+                if self.personal.writer()
+                    && (self.book.positions.iter().any(|p| p.order.market == self.selected)
+                        || self.book.pending.iter().any(|o| o.market == self.selected))
                 {
                     let mut b = self.book.clone();
                     b.mark(&self.selected, price)?;
@@ -1211,6 +1215,9 @@ impl Desk {
         self.manage(ui, key, ui.get_tab() == 0)
     }
     fn manage(&mut self, ui: &MainWindow, key: &str, close: bool) -> Result<()> {
+        if self.session.is_none() {
+            self.personal.can_write()?;
+        }
         ensure!(
             self.session.as_ref().is_none_or(Session::can_trade),
             "账户为只读，无法操作"
@@ -1315,6 +1322,7 @@ impl Desk {
                 let _ = sender.send(Update::Trade(result, id, submitted, protection.is_some()));
             });
         } else {
+            self.personal.can_write()?;
             let mut b = self.book.clone();
             match op {
                 Operation::Open(o) => {
@@ -1356,6 +1364,15 @@ impl Desk {
             }
             return Ok(());
         }
+        if action == "personal" {
+            return self.personal_action(ui, arg);
+        }
+        if ui.get_personal_open() && !matches!(action, "filter" | "rc-cut") {
+            bail!("请先关闭本地账号页面")
+        }
+        if self.personal.active() && matches!(action, "snapshots" | "reset" | "restore") {
+            bail!(personal::LOCKED)
+        }
         if action.starts_with("rc-") {
             ensure!(
                 ui.get_rc_open() || matches!(action, "rc-open" | "rc-cut"),
@@ -1364,6 +1381,10 @@ impl Desk {
             let mut remote = std::mem::take(&mut self.remote);
             let result = remote.action(self, ui, action, arg);
             self.remote = remote;
+            if action == "rc-cut" && self.personal.active() {
+                self.personal.stop(&self.store)?;
+                self.personal_render(ui);
+            }
             return result;
         }
         if ui.get_rc_open() {
@@ -1435,7 +1456,9 @@ impl Desk {
                         next.change(i, action == "param-up");
                     }
                 }
-                self.store.set("chart-indicators", &next)?;
+                if !self.personal.active() {
+                    self.store.set("chart-indicators", &next)?;
+                }
                 self.indicators = next;
                 self.show_indicators(ui);
                 self.plot(ui);
@@ -1459,7 +1482,9 @@ impl Desk {
             "currency" => {
                 let index = arg.parse::<i32>()?;
                 ensure!((0..=2).contains(&index), "未知操作");
-                self.store.set("quote", &index)?;
+                if !self.personal.active() {
+                    self.store.set("quote", &index)?;
+                }
                 ui.set_currency(index);
                 if index == 2 && self.fx_failed {
                     self.fx_due = Instant::now();
@@ -1468,7 +1493,9 @@ impl Desk {
             "language" => {
                 let lang: i32 = arg.parse()?;
                 ensure!((0..=3).contains(&lang), "未知语言");
-                self.store.set("language", &lang)?;
+                if !self.personal.active() {
+                    self.store.set("language", &lang)?;
+                }
                 ui.set_language(lang);
             }
             "leverage" => {
@@ -1593,7 +1620,9 @@ impl Desk {
                 if !self.stars.remove(key) {
                     self.stars.insert(key.into());
                 }
-                self.store.set("stars", &self.stars)?;
+                if !self.personal.active() {
+                    self.store.set("stars", &self.stars)?;
+                }
             }
             "period" => {
                 ui.set_period(arg.parse()?);
@@ -1614,7 +1643,9 @@ impl Desk {
             }
             "theme" => {
                 ui.set_light(!ui.get_light());
-                self.store.set("light", &ui.get_light())?;
+                if !self.personal.active() {
+                    self.store.set("light", &ui.get_light())?;
+                }
                 self.plot(ui);
             }
             "backup" => {
@@ -1913,6 +1944,13 @@ impl Desk {
             }
             _ => bail!("未知操作"),
         }
+        if matches!(
+            action,
+            "layer" | "param-up" | "param-down" | "defaults" | "language"
+                | "currency" | "theme" | "star" | "order-unit"
+        ) {
+            self.personal_settings(ui, action)?;
+        }
         self.render(ui);
         Ok(())
     }
@@ -1945,7 +1983,7 @@ impl Desk {
         Self::clear_order(ui);
         ui.set_mode(0);
         self.restore_unit(ui);
-        ui.set_scope("本地模拟".into());
+        self.personal_render(ui);
         ui.set_unread(-1);
         ui.set_account_search("".into());
         ui.set_auth_step(0);
@@ -2416,6 +2454,44 @@ mod ui_tests {
             "probe must not refill a lost draft"
         );
         desktop_layout(&mut desk, &ui, &tap, &snap);
+        desk.action(&ui, "personal", "open").unwrap();
+        assert!(ui.get_personal_open());
+        snap("personal-duo");
+        ui.window().set_size(LogicalSize::new(375., 780.));
+        snap("personal-phone");
+        ui.set_desktop(true);
+        ui.window().set_size(LogicalSize::new(1280., 760.));
+        ui.set_personal_addr("192.168.1.20:8444".into());
+        snap("personal-pc");
+        ui.set_personal_addr("".into());
+        ui.set_personal_name("test_user".into());
+        ui.set_personal_pass("password-in-test".into());
+        desk.action(&ui, "personal", "create").unwrap();
+        assert!(desk.personal.active(), "{}", ui.get_personal_info().error);
+        assert!(ui.get_personal_pass().is_empty());
+        assert!(ui.get_personal_addr().is_empty());
+        ui.set_personal_addr("192.168.1.20:8444".into());
+        desk.action(&ui, "personal", "address").unwrap();
+        snap("personal-signed-in");
+        let mut info = ui.get_personal_info();
+        info.pairing = true;
+        info.note = "请在手机输入同一账号密码，扫码登录。二维码两分钟有效。".into();
+        ui.set_personal_info(info);
+        ui.set_personal_qr(crate::remote::link::pair::qr("preview-not-a-login-code").unwrap());
+        snap("personal-invite");
+        desk.personal_render(&ui);
+        let guest = desk.book.balance;
+        let mut book = desk.book.clone();
+        book.balance -= D::from(37);
+        desk.persist(book).unwrap();
+        desk.action(&ui, "personal", "logout").unwrap();
+        assert_eq!(desk.book.balance, guest);
+        ui.set_personal_pass("password-in-test".into());
+        desk.action(&ui, "personal", "login").unwrap();
+        assert_eq!(desk.book.balance, guest - D::from(37));
+        desk.action(&ui, "personal", "back").unwrap();
+        assert!(desk.action(&ui, "reset", "").is_err());
+        assert!(!ui.get_personal_open());
         drop(desk);
         std::fs::remove_dir_all(dir).unwrap();
     }

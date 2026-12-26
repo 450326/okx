@@ -574,6 +574,9 @@ impl Desk {
         if let Some(s) = &self.session {
             return s.ai_identity();
         }
+        if let Some(account) = self.personal.identity() {
+            return Ok(account);
+        }
         Ok(format!(
             "local:{}",
             self.store
@@ -809,6 +812,9 @@ impl Desk {
         mut g: Box<Permit>,
         step: u8,
     ) -> Result<()> {
+        if self.session.is_none() {
+            self.personal.can_write()?;
+        }
         let pass = ui.get_ai_pass();
         ui.set_ai_pass("".into());
         ui.set_ai_verifying(false);

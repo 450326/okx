@@ -43,6 +43,8 @@ pub enum Command {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Wire {
+    // Only accepted on the separately authenticated local-account connection.
+    Ledger(String),
     Request {
         id: String,
         command: Command,
