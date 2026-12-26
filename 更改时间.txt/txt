@@ -547,3 +547,7 @@ iPhone Duo 全屏包验证完成
 
 2026.12.25
 - 验证：GitHub Actions 51802804454（a8f2043 清理后）Linux 与 Android 两个 ABI 构建成功，说明迁移后的 Android 资源、native-download 与原生文档未破坏构建；iOS build.sh 成功，模拟器 smoke 在本次记录时仍在运行，未取得最终结果。
+2026.12.26
+- 补充快捷配对及清理后的构建验证。GitHub Actions 51802804454（a8f2043）四项任务全部通过。Linux 43 项测试通过，Android 两个架构均通过签名验证，iOS 未签名 IPA 已检查相机及局域网权限说明。iPhone 18 Pro Max 启动和 Duo 模拟器两轮开合通过，已用 native/ios/verify-duo.py 复核 7 组画面和状态。
+- 当前 main 的原生源码与上述构建一致。用 scripts/package-native-windows.cjs 重打 Windows 安装包，隔离启动后没有默认监听端口。核对安装版和免安装版程序一致，在本地 native/output/quick-pair 生成六个包并复核 SHA256SUMS.txt，未替换公开发行版。
+- Windows 首次并行复测有一项模拟杠杆测试报告 SQLite 数据库锁定，后续 30 轮存储、40 轮并行集成测试均未复现，完整复测 43 项通过、1 项外部行情测试跳过，严格 Clippy 通过。配对测试二维码在三种大小和四种方向下均可识别。手机真机相机及异地网络配对仍未实测。
