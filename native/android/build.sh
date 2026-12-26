@@ -46,7 +46,7 @@ if [[ -z ${OKX_ANDROID_KEYSTORE:-} ]]; then
 fi
 version=$(bash version.sh)
 grep -Fq "android:versionName=\"$version\"" android/AndroidManifest.xml
-name="OKX-Native-$version-$abi.apk"
+name="OKX-AI-Agent-$version-$abi.apk"
 "$tools/apksigner" sign --ks "$OKX_ANDROID_KEYSTORE" --ks-pass env:OKX_ANDROID_STORE_PASS \
     --out "$out/$name" "$stage/aligned.apk"
 cd "$out"

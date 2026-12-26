@@ -598,3 +598,15 @@ iPhone Duo 全屏包验证完成
 2026.12.26
 - 9ac08a0 上线后，用 Alpha 7 内置公钥验证公开更新源指向 2.0.0-alpha.8。Alpha 7 和 Alpha 8 两版 Windows 更新测试均从公开链接下载并校验了 7,499,643 字节的安装程序。核对历史 7 个公开版本及原附件 ID 均未变化，稳定版仍是 v1.1.1。
 - 使用新清单复测 Windows 59 项离线测试及 3 项在线测试，全部通过。在线测试覆盖新版安装包、4 个行情快捷筛选，以及 OKX 现货与永续、Binance、Coinbase 和预测市场的公开行情。
+2026.12.26
+- 本地开发版更名为 OKX AI Agent 2.1.0，按已有 8 次公开发布规划第 9 版。AGENTS.md、updates/versions.json、scripts/native-version.cjs 固化指定版本位加一的规则。Cargo、Android、iOS、Windows 打包参数和 Slint 窗口同步更新，保留原安装身份、可执行文件名、数据目录和签名。
+- native/src/updates、desk/updater、screener、desk/assistant、原生 Slint 界面、字体及 updates/content.json、catalog.json 增加签名内容包。行情分组、搜索别名、筛选、图表组合、新闻分类、手动分析模板、模型名称、配色、帮助和部分四语文案支持运行时更新。新内容不会自动更改订单、AI 配置或交易授权。
+- scripts/native-assets.cjs、native-index.cjs、native-release.ps1、publish-native.cjs、原生打包脚本和工作流使用 OKX-AI-Agent 文件名前缀。为历史客户端保留一次过渡的兼容文件名。新清单 updates/agent.json 初始化为原签名清单的副本，未切换公开更新源。
+- Windows 本地 62 项离线测试通过，Clippy 全目标无警告，已查看 320 与 390 像素宽的设置界面。未向 GitHub 推送、创建发布或上传安装包。
+2026.12.26
+- README.md、docs/native-updates.md、docs/remote-control.md 和 docs/personal-sync.md 统一 OKX AI Agent 名称，补充版本操作、可热更新范围、兼容包与首次升级流程，保留旧版标签及历史下载链接。
+- scripts/native-version.test.cjs 新增四项测试，使用临时目录、测试密钥及模拟包核对逐位升版、签名、更新序号和兼容名一致性，全部通过。.github/workflows/native.yml 加入相同的校验。scripts/native-windows.nsi 在安装版覆盖时同步刷新产品名称、开始菜单与卸载程序，免安装模式保留原程序目录。
+2026.12.27
+- 在 native/output/agent-2.1.0 生成本地 OKX AI Agent Windows x64 安装版（7,588,743 字节）、免安装压缩包（9,942,636 字节）和 SHA256SUMS.txt。复核安装程序名称、版本、两份摘要及免安装主程序字节一致性。
+- 从已校验的 2.0.0-alpha.8 免安装包在独立测试目录创建数据库，经 /OKXUPDATE 升级到 2.1.0，自动重启后的窗口名为 OKX AI Agent，程序摘要正确，测试记录保留且 SQLite 完整性检查通过。未操作用户账户或实盘。
+- iOS Info.plist、Android Manifest 的名称、版本和原应用标识核对通过，iOS、Android 构建脚本的 Bash 语法及 Linux 归档命名已检查。按要求仅保留本地版本，未触发云构建，Linux、Android 和 iOS 未重新出包，未验证线上新通道。

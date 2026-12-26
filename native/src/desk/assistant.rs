@@ -363,6 +363,8 @@ impl Desk {
                         ui.set_ai_edit(true);
                     }
                     "ai-provider" => Self::preset(ui, arg.parse()?)?,
+                    "ai-model-option" => self.updater.choose_model(ui, arg)?,
+                    "ai-prompt-option" => self.updater.choose_prompt(ui, arg)?,
                     "ai-edit" => {
                         self.ai_clear(ui);
                         let i = arg.parse::<usize>()?;
@@ -1019,7 +1021,7 @@ fn signals_are_data_not_executable_instructions() {
 }
 #[cfg(test)]
 pub(super) fn exercise(d: &mut Desk, ui: &MainWindow, snap: &dyn Fn(&str)) {
-    use slint::{ComponentHandle, LogicalSize};
+    use slint::{ComponentHandle, LogicalSize, Model};
     let run = |d: &mut Desk, a: &str, arg: &str| {
         d.action(ui, a, arg).unwrap_or_else(|e| panic!("{a}: {e}"))
     };
@@ -1066,6 +1068,17 @@ pub(super) fn exercise(d: &mut Desk, ui: &MainWindow, snap: &dyn Fn(&str)) {
     ui.set_ai_alias("趋势分析".into());
     ui.set_ai_key("dummy-only-not-a-key".into());
     snap("ai-model");
+    let original_model = ui.get_ai_model();
+    let original_url = ui.get_ai_url();
+    assert!(d.action(ui, "ai-model-option", "invalid").is_err());
+    if let Some(item) = ui.get_model_options().row_data(0) {
+        run(d, "ai-model-option", &item.key);
+        assert_eq!(ui.get_ai_model(), item.name);
+        assert_eq!(ui.get_ai_url(), original_url);
+        assert_eq!(ui.get_ai_key(), "dummy-only-not-a-key");
+        assert!(d.vault().unwrap().profiles.entries.is_empty());
+        ui.set_ai_model(original_model);
+    }
     run(d, "ai-save", "");
     assert!(ui.get_ai_key().is_empty());
     run(d, "ai-edit", "0");
@@ -1081,6 +1094,15 @@ pub(super) fn exercise(d: &mut Desk, ui: &MainWindow, snap: &dyn Fn(&str)) {
     run(d, "confirm", "");
     assert_eq!(d.vault().unwrap().profiles.current().unwrap().alias, "本机");
     run(d, "ai-tab", "0");
+    if let Some(template) = ui.get_analysis_presets().row_data(0) {
+        let saved = d.vault().unwrap().profiles.prompt.clone();
+        assert!(d.action(ui, "ai-prompt-option", "0-1").is_err());
+        run(d, "ai-prompt-option", &template.key);
+        assert_eq!(ui.get_ai_prompt(), template.detail);
+        assert_eq!(d.vault().unwrap().profiles.prompt, saved);
+        assert!(d.ai.job.is_none() && d.ai.permit.is_none());
+        ui.set_ai_prompt(saved.into());
+    }
     set_fresh(d);
     let ctx = d.ai_context(ui).unwrap();
     assert_eq!(ctx["candles"].as_array().unwrap().len(), 60);

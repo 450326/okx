@@ -1,5 +1,5 @@
 // Run locally after native-release.ps1 has signed the release index. Node 22+.
-// No secrets in arguments or artifacts. Only publish new alpha tags from main.
+// No secrets in arguments or artifacts. Only publish new prereleases from main.
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const repo = '450326/okx';
+const {assets,channels} = require('./native-assets.cjs');
 const [action, directory, commit, bodyFile] = process.argv.slice(2);
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 const sha256 = b => crypto.createHash('sha256').update(b).digest('hex');
@@ -31,25 +32,28 @@ function localPlan() {
   assert.equal(git('diff', '--name-only', commit, '--', 'native'), '', 'Rebuild native changes before publishing');
   const raw = read('native.json');
   const { version, files, notes } = unpack(raw);
-  const match = /^2\.\d+\.\d+-alpha\.(\d+)$/.exec(version);
-  assert(match && notes && [...notes].length <= 220);
+  const plan = require('./native-version.cjs').check();
+  assert(version === plan.app && notes && [...notes].length <= 220);
   const cargo = git('show', commit + ':native/Cargo.toml');
   assert.equal(cargo.match(/^version = "([^"]+)"$/m)[1], version);
-  const live = unpack(fs.readFileSync(path.join(root, 'updates/native.json')));
-  const parts = value => value.split(/\.|-alpha\./).map(Number);
-  const diffs = parts(version).map((n,i) => n - parts(live.version)[i]);
-  assert(live.version === version ? action === 'public' : diffs.find(n=>n!==0) > 0, 'Cannot republish or downgrade');
-  const suffixes = ['arm64-v8a.apk', 'armeabi-v7a.apk', 'iOS-unsigned.ipa', 'linux-x64.tar.xz', 'windows-x64-setup.exe', 'windows-x64.zip'];
-  assert.deepEqual(files.map(f=>f.name), suffixes.map(s=>'OKX-Native-'+version+'-'+s));
-  for (const f of files) {
-    const bytes = read(f.name);
+  const live = unpack(fs.readFileSync(path.join(root, 'updates/agent.json')));
+  assert(live.version === version ? action === 'public' : plan.apps.indexOf(live.version) < plan.apps.indexOf(version),
+    'Cannot republish or downgrade');
+  if (live.version==='2.0.0-alpha.8') {
+    assert.equal(version, require('./native-assets.cjs').bridge, 'The first update must support legacy clients');
+  }
+  const expected = assets(version);
+  assert.deepEqual(files.map(f=>f.name), expected.map(f=>f.name));
+  for (const [index,f] of files.entries()) {
+    f.source = expected[index].source || f.name;
+    const bytes = read(f.source);
     assert(f.size > 0 && f.size <= 160*1024*1024 && f.size === bytes.length);
     assert.equal(sha256(bytes), f.sha256, 'Artifact mismatch: ' + f.name);
   }
   const sums = read('SHA256SUMS.txt');
   assert.equal(sums.toString(), files.map(f=>f.sha256+'  '+f.name+'\n').join(''));
   files.push({ name: 'SHA256SUMS.txt', size: sums.length, sha256: sha256(sums) });
-  return { tag: 'v'+version, title: 'OKX Native '+version.replace('-alpha.', ' Alpha '), files, raw };
+  return { tag: 'v'+version, title: 'OKX AI Agent '+version, files, raw };
 }
 
 function client() {
@@ -105,7 +109,7 @@ async function main() {
     for (const f of files) {
       let asset = release.assets.find(a=>a.name===f.name);
       if (!asset) {
-        const bytes = read(f.name);
+        const bytes = read(f.source || f.name);
         assert.equal(sha256(bytes),f.sha256);
         asset = await api(route+'/assets?name='+encodeURIComponent(f.name),'POST',bytes);
       }
@@ -134,11 +138,12 @@ async function main() {
     assert.equal(sha256(data),f.sha256);
     console.log('Public SHA-256 OK',f.name);
   }
-  const dest=path.join(root,'updates/native.json');
-  if (!fs.readFileSync(dest).equals(raw)) {
-    assert.equal(git('status','--porcelain','--','updates/native.json'), '', 'Uncommitted update index changes');
-    fs.writeFileSync(dest,raw);
+  const targets=channels(tag.slice(1)).map(name=>'updates/'+name+'.json')
+    .filter(name=>!fs.readFileSync(path.join(root,name)).equals(raw));
+  for (const name of targets) {
+    assert.equal(git('status','--porcelain','--',name), '', 'Uncommitted update index changes');
   }
-  console.log('Verified public packages. Commit updates/native.json with the change log to activate.');
+  for (const name of targets) fs.writeFileSync(path.join(root,name),raw);
+  console.log('Verified public packages. Commit the signed index changes with the change log to activate.', targets);
 }
 main().catch(error=>{ console.error(error.message); process.exitCode=1; });

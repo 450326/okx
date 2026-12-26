@@ -56,7 +56,7 @@ if codesign -d "$app/OKXNative" 2>/dev/null; then
 fi
 if codesign -d "$app/OKXNative" 2>/dev/null; then exit 1; fi
 version=$(bash version.sh)
-name=OKX-Native-$version-iOS-unsigned.ipa
+name=OKX-AI-Agent-$version-iOS-unsigned.ipa
 (cd "$stage" && zip -q -r "$name" Payload)
 mv "$stage/$name" "$out/"
 cd "$out"

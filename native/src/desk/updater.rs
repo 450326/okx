@@ -1,8 +1,7 @@
 use super::*;
-use crate::updates::{
-    features::{Features, CACHE},
-    Event, Job, Release, VERSION,
-};
+use crate::updates::catalog::{self, Catalog};
+mod content;
+use crate::updates::{Event, Job, Release, VERSION};
 
 const AUTO: &str = "automatic-update-checks";
 const DOWNLOAD: &str = "automatic-update-download";
@@ -16,8 +15,10 @@ pub(super) struct Updater {
     release: Option<Release>,
     ready: bool,
     check_due: Option<Instant>,
-    feature_job: Option<Job>,
-    features: Features,
+    content_job: Option<Job>,
+    pub(super) content: Catalog,
+    accent: String,
+    topic: Option<usize>,
     selected: Option<usize>,
     locale: Option<i32>,
 }
@@ -39,28 +40,36 @@ impl Updater {
         ui.set_auto_check(auto);
         ui.set_auto_download(store.get::<bool>(DOWNLOAD).ok().flatten().unwrap_or(false));
         self.check_due = auto.then(|| Instant::now() + Duration::from_secs(10));
-        self.features = Self::cached(store).unwrap_or_default();
+        self.content = Catalog::load(store);
+        self.accent = store
+            .get::<String>("display-accent")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        self.topic = None;
         self.locale = None;
         self.selected = None;
         self.labels(ui);
     }
 
-    fn cached(store: &Store) -> Option<Features> {
-        let cached = store.get::<String>(CACHE).ok().flatten()?;
-        Features::inspect(cached.as_bytes()).ok()
-    }
-
-    fn labels(&mut self, ui: &MainWindow) {
+    pub(super) fn labels(&mut self, ui: &MainWindow) {
         let lang = ui.get_language();
         if self.locale != Some(lang) {
             ui.set_market_presets(model(
-                self.features
+                self.content
+                    .features
                     .views
                     .iter()
                     .map(|v| SharedString::from(v.label(lang)))
+                    .chain(
+                        self.content
+                            .collections
+                            .iter()
+                            .map(|g| g.name[lang.clamp(0, 3) as usize].as_str().into()),
+                    )
                     .collect(),
             ));
-            ui.set_feature_revision(self.features.revision.to_string().into());
+            self.display_content(ui);
             self.locale = Some(lang);
         }
         ui.set_market_preset(self.selected.map_or(-1, |i| i as i32));
@@ -68,7 +77,9 @@ impl Updater {
 
     pub fn select(&mut self, ui: &MainWindow, index: i32) -> Result<()> {
         ensure!(
-            index >= -1 && index < self.features.views.len() as i32,
+            index >= -1
+                && index
+                    < (self.content.features.views.len() + self.content.collections.len()) as i32,
             "无效的行情筛选条件"
         );
         self.selected = usize::try_from(index).ok();
@@ -77,34 +88,22 @@ impl Updater {
     }
 
     pub fn filter(&self, rows: &mut Vec<&Tick>) {
-        if let Some(v) = self.selected.and_then(|i| self.features.views.get(i)) {
-            v.filter(rows);
-        }
-    }
-
-    fn accept_features(&mut self, store: &Store, doc: Features, wire: &str) -> Result<bool> {
-        if doc.revision <= self.features.revision {
-            return Ok(false);
-        }
-        let old = store.get::<String>(CACHE)?;
-        if let Some(other) = old
-            .as_ref()
-            .and_then(|s| Features::inspect(s.as_bytes()).ok())
+        if let Some(v) = self
+            .selected
+            .and_then(|i| self.content.features.views.get(i))
         {
-            if other.revision >= doc.revision {
-                self.features = other;
-                self.selected = None;
-                self.locale = None;
-                return Ok(true);
-            }
+            v.filter(rows);
+        } else if let Some(group) = self
+            .selected
+            .and_then(|i| i.checked_sub(self.content.features.views.len()))
+            .and_then(|i| self.content.collections.get(i))
+        {
+            rows.retain(|t| {
+                t.label
+                    .split_once('/')
+                    .is_some_and(|(base, _)| group.symbols.iter().any(|s| s == base))
+            });
         }
-        let expected = old.as_ref().map(serde_json::to_string).transpose()?;
-        store.compare_set(CACHE, expected.as_deref(), &serde_json::to_string(wire)?)?;
-        self.features = doc;
-        // Never silently reinterpret an existing selection by its old list position.
-        self.selected = None;
-        self.locale = None;
-        Ok(true)
     }
 
     fn schedule(&mut self, ui: &MainWindow, now: Instant, delay: Duration) {
@@ -126,8 +125,9 @@ impl Updater {
     }
     fn check(&mut self, ui: &MainWindow, store: &Store, now: Instant) {
         self.schedule(ui, now, PERIOD);
-        self.feature_job = Some(Job::features());
-        ui.set_feature_failed(false);
+        self.content_job = Some(Job::catalog());
+        ui.set_content_running(true);
+        ui.set_content_failed(false);
         self.job = Some(Job::check(store.update_dir()));
         ui.set_update_downloading(false);
         self.render(ui, "正在检查更新…");
@@ -146,29 +146,13 @@ impl Updater {
         let now = Instant::now();
         if allow_check
             && self.job.is_none()
-            && self.feature_job.is_none()
+            && self.content_job.is_none()
             && self.check_due.is_some_and(|t| t <= now)
         {
             self.check(ui, store, now);
         }
-        let mut dirty = false;
-        if let Some(job) = &self.feature_job {
-            match job.events.try_recv() {
-                Ok(Event::Features(doc, wire)) => {
-                    self.feature_job = None;
-                    match self.accept_features(store, doc, &wire) {
-                        Ok(changed) => dirty = changed,
-                        Err(_) => ui.set_feature_failed(true),
-                    }
-                }
-                Err(mpsc::TryRecvError::Empty) => {}
-                _ => {
-                    self.feature_job = None;
-                    ui.set_feature_failed(true);
-                    self.schedule(ui, now, RETRY);
-                }
-            }
-        }
+        let dirty = self.poll_content(ui, store, now);
+        ui.set_content_running(self.content_job.is_some());
         if self.locale != Some(ui.get_language()) {
             self.labels(ui);
         }
@@ -230,7 +214,7 @@ impl Desk {
                 self.store.set(AUTO, &enabled)?;
                 ui.set_auto_check(enabled);
                 state.schedule(ui, Instant::now(), Duration::from_secs(1));
-                if enabled || state.job.is_none() && state.feature_job.is_none() {
+                if enabled || state.job.is_none() && state.content_job.is_none() {
                     return Ok(());
                 }
             }
@@ -251,7 +235,8 @@ impl Desk {
             "update-cancel" | "update-auto" | "update-auto-download"
         ) {
             state.job = None;
-            state.feature_job = None;
+            state.content_job = None;
+            ui.set_content_running(false);
             ui.set_update_downloading(false);
             state.render(ui, "已取消更新");
             return Ok(());
@@ -325,34 +310,25 @@ pub(super) fn exercise(desk: &mut Desk, ui: &MainWindow, snap: &impl Fn(&str)) {
     desk.action(ui, "update-auto", "").unwrap();
     desk.action(ui, "update-auto-download", "").unwrap();
     assert!(desk.updater.check_due.is_some());
-    let wire = include_str!("../../../updates/features.json");
-    let accept = |updater: &mut Updater| {
-        updater
-            .accept_features(
-                &desk.store,
-                Features::inspect(wire.as_bytes()).unwrap(),
-                wire,
-            )
-            .unwrap()
-    };
-    assert!(accept(&mut desk.updater));
-    assert!(!accept(&mut desk.updater));
-    desk.updater.labels(ui);
+    content::exercise(desk, ui, snap);
     assert_eq!(
         ui.get_market_presets().row_count(),
-        desk.updater.features.views.len()
+        desk.updater.content.features.views.len() + desk.updater.content.collections.len()
     );
     restored.init(ui, &desk.store);
     assert!(ui.get_auto_check() && ui.get_auto_download());
-    assert_eq!(restored.features.revision, desk.updater.features.revision);
+    assert_eq!(
+        restored.content.features.revision,
+        desk.updater.content.features.revision
+    );
     assert_eq!(
         ui.get_market_presets().row_count(),
-        desk.updater.features.views.len()
+        desk.updater.content.features.views.len() + desk.updater.content.collections.len()
     );
     assert!(desk.updater.select(ui, 1000).is_err());
     desk.action(ui, "update-auto-download", "").unwrap();
     desk.action(ui, "page", "0").unwrap();
-    if !desk.updater.features.views.is_empty() {
+    if !desk.updater.content.features.views.is_empty() {
         let selected = desk.selected.clone();
         let qty = ui.get_quantity();
         let count = desk.book.sequence;
@@ -368,7 +344,4 @@ pub(super) fn exercise(desk: &mut Desk, ui: &MainWindow, snap: &impl Fn(&str)) {
     }
     desk.action(ui, "page", "4").unwrap();
     assert_eq!(ui.get_market_preset(), -1);
-    desk.store.set(CACHE, &"invalid").unwrap();
-    assert!(Updater::cached(&desk.store).is_none());
-    desk.store.set(CACHE, &wire).unwrap();
 }

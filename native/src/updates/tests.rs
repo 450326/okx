@@ -5,7 +5,7 @@ use serde_json::json;
 #[test]
 fn published_index_is_signed_and_covers_all_clients() {
     let key = B64.decode(PUBLIC_KEY.trim()).unwrap();
-    let index = include_bytes!("../../../updates/native.json");
+    let index = include_bytes!("../../../updates/agent.json");
     for target in [
         "windows-x64-setup.exe",
         "linux-x64.tar.xz",
@@ -63,6 +63,31 @@ fn only_newer_signed_native_builds_for_this_platform() {
     assert!(inspect(&index, &key, "2.0.0-alpha.7", suffix)
         .unwrap()
         .is_some());
+}
+#[test]
+fn agent_names_are_unambiguous_even_during_migration() {
+    for suffix in [
+        "windows-x64-setup.exe",
+        "linux-x64.tar.xz",
+        "arm64-v8a.apk",
+        "armeabi-v7a.apk",
+        "iOS-unsigned.ipa",
+    ] {
+        let mut doc = fixture("2.1.0", suffix, b"sample");
+        let mut branded = doc["files"][0].clone();
+        branded["name"] = json!(format!("OKX-AI-Agent-2.1.0-{suffix}"));
+        doc["files"].as_array_mut().unwrap().push(branded);
+        let (bytes, key) = signed(&doc);
+        let found = inspect(&bytes, &key, "2.0.0-alpha.8", suffix)
+            .unwrap()
+            .unwrap();
+        assert!(found
+            .url()
+            .ends_with(&format!("v2.1.0/OKX-AI-Agent-2.1.0-{suffix}")));
+        assert!(inspect(&bytes, &key, "2.1.0", suffix).unwrap().is_none());
+        let (bytes, key) = signed(&fixture("2.1.0", suffix, b"old-only"));
+        assert!(inspect(&bytes, &key, "2.0.0-alpha.8", suffix).is_err());
+    }
 }
 #[test]
 fn malformed_packages_and_untrusted_redirects_fail_closed() {

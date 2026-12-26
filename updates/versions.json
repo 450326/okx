@@ -1,0 +1,4 @@
+[
+  { "version": "2.0.0-alpha.8", "change": "base", "target": "app" },
+  { "version": "2.1.0", "change": "normal", "target": "both" }
+]

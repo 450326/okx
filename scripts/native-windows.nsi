@@ -2,17 +2,17 @@ Unicode True
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "FileFunc.nsh"
-!define PRODUCT "OKX Native"
+!define PRODUCT "OKX AI Agent"
 !define REGROOT "Software\Microsoft\Windows\CurrentVersion\Uninstall\OKXNative"
-Name "OKX Native ${VERSION}"
-OutFile "${DEST}\OKX-Native-${VERSION}-windows-x64-setup.exe"
+Name "${PRODUCT} ${VERSION}"
+OutFile "${DEST}\OKX-AI-Agent-${VERSION}-windows-x64-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\OKX Native"
 InstallDirRegKey HKCU "${REGROOT}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 VIProductVersion "${FILEVERSION}"
 VIAddVersionKey "ProductName" "${PRODUCT}"
-VIAddVersionKey "FileDescription" "OKX Native Setup"
+VIAddVersionKey "FileDescription" "OKX AI Agent Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "OKX Trading contributors"
 !insertmacro MUI_PAGE_WELCOME
@@ -77,8 +77,8 @@ Section
     Delete "$3"
     ReadRegStr $4 HKCU "${REGROOT}" "InstallLocation"
     StrCmp $4 $INSTDIR 0 done
-    WriteRegStr HKCU "${REGROOT}" "DisplayVersion" "${VERSION}"
-    Goto done
+    ; An existing registered app also needs the renamed shortcut and uninstaller.
+    Goto install
   normal:
   File "/oname=okx-native.exe" "${EXE}"
   ; /EXTRACT unpacks the same binary without registering a desktop installation.
@@ -88,7 +88,10 @@ Section
   IfErrors install done
   install:
     WriteUninstaller "$INSTDIR\Uninstall.exe"
-    CreateShortCut "$SMPROGRAMS\OKX Native.lnk" "$INSTDIR\okx-native.exe"
+    ClearErrors
+    CreateShortCut "$SMPROGRAMS\OKX AI Agent.lnk" "$INSTDIR\okx-native.exe"
+    IfErrors +2
+    Delete "$SMPROGRAMS\OKX Native.lnk"
     WriteRegStr HKCU "${REGROOT}" "DisplayName" "${PRODUCT}"
     WriteRegStr HKCU "${REGROOT}" "DisplayVersion" "${VERSION}"
     WriteRegStr HKCU "${REGROOT}" "DisplayIcon" "$INSTDIR\okx-native.exe"
@@ -102,7 +105,7 @@ SectionEnd
 Section "Uninstall"
   SetShellVarContext current
   Delete "$INSTDIR\okx-native.exe"
-  Delete "$SMPROGRAMS\OKX Native.lnk"
+  Delete "$SMPROGRAMS\OKX AI Agent.lnk"
   DeleteRegKey HKCU "${REGROOT}"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"

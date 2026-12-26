@@ -18,13 +18,16 @@ function envelope(raw) {
     assert(crypto.verify(null,raw,crypto.createPublicKey(key),signature));
     return JSON.stringify({payload:raw.toString('base64'),signature:signature.toString('base64')})+'\n';
 }
-if (task === 'features') {
-    const src = path.join(root,'updates/market-views.json');
-    const out = path.join(root,'updates/features.json');
-    const doc = JSON.parse(fs.readFileSync(src,'utf8'));
-    assert.equal(doc.schema,'okx.market-views.v1');
-    assert(Number.isSafeInteger(doc.revision) && doc.revision > 0);
-    assert(Array.isArray(doc.views) && doc.views.length <= 8);
+if (task === 'features' || task === 'catalog') {
+    const versions = require('./native-version.cjs').check(root,false);
+    const catalog = task === 'catalog';
+    const src = path.join(root, catalog ? 'updates/content.json' : 'updates/market-views.json');
+    const out = path.join(root, 'updates', task + '.json');
+    const doc = catalog ? require('./native-version.cjs').contentDocument() : JSON.parse(fs.readFileSync(src,'utf8'));
+    assert.equal(doc.schema, catalog ? 'okx.content.v1' : 'okx.market-views.v1');
+    if (catalog) assert.equal(doc.version,versions.content);
+    else assert(Number.isSafeInteger(doc.revision) && doc.revision > 0);
+    if (!catalog) assert(Array.isArray(doc.views) && doc.views.length <= 8);
     const raw = Buffer.from(JSON.stringify(doc));
     const next = envelope(raw);
     assert(Buffer.byteLength(next) <= 32768);
@@ -32,20 +35,22 @@ if (task === 'features') {
         const previous = JSON.parse(fs.readFileSync(out,'utf8'));
         const before = Buffer.from(previous.payload,'base64');
         assert(crypto.verify(null,before,crypto.createPublicKey(key),Buffer.from(previous.signature,'base64')));
-        assert(before.equals(raw) || doc.revision > JSON.parse(before.toString()).revision, 'Increase the feature revision');
+        const old = JSON.parse(before.toString());
+        const history = JSON.parse(fs.readFileSync(path.join(root,'updates/versions.json'),'utf8'));
+        const slot = version => history.findIndex(row=>row.version===version);
+        const advanced = catalog ? slot(old.version)>=0 && slot(doc.version)>slot(old.version) : doc.revision===old.revision+1;
+        assert(before.equals(raw) || advanced, 'Prepare a new version with scripts/native-version.cjs first');
     }
     fs.writeFileSync(out,next);
-    console.log('Signed market views revision',doc.revision);
+    console.log('Signed',task,doc.version ?? doc.revision);
     process.exit(0);
 }
 assert.equal(task,'index');
 assert(notes && [...notes].length<=220 && !/\p{Cc}/u.test(notes));
 const version = fs.readFileSync(path.join(root,'native/Cargo.toml'),'utf8').match(/^version = "([^"]+)"$/m)[1];
-assert(/^\d+\.\d+\.\d+(-alpha\.\d+)?$/.test(version));
-const suffixes=['arm64-v8a.apk','armeabi-v7a.apk','iOS-unsigned.ipa','linux-x64.tar.xz','windows-x64-setup.exe','windows-x64.zip'];
-const files=suffixes.map(suffix=>{
-    const name='OKX-Native-'+version+'-'+suffix;
-    const data=fs.readFileSync(path.join(dir,name));
+assert.equal(version,require('./native-version.cjs').check().app);
+const files=require('./native-assets.cjs').assets(version).map(({name,source})=>{
+    const data=fs.readFileSync(path.join(dir,source || name));
     assert(data.length>0 && data.length<=160*1024*1024);
     return {name,size:data.length,sha256:crypto.createHash('sha256').update(data).digest('hex')};
 });

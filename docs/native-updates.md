@@ -1,6 +1,8 @@
-# 在设置里更新
+# OKX AI Agent 软件更新
 
-Alpha 7 可在「设置 → 软件更新」手动检查更新。Alpha 8 默认在启动约 10 秒后检查一次，运行时每 6 小时再检查。检查失败后约 15 分钟重试，移动系统挂起应用期间不保证定时运行。关闭自动检查后可随时手动检查。检查请求只访问 GitHub 上的公开文件，不需要交易服务器或登录凭据。
+「设置 → 软件更新」分别显示客户端版本和当前内容版本。2.1.0 为第 9 版开发预览。旧版 2.0.0-alpha.8 只支持行情筛选热更新。首次使用完整内容更新需升级客户端，保留原来的应用身份和数据目录。
+
+自动检查默认开启。应用启动约 10 秒后首次检查，运行时每 6 小时检查一次。失败后约 15 分钟重试。移动系统挂起应用期间不保证定时运行。关闭自动检查后可随时手动检查。检查只访问 GitHub 上的公开文件，不需要登录或部署交易服务器。
 
 发现新版后，设置入口会显示「有更新」。更新卡片显示版本、说明和安装包大小。自动下载默认关闭，开启后可能使用移动数据。可在下载过程中取消。已下载的安装包下次查新时会重新校验，验证通过可直接安装。检查或下载不会自动重启应用。
 
@@ -13,50 +15,68 @@ Alpha 7 可在「设置 → 软件更新」手动检查更新。Alpha 8 默认�
 
 应用只接受内置公钥能验证的版本清单，按版本号比较，拒绝降级。只从固定仓库的 HTTPS 地址下载，核对文件长度和 SHA-256，安装时重新核对。校验失败时请重新检查或下载。
 
-## 无需重启的行情筛选
+## 内容热更新
 
-Alpha 8 的「行情」页在交易所行情分组右侧提供排序按钮。点开后可在「快捷筛选」里选看涨幅、跌幅、波动和成交额榜单。可与搜索、自选及行情分组叠加。点「清除筛选」或重新选择普通排序可恢复常规列表。预测市场不使用这些筛选。热更新后如果有筛选被替换，当前快捷筛选会清空。
+| 入口 | 更新后可用的内容 | 何时生效 |
+| --- | --- | --- |
+| 行情 | 主流币列表、别名搜索、板块分组、涨跌幅和成交额等快捷筛选 | 更新列表与搜索结果，筛选定义变化时清除相关选择 |
+| 交易 → 指标 | 指标组合和参数 | 点选后套用，已保存的图表参数不随下载改变 |
+| 相关新闻 | 按标题和摘要匹配的分类词 | 只过滤当前显示的新闻，保留原新闻源和供 AI 读取的数据 |
+| AI 分析 | 四语分析模板、各服务商可选模型名称 | 查看后由用户填入草稿，保存、发送及授权仍需独立操作 |
+| 设置 | 强调色、使用帮助 | 可选择强调色，涨跌色与风险警告保持固定 |
+| 各页面 | 搜索提示、筛选标题、指标与分析等指定文案 | 按当前语言刷新，不接受交易按钮或确认提示覆盖 |
 
-应用查新时会独立获取签名的行情筛选清单。校验成功且版本递增才会替换，已校验的清单会保存在本机以供离线启动。更新失败时沿用原筛选。数据仅决定可选榜单如何筛选和排列，不会选中交易对、写入订单、修改权限或运行脚本。新增原生逻辑或改变交易流程需要重新发布安装包。
+内容以单个签名包更新。客户端使用内置公钥核对签名，检查格式、语言数量、数值范围、内容长度及版本，写入本机成功后整体切换。无法下载或校验失败时沿用当前内容。重启时重新验证本机缓存，无有效缓存时使用随应用打包的内容。热更新不会执行外部脚本、修改服务地址、替换密钥、启动策略或代替用户下单。
 
-### 维护快捷筛选
+## 永久版本规则
 
-修改 `updates/market-views.json` 并递增 `revision`。每条规则包含中、英、日、韩四种名称，以及 `rank`、可选的非负整数 `threshold` 和 1 至 100 的 `limit`。最多 8 个筛选，允许的排名依据为 `gainers`、`decliners`、`movers` 和 `turnover`。涨跌幅阈值以百分数表示，成交额阈值沿用数据源的计价单位。只保留严格超过阈值的项目。新增名称请使用目标版本已包含的字形。
+`updates/versions.json` 记录实际规划顺序。以最后一版为起点，只把选中的一位加 1，其余两位原样保留。
 
-在签名电脑的仓库根目录运行以下命令，验证通过后将源清单、签名清单和变更记录一起提交到 main。客户端下次检查时会应用新清单。回退规则也需使用递增版本号。
+| 更新级别 | 从 2.3.4 出发 | 规划命令 |
+| --- | --- | --- |
+| 小更新，通常只更新内容 | 2.3.5 | `node scripts/native-version.cjs next small hot` |
+| 普通客户端更新 | 2.4.4 | `node scripts/native-version.cjs next normal app` |
+| 重大更新或重构 | 3.3.4 | `node scripts/native-version.cjs next major app` |
+
+需要重新编译的小修复可以用 `next small app`。例如先从 2.3.4 更新内容到 2.3.5，下一次普通客户端更新就是 2.4.5。版本序号按项目已有 8 次公开发布接续，每个新版本计一次。热更新只改变内容版本与项目序号。Android versionCode、iOS CFBundleVersion 仅在新增安装包版本时各增 1。重跑构建、验证或补传同一版都不执行 `next`。
+
+### 维护热更新内容
+
+1. 编辑 `updates/content.json` 或 `updates/market-views.json`。沿用已有字段，四种语言顺序为中文、英文、日文、韩文。新增文案需使用已安装字体包含的字形。模型名称仅作为输入建议，是否可用由用户的服务商和账号决定。
+2. 修改完成后从仓库根目录执行下方命令。工具会写入版本记录，并在筛选变化时同步旧版筛选修订号。不要手动修改 `revision`。内容签名只在保管密钥的 Windows 电脑完成。
+3. 完成测试且确认交付后，一并提交版本记录、源文件、签名文件和变更记录。签名清单推到公开 main 后客户端即可读取。需要恢复旧内容时复用旧数据并规划新的递增版本。
 
 ```powershell
-.\scripts\native-release.ps1 -Task Features
-cargo test --manifest-path native/Cargo.toml --locked --lib updates::features
+node scripts/native-version.cjs next small hot
+.\scripts\native-release.ps1 -Task Catalog
+node scripts/native-version.cjs check
+node --test scripts/native-version.test.cjs
+cargo test --manifest-path native/Cargo.toml --locked --lib --test core
 ```
 
-## 维护发布通道
+`updates/catalog.json` 包含全部内容和筛选，签名后的文件上限 32 KiB。`updates/features.json` 为旧客户端保留独立的签名筛选格式。只发布内容时不动安装包清单。
 
-1. 在 main 更新 Cargo.toml 和 Cargo.lock 版本，同时递增 Android 版本号、版本代码和 iOS 构建号。构建、验证 Windows 的安装与免安装包、Linux 压缩包、两个 Android APK 和未签名 IPA。把六个带版本号的文件放进同一发布目录。
-2. 正式 Android 包在维护者电脑上重新签名。CI 的临时测试签名不能用作覆盖更新。运行下方命令时使用 Windows PowerShell、Node、Java 和 Android SDK 的 apksigner.jar。
-3. 用本机发布密钥签署清单。发布目录中的 SHA256SUMS.txt 和六个包上传到仓库 Release，标签应为 v 加上 Cargo 版本号。先从公开链接回读这六个文件并核对校验值，然后才把签过名的 native.json 复制到仓库 updates/native.json 并提交 main。未完成公开验证时保留上一个清单。
-4. 在 native 目录执行 `cargo test --locked --lib verify_live_release_without_installing -- --ignored`，验证在线清单与当前平台包。该测试只下载并校验，不运行安装包。
+## 维护安装包
+
+1. 使用对应等级的 `next … app` 规划新版本。若同时修改内容，执行 `-Task Catalog`。已规划的版本只运行校验及构建命令。
+2. 构建和验证 Windows 安装版、Windows 免安装版、Linux x64、两个 Android 架构及 iOS 未签名 IPA。新文件统一使用 `OKX-AI-Agent-<版本>-<平台>`，保留原可执行文件名和应用标识。将六个文件放入同一目录。CI 的 Android 临时签名仅限测试。
+3. 公开发行前在维护者电脑重新签署 Android 包和安装清单，检查本地文件与签名。以下命令中的路径按实际版本调整。
 
 ```powershell
-$dir = 'native\output\alpha8'
+$dir = 'native\output\agent-2.1.0'
 .\scripts\native-release.ps1 -Task Android -Artifacts $dir -JavaHome $env:JAVA_HOME -ApkSigner "$env:ANDROID_HOME\build-tools\36.0.0\lib\apksigner.jar"
-.\scripts\native-release.ps1 -Task Index -Artifacts $dir -Notes '新增本地账号与同步、快捷筛选和自动查新。'
-```
-
-### 发布工具
-
-在 Windows 上用 Node 22 以上版本运行 `scripts/publish-native.cjs`。先确认要发布的完整提交号属于 `origin/main`，六个包均来自该提交，发布说明已保存为 UTF-8 文本。脚本读取 Git Credential Manager 已有的 GitHub 授权，发布时不会上传私钥、签名资料、调试日志或整个目录。
-
-```powershell
+.\scripts\native-release.ps1 -Task Index -Artifacts $dir -Notes '增加签名内容更新。'
 $commit = git rev-parse HEAD
 node scripts/publish-native.cjs verify $dir $commit
+```
+
+仅在需要公开交付时运行 `stage` 和 `publish`。发布工具使用 Git Credential Manager 已有的 GitHub 授权。它只读取清单指定的安装文件和校验文件。若公开后下载验证中断，用 `public` 重试回读，不重复发布。
+
+```powershell
 node scripts/publish-native.cjs stage $dir $commit .\release-notes.md
-# 检查草稿与四端验证结果，确认准备公开发布后执行
 node scripts/publish-native.cjs publish $dir $commit
 ```
 
-`verify` 只核对本地签名、版本及文件摘要。`stage` 创建预发布草稿，只上传六个安装文件及 SHA256SUMS.txt。上传中断时可重跑同一命令，已有文件必须与签名清单匹配。不会替换已公开版本。
-
-`publish` 检查对应提交的跨平台工作流成功后，公开预发布版并保留原稳定版。脚本逐一回读公开文件，通过全部校验后才将签名清单写入工作区。若发布已成功但回读中断，用 `node scripts/publish-native.cjs public $dir $commit` 重试。最后按仓库约定核对、记录并推送 `updates/native.json`，执行在线验证。已发布的原生功能均需对应更高版本号，单独更新快捷筛选时无需走安装包流程。
+2.1.0 是改名过渡版。旧程序按固定名称查找文件，发布脚本会用相同字节额外提供五个 `OKX-Native-` 兼容下载名，无需重复编译。Windows 免安装版通过安装程序升级。匿名回读全部文件并验证通过后，首次同时提交 `updates/native.json` 和 `updates/agent.json`。此后旧清单停在过渡版，新版使用 `updates/agent.json`，后续发布只提供新名称。正式切换后可用 `cargo test --manifest-path native/Cargo.toml --locked --lib verify_live -- --ignored` 验证公开通道。
 
 维护者应妥善保管 Windows 用户配置及本机 %LOCALAPPDATA%\OKXNativePublisher 下的签名资料。更新清单私钥和 Android 密钥库密码由当前 Windows 用户的 DPAPI 保护。只提交公钥和签过名的清单，任何私密材料都不得随安装包、源码或构建日志发布。切换电脑前需要安全迁移密钥。更换密钥会影响已安装客户端的后续升级。

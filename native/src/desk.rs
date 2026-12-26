@@ -823,12 +823,12 @@ impl Desk {
         ui.set_news_enabled(self.news_enabled);
         ui.set_news_loading(self.news_loading);
         let Some(tick) = self.tick() else {
-            ui.set_news_title("相关新闻".into());
+            ui.set_news_title(ui.get_words().news);
             ui.set_news_status("请先选择交易对".into());
             ui.set_news_rows(model(vec![]));
             return;
         };
-        ui.set_news_title(format!("{} · 相关新闻", tick.label).into());
+        ui.set_news_title(format!("{} · {}", tick.label, ui.get_words().news).into());
         if !self.news_enabled {
             ui.set_news_status("新闻 API 已关闭，可在设置中启用".into());
             ui.set_news_rows(model(vec![]));
@@ -857,18 +857,19 @@ impl Desk {
                 ui.set_news_rows(model(vec![]));
             }
             Ok(articles) => {
+                let visible = articles.iter().filter(|a| self.updater.show_news(a)).collect::<Vec<_>>();
                 ui.set_news_status(
                     format!(
                         "{} · {} 条 · 更新于 {}",
                         entry.provider,
-                        articles.len(),
+                        visible.len(),
                         time_label(entry.updated)
                     )
                     .into(),
                 );
                 ui.set_news_rows(model(
-                    articles
-                        .iter()
+                    visible
+                        .into_iter()
                         .map(|a| Row {
                             key: a.link.clone().into(),
                             name: a.title.clone().into(),
@@ -1125,6 +1126,7 @@ impl Desk {
                 &self.stars,
                 ui.get_only_stars(),
                 &ui.get_search(),
+                &self.updater.content,
             );
             if src != 4 {
                 self.updater.filter(&mut rows);
@@ -1399,7 +1401,9 @@ impl Desk {
             bail!("请先完成或取消确认")
         }
         if action.starts_with("ai-") {
+            let provider = ui.get_ai_provider();
             self.ai_action(ui, action, arg)?;
+            if provider != ui.get_ai_provider() { self.updater.model_labels(ui); }
             self.render(ui);
             return Ok(());
         }
@@ -1443,10 +1447,11 @@ impl Desk {
             bail!("正在同步账户，请稍候")
         }
         match action {
-            "layer" | "param-up" | "param-down" | "defaults" => {
+            "layer" | "param-up" | "param-down" | "defaults" | "chart-preset" => {
                 let mut next = self.indicators.clone();
                 match action {
                     "defaults" => next = Indicators::default(),
+                    "chart-preset" => next = self.updater.choose_chart(arg)?,
                     "layer" => {
                         let item = next
                             .enabled
@@ -1501,6 +1506,7 @@ impl Desk {
                     self.store.set("language", &lang)?;
                 }
                 ui.set_language(lang);
+                self.updater.labels(ui);
             }
             "leverage" => {
                 ensure!(
@@ -1552,7 +1558,11 @@ impl Desk {
                 ui.set_news_open(true);
                 self.request_news(ui, false);
             }
-            "news-close" => ui.set_news_open(false),
+            "news-topic" => self.updater.news_filter(ui,arg)?,
+            "news-close" => {
+                self.updater.news_filter(ui,"")?;
+                ui.set_news_open(false);
+            }
             "news-refresh" => self.request_news(ui, true),
             "news-toggle" => {
                 self.news_enabled = !self.news_enabled;
@@ -1652,6 +1662,7 @@ impl Desk {
                 self.details_at = Instant::now();
                 self.sync_at = Instant::now();
             }
+            "accent" => self.updater.change_accent(ui,&self.store,arg)?,
             "theme" => {
                 ui.set_light(!ui.get_light());
                 if !self.personal.active() {
@@ -1957,7 +1968,7 @@ impl Desk {
         }
         if matches!(
             action,
-            "layer" | "param-up" | "param-down" | "defaults" | "language"
+            "layer" | "param-up" | "param-down" | "defaults" | "chart-preset" | "language"
                 | "currency" | "theme" | "star" | "order-unit"
         ) {
             self.personal_settings(ui, action)?;
@@ -2283,6 +2294,13 @@ mod ui_tests {
         );
         ui.set_show_indicators(true);
         snap("indicators");
+        let draft = (ui.get_quantity(), ui.get_gear(), desk.book.sequence);
+        assert!(desk.action(&ui, "chart-preset", "0-0").is_err());
+        if let Some(item) = ui.get_chart_presets().row_data(0) {
+            desk.action(&ui, "chart-preset", &item.key).unwrap();
+            assert_eq!(desk.indicators, desk.updater.content.charts[0].settings());
+        }
+        assert_eq!(draft, (ui.get_quantity(), ui.get_gear(), desk.book.sequence));
         ui.set_show_indicators(false);
         desk.action(&ui, "pick", "0.38392857142857145").unwrap();
         assert!(ui.get_limit_order());
@@ -2300,6 +2318,7 @@ mod ui_tests {
         for lang in 0..4 {
             desk.action(&ui, "language", &lang.to_string()).unwrap();
             assert_eq!(ui.get_language(), lang);
+            assert_eq!(ui.get_words().analysis.as_str(), desk.updater.content.copy.analysis[lang as usize]);
             desk.action(&ui, "page", "4").unwrap();
             snap(&format!("lang{lang}"));
             assert_eq!(desk.store.get("language").unwrap(), Some(lang));
@@ -2307,6 +2326,7 @@ mod ui_tests {
         desk.action(&ui, "page", "1").unwrap();
         ticket::exercise(&mut desk, &ui, &snap, &tap);
         ui.set_quantity("1".into());
+        desk.action(&ui, "language", "0").unwrap();
         let mut act = |op: &str| desk.action(&ui, op, "long").unwrap();
         act("leverage");
         act("dismiss");
@@ -2333,7 +2353,6 @@ mod ui_tests {
         snap("phone");
         ui.window().set_size(LogicalSize::new(951., 669.));
         ui.set_right_inset(84.);
-        ui.set_language(0);
         snap("unfolded");
         for step in 0..=2 {
             act("order");
@@ -2674,11 +2693,11 @@ mod ui_tests {
             }
         }
         ui.window().set_size(LogicalSize::new(1366., 768.));
-        ui.set_language(1);
+        desk.action(ui, "language", "1").unwrap();
         ui.set_light(true);
         desk.plot(ui);
         snap("desktop-light");
-        ui.set_language(0);
+        desk.action(ui, "language", "0").unwrap();
         ui.set_light(false);
         for (page, name) in [("2", "positions"), ("3", "assets"), ("4", "settings")] {
             desk.action(ui, "page", page).unwrap();
@@ -2688,7 +2707,15 @@ mod ui_tests {
         assert_eq!(ui.get_app_version(), env!("CARGO_PKG_VERSION"));
         assert!(desk.action(ui, "update-apply", "").is_err());
         assert!(desk.action(ui, "update-download", "").is_err());
-        ui.set_update_version("2.0.0-alpha.9  ·  7.2 MB".into());
+        snap("agent-settings");
+        ui.set_desktop(false);
+        ui.window().set_size(LogicalSize::new(390., 844.));
+        snap("agent-settings");
+        ui.window().set_size(LogicalSize::new(320., 640.));
+        snap("agent-settings");
+        ui.set_desktop(true);
+        ui.window().set_size(LogicalSize::new(1366., 768.));
+        ui.set_update_version("2.2.0  ·  7.2 MB".into());
         ui.set_update_status("发现新版本".into());
         ui.set_update_notes("优化桌面交易布局和手机快捷配对。".into());
         snap("update-available");

@@ -10,6 +10,10 @@ import { OrderFields, SideEstimate, TicketEstimate } from "ticket.slint";
 export { Editing, Row, Colors, Locale, SideEstimate, TicketEstimate }
 import { DesktopNav, AccountGrid, DepthBook } from "desktop.slint";
 
+export struct ContentText {
+    search: string, sort: string, filters: string, chart: string, news: string,
+    empty: string, analysis: string, prompt: string, guides: string
+}
 component Balance inherits Rectangle {
     in property <string> unit;
     in property <string> equity;
@@ -54,7 +58,7 @@ component Balance inherits Rectangle {
     }
 }
 export component MainWindow inherits Window {
-    title: "OKX Native";
+    title: "OKX AI Agent";
     default-font-family: "Trade Sans";
     in-out property <int> language <=> Locale.language;
     in-out property <bool> high-leverage;
@@ -264,8 +268,21 @@ export component MainWindow inherits Window {
     in property <bool> auto-check;
     in property <bool> auto-download;
     in property <bool> update-downloading;
-    in property <bool> feature-failed;
-    in property <string> feature-revision: "0";
+    in property <string> content-revision;
+    in property <bool> content-failed;
+    in property <bool> content-running;
+    in property <ContentText> words;
+    in property <[Row]> chart-presets;
+    in property <[Row]> news-topics;
+    in property <string> news-filter;
+    in property <[Row]> analysis-presets;
+    in property <[Row]> model-options;
+    in property <[Row]> guides;
+    in property <[Row]> themes;
+    in property <string> theme-id;
+    private property <bool> show-guides;
+    private property <bool> show-models;
+    private property <bool> show-templates;
     in property <[string]> market-presets;
     in property <int> market-preset: -1;
     in property <string> update-status;
@@ -385,7 +402,7 @@ export component MainWindow inherits Window {
                         spacing: 6px;
                         if root.page==0: HorizontalLayout {
                             height: 43px; spacing: 7px;
-                            Field { hint: "搜索交易对或事件"; value <=> root.search; }
+                            Field { hint: root.words.search; value <=> root.search; }
                             Btn { title: root.only-stars ? "全部" : "自选"; active: root.only-stars; width: 60px; hit => {root.only-stars=!root.only-stars;root.action("filter","");} }
                         }
                         if root.page==0 && root.source!=4: HorizontalLayout {
@@ -395,7 +412,7 @@ export component MainWindow inherits Window {
                                 hit=>{root.action("group",i);}
                             }
                             Btn {width: min(106px,parent.width * 0.29); size:11px; active:root.market-preset>=0;
-                                title: root.market-preset>=0 ? root.market-presets[root.market-preset] : root.desktop && root.left-col>=430px ? "行情排序" : root.metrics[root.sort-key]+" "+(root.ascending ? "↑" : "↓");
+                                title: root.market-preset>=0 ? root.market-presets[root.market-preset] : root.desktop && root.left-col>=430px ? root.words.sort : root.metrics[root.sort-key]+" "+(root.ascending ? "↑" : "↓");
                                 hit=>{root.show-sort=true;}
                             }
                         }
@@ -543,6 +560,16 @@ export component MainWindow inherits Window {
                         }
                         if root.show-indicators: VerticalLayout {
                             spacing:5px;
+                            if root.chart-presets.length>0: VerticalLayout {
+                                spacing:3px;
+                                Caption {height:19px;literal:true;caption:root.words.chart;}
+                                HorizontalLayout {height:32px;spacing:4px;
+                                    for preset in root.chart-presets: Btn {
+                                        title:preset.name; size:11px;
+                                        hit=>{root.action("chart-preset",preset.key);}
+                                    }
+                                }
+                            }
                             HorizontalLayout {height:34px;spacing:3px;
                                 for label[i] in ["MA","EMA","BOLL","VWAP"]: Btn {title:label;active:root.layers[i];size:12px;hit=>{root.action("layer",i);}}
                             }
@@ -676,13 +703,13 @@ export component MainWindow inherits Window {
                             height:30px; spacing:6px;
                             Label {caption:root.symbol; font-weight:700;font-size:17px;}
                             Rectangle {horizontal-stretch:1;}
-                            Btn {width:84px; height:30px; title:"相关新闻"; bare:true; hit=>{root.action("news-open","");}}
+                            Btn {width:84px; height:30px; title:root.words.news; bare:true; hit=>{root.action("news-open","");}}
                         }
                         if root.desktop: HorizontalLayout {
                             height:36px; spacing:10px;
                             Label {caption:root.symbol;literal:true;font-weight:700;font-size:17px;}
                             Btn {width:86px;title:"行情";bare:true;hit=>{root.action("page","0");}}
-                            Btn {width:84px;title:"相关新闻";bare:true;hit=>{root.action("news-open","");}}
+                            Btn {width:84px;title:root.words.news;bare:true;hit=>{root.action("news-open","");}}
                         }
                         OrderFields {
                             gear <=> root.gear; quantity <=> root.quantity;
@@ -761,12 +788,12 @@ export component MainWindow inherits Window {
                                     height:42px; spacing:6px;
                                     VerticalLayout {
                                         Label {caption:"软件更新";font-size:15px;font-weight:700;}
-                                        Caption {literal:true;caption:"v"+root.app-version;}
+                                        Caption {literal:true;caption:"OKX AI Agent  "+root.app-version;}
                                     }
                                     Btn {width: min(118px, parent.width * 0.46); height:38px;
                                         active:true;
-                                        title:root.update-running ? "取消" : root.update-version=="" ? "检查更新" : "重新检查";
-                                        hit=>{root.action(root.update-running ? "update-cancel" : "update-check","");}
+                                        title:root.update-running || root.content-running ? "取消" : root.update-version=="" ? "检查更新" : "重新检查";
+                                        hit=>{root.action(root.update-running || root.content-running ? "update-cancel" : "update-check","");}
                                     }
                                 }
                                 HorizontalLayout {
@@ -777,13 +804,24 @@ export component MainWindow inherits Window {
                                         hit=>{root.action("update-auto-download","");}}
                                 }
                                 if root.auto-check: Caption {
-                                    caption:root.auto-download ? "自动下载可能使用移动流量，安装前仍会征求确认。" : "启动后及每 6 小时检查，行情筛选可直接更新。";
+                                    caption:root.auto-download ? "自动下载可能使用移动流量，安装前仍会征求确认。" : "启动后及每 6 小时检查，内容更新无需重启。";
                                     wrap:word-wrap; height:self.preferred-height + 3px;
                                 }
-                                if root.feature-revision!="0" || root.feature-failed: HorizontalLayout {
-                                    height:22px; spacing:4px;
-                                    Caption {caption:root.feature-failed ? "筛选更新失败，保留现有版本" : "行情筛选已生效"; color:root.feature-failed ? Colors.minus : Colors.dim;}
-                                    Caption {caption:"v"+root.feature-revision;literal:true;width:48px;horizontal-alignment:right;}
+                                Rectangle {
+                                    height: content-box.preferred-height;
+                                    background:Colors.bg;border-radius:8px;
+                                    content-box := VerticalLayout {
+                                        padding:9px;spacing:4px;
+                                        HorizontalLayout {height:21px; spacing:5px;
+                                            Label {caption:"内容热更新";font-weight:700;}
+                                            Caption {caption:"v"+root.content-revision;literal:true;color:Colors.accent;horizontal-alignment:right;}
+                                        }
+                                        Caption {caption:"行情分组、搜索、图表组合、新闻、分析模板、模型列表、配色和帮助"; wrap:word-wrap; height:self.preferred-height+2px;}
+                                        if root.content-running || root.content-failed: Caption {
+                                            caption:root.content-running ? "正在检查内容更新…" : "部分内容更新失败，已保留原版本";
+                                            color:root.content-running ? Colors.dim : Colors.minus; wrap:word-wrap;height:self.preferred-height+2px;
+                                        }
+                                    }
                                 }
                                 if root.update-status!="": Label {
                                     caption:root.update-status;wrap:word-wrap;font-size:12px;
@@ -801,7 +839,7 @@ export component MainWindow inherits Window {
                                         }
                                         Caption {width:42px;caption:root.update-percent+"%";horizontal-alignment:right;}
                                     }
-                                    if !root.update-running: Btn {height:40px;primary:true;
+                                    if !root.update-running && !root.content-running: Btn {height:40px;primary:true;
                                         title:root.update-ready ? root.update-button : "下载更新";
                                         hit=>{root.action(root.update-ready ? "update-apply" : "update-download","");}
                                     }
@@ -910,9 +948,30 @@ export component MainWindow inherits Window {
                             Btn {title:"恢复备份";hit=>{root.action("snapshots","");}}
                             Btn {title:"重置模拟盘";danger:true;hit=>{root.action("reset","");}}
                         }
+                        if root.themes.length>0: VerticalLayout {
+                            spacing:5px;
+                            Label {height:23px;font-weight:700;caption:"强调色";}
+                            HorizontalLayout {height:36px;spacing:5px;
+                                Btn {title:"默认";active:root.theme-id=="";size:12px;hit=>{root.action("accent","");}}
+                                for item in root.themes:Btn {title:item.name;active:root.theme-id==item.key;size:12px;
+                                    hit=>{root.action("accent",item.key);}}
+                            }
+                        }
+                        if root.guides.length>0: VerticalLayout {
+                            spacing:6px;
+                            Btn {height:38px;title:root.words.guides+(root.show-guides ? "  −" : "  +");active:root.show-guides;hit=>{root.show-guides=!root.show-guides;}}
+                            if root.show-guides: VerticalLayout {
+                                spacing:10px;
+                                for entry in root.guides: VerticalLayout {
+                                    spacing:4px;
+                                    Label {caption:entry.name;font-weight:700;literal:true;wrap:word-wrap;height:self.preferred-height+2px;}
+                                    Caption {caption:entry.detail;literal:true;wrap:word-wrap;height:self.preferred-height+2px;}
+                                }
+                            }
+                        }
                         Btn {height:44px;title:root.light ? "切换为深色外观" : "切换为浅色外观";hit=>{root.action("theme","");}}
                         Btn {height:40px;title:"字体许可";bare:true;hit=>{root.show-license=true;}}
-                        Caption {height: 65px;wrap:word-wrap;caption:"OKX Native  " + root.app-version + "    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
+                        Caption {height: 65px;wrap:word-wrap;caption:"OKX AI Agent  " + root.app-version + "    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
                     }
                 }
             }
@@ -1033,6 +1092,15 @@ export component MainWindow inherits Window {
                         Field {hint:"配置别名";value<=>root.ai-alias;}
                         Field {hint:"BaseURL · HTTPS";value<=>root.ai-url;}
                         Field {hint:"模型名称";value<=>root.ai-model;}
+                        if root.model-options.length>0: VerticalLayout {
+                            spacing:4px;
+                            Btn {title:root.show-models ? "收起模型列表" : "选择模型名称";height:30px;bare:true;hit=>{root.show-models=!root.show-models;}}
+                            if root.show-models: VerticalLayout {
+                                spacing:4px;
+                                for opt in root.model-options:Btn {height:32px; title:opt.name;active:root.ai-model==opt.name;
+                                    hit=>{root.action("ai-model-option",opt.key);root.show-models=false;}}
+                            }
+                        }
                         Field {hint:root.ai-provider==9 ? "本机密钥（可留空）" : "API Key（编辑时留空沿用）";secret:true;value<=>root.ai-key;}
                         Caption {height:40px;wrap:word-wrap;caption:"只填写可信地址。测试会发出一次简短请求，可能产生费用。";}
                         HorizontalLayout {height:42px;spacing:5px;
@@ -1062,9 +1130,25 @@ export component MainWindow inherits Window {
                     }
                     if !root.ai-armed && root.ai-tab==0:VerticalLayout {
                         spacing:7px;
-                        Label {height:23px;caption:"分析指令";font-weight:700;}
+                        HorizontalLayout { height:31px; spacing:6px;
+                            Label {caption:root.words.analysis;literal:true;font-weight:700;}
+                            if root.analysis-presets.length>0:Btn {width:118px;size:12px;title:root.show-templates ? "收起模板" : "分析模板";
+                                hit=>{root.show-templates=!root.show-templates;}}
+                        }
+                        if root.show-templates: VerticalLayout {
+                            spacing:7px;
+                            Caption {caption:"仅填入输入框，不会自动保存或发送。";wrap:word-wrap;height:self.preferred-height+3px;}
+                            for option in root.analysis-presets: VerticalLayout {
+                                spacing:3px;
+                                HorizontalLayout {height:30px;
+                                    Label {caption:option.name;literal:true;font-weight:600;}
+                                    Btn {width:82px;title:"填入";blocked:root.ai-running;active:true;hit=>{root.action("ai-prompt-option",option.key); root.show-templates=false;}}
+                                }
+                                Caption {literal:true;caption:option.detail;wrap:word-wrap;height:self.preferred-height+2px;}
+                            }
+                        }
                         if root.ai-grant!="":Caption {height:34px;wrap:word-wrap;caption:"更改并保存指令会撤销所有账户的自动交易授权。";color:Colors.minus;}
-                        Field {hint:"输入分析指令";value<=>root.ai-prompt;multiline:true;}
+                        Field {hint:root.words.prompt;value<=>root.ai-prompt;multiline:true;}
                         HorizontalLayout {height:33px;spacing:5px;
                             Btn {title:"恢复默认";bare:true;hit=>{root.action("ai-default","");}}
                             Btn {title:"保存指令";blocked:root.ai-running;hit=>{root.action("ai-template","");}}
@@ -1384,6 +1468,12 @@ export component MainWindow inherits Window {
                     Btn { width:64px; title:"刷新"; bare:true; blocked:root.news-loading || !root.news-enabled; hit=>{root.action("news-refresh","");} }
                     Btn { width:64px; title:"关闭"; bare:true; hit=>{root.action("news-close","");} }
                 }
+                if root.news-enabled && root.news-topics.length>0: HorizontalLayout {
+                    height:34px;spacing:4px;
+                    Btn {title:"全部";active:root.news-filter=="";size:11px;hit=>{root.action("news-topic","");}}
+                    for topic in root.news-topics:Btn {title:topic.name;active:root.news-filter==topic.key;size:11px;
+                        hit=>{root.action("news-topic",topic.key);}}
+                }
                 if root.news-enabled: Caption { caption:root.news-status; height:22px; wrap:word-wrap; literal:true; }
                 if !root.news-enabled: VerticalLayout {
                     spacing:10px;
@@ -1395,7 +1485,7 @@ export component MainWindow inherits Window {
                     VerticalLayout {
                         spacing:8px;
                         if root.news-loading && root.news-rows.length==0: Caption { height:60px; wrap:word-wrap; caption:"正在获取相关新闻…"; horizontal-alignment:center; }
-                        if !root.news-loading && root.news-rows.length==0: Caption { height:60px; wrap:word-wrap; caption:"暂无相关新闻，或新闻源暂时不可用。"; horizontal-alignment:center; }
+                        if !root.news-loading && root.news-rows.length==0: Caption { height:60px; wrap:word-wrap; caption:root.news-filter=="" ? "暂无相关新闻，或新闻源暂时不可用。" : root.words.empty; horizontal-alignment:center; }
                         for item in root.news-rows: Rectangle {
                             height:96px; border-radius:10px; background:Colors.panel;
                             VerticalLayout { padding:10px; spacing:4px;
@@ -1484,7 +1574,7 @@ export component MainWindow inherits Window {
                 padding:12px;spacing:6px;
                 HorizontalLayout {
                     height:36px;
-                    Label {caption:"行情排序";font-weight:700;font-size:17px;}
+                    Label {caption:root.words.sort;literal:true;font-weight:700;font-size:17px;}
                     Btn {width:76px; active:true; title:root.ascending ? "升序" : "降序";hit=>{root.action("direction","");}}
                 }
                 ScrollView {
@@ -1495,7 +1585,7 @@ export component MainWindow inherits Window {
                             spacing:5px;
                             HorizontalLayout {
                                 height:30px; spacing:6px;
-                                Label {caption:"快捷筛选"; font-weight:700;}
+                                Label {caption:root.words.filters;literal:true; font-weight:700;}
                                 if root.market-preset>=0:Btn {width:100px; title:"清除筛选";size:12px;hit=>{root.action("market-preset","-1");}}
                             }
                             for name[i] in root.market-presets: Btn {

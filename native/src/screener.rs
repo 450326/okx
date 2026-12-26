@@ -1,4 +1,4 @@
-use crate::market::Tick;
+use crate::{market::Tick, updates::catalog::Catalog};
 use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -22,13 +22,13 @@ impl View {
                 _ => self == Self::default(),
             }
     }
-    fn matches(self, t: &Tick, classes: &HashMap<String, bool>) -> bool {
+    fn matches(self, t: &Tick, classes: &HashMap<String, bool>, content: &Catalog) -> bool {
         match self.group {
             0 => true,
-            1 => matches!(
-                t.label.split('/').next(),
-                Some("BTC" | "ETH" | "SOL" | "XRP" | "DOGE")
-            ),
+            1 => t
+                .label
+                .split_once('/')
+                .is_some_and(|(base, _)| content.majors.iter().any(|s| s == base)),
             2 | 3 => t.source == 0 && classes.get(t.symbol()) == Some(&(self.group == 3)),
             _ => false,
         }
@@ -52,16 +52,24 @@ impl View {
         stars: &HashSet<String>,
         only_stars: bool,
         query: &str,
+        content: &Catalog,
     ) -> Vec<&'a Tick> {
         let query = query.trim().to_lowercase();
         let mut matches = ticks
             .iter()
             .filter(|t| {
                 (!only_stars || stars.contains(&t.key))
-                    && self.matches(t, classes)
+                    && self.matches(t, classes, content)
                     && (query.is_empty()
                         || t.label.to_lowercase().contains(&query)
-                        || t.symbol().to_lowercase().contains(&query))
+                        || t.symbol().to_lowercase().contains(&query)
+                        || (t.source != 4
+                            && t.label
+                                .split_once('/')
+                                .and_then(|(base, _)| content.aliases.get(base))
+                                .is_some_and(|names| {
+                                    names.iter().any(|s| s.to_lowercase().contains(&query))
+                                })))
             })
             .collect::<Vec<_>>();
         matches.sort_by(|a, b| {
@@ -107,18 +115,29 @@ mod tests {
             (ticks[1].symbol().into(), true),
         ]);
         let stars = HashSet::from([ticks[1].key.clone()]);
+        let data = Catalog::bundled();
+        assert_eq!(
+            View::default().rows(&ticks, &classes, &stars, false, "大饼", &data)[0].label,
+            "BTC/USDT"
+        );
         let mut v = View::default();
         for (g, want) in [(1, "BTC"), (2, "BTC"), (3, "AAPL")] {
             v.group = g;
-            let filtered = v.rows(&ticks, &classes, &stars, false, "");
+            let filtered = v.rows(&ticks, &classes, &stars, false, "", &data);
             assert_eq!(filtered.len(), 1);
             assert_eq!(filtered[0].label, format!("{want}/USDT"));
         }
-        assert_eq!(v.rows(&ticks, &classes, &stars, true, " aapl ").len(), 1);
-        assert!(v.rows(&ticks, &classes, &stars, true, "btc").is_empty());
+        assert_eq!(
+            v.rows(&ticks, &classes, &stars, true, " aapl ", &data)
+                .len(),
+            1
+        );
+        assert!(v
+            .rows(&ticks, &classes, &stars, true, "btc", &data)
+            .is_empty());
         assert!(!v.valid(1));
         assert!(v
-            .rows(&ticks, &HashMap::new(), &stars, false, "")
+            .rows(&ticks, &HashMap::new(), &stars, false, "", &data)
             .is_empty());
     }
     #[test]
@@ -128,6 +147,7 @@ mod tests {
             tick("ETH", 7, 14., Some(2.), -3.),
             tick("SOL", 3, 8., None, 1.),
         ];
+        let data = Catalog::bundled();
         for (sort, descending, ascending) in [(0, 0, 2), (1, 0, 1), (2, 1, 0), (3, 0, 1), (4, 1, 0)]
         {
             for (asc, want) in [(false, descending), (true, ascending)] {
@@ -136,7 +156,7 @@ mod tests {
                     sort,
                     ascending: asc,
                 };
-                let rows = v.rows(&ticks, &HashMap::new(), &HashSet::new(), false, "");
+                let rows = v.rows(&ticks, &HashMap::new(), &HashSet::new(), false, "", &data);
                 assert_eq!(rows[0].key, ticks[want].key);
                 if sort >= 3 {
                     assert_eq!(rows.last().unwrap().key, ticks[2].key)

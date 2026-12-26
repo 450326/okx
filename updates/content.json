@@ -1,0 +1,66 @@
+{
+  "schema": "okx.content.v1",
+  "version": "2.1.0",
+  "filter_revision": 1,
+  "majors": ["BTC", "ETH", "SOL", "XRP", "DOGE"],
+  "aliases": {
+    "BTC": ["比特币", "大饼", "Bitcoin", "ビットコイン", "비트코인"],
+    "ETH": ["以太坊", "以太", "Ethereum", "イーサリアム", "이더리움"],
+    "SOL": ["Solana", "索拉纳", "ソラナ", "솔라나"],
+    "DOGE": ["狗狗币", "Dogecoin", "ドージコイン", "도지코인"],
+    "XRP": ["瑞波币", "Ripple", "リップル", "리플"],
+    "XAU": ["黄金", "Gold", "金", "금"],
+    "XAG": ["白银", "Silver", "銀", "은"]
+  },
+  "collections": [
+    {"name": ["公链", "Layer 1", "レイヤー 1", "레이어 1"], "symbols": ["BTC", "ETH", "SOL", "ADA", "AVAX", "SUI", "APT", "TON", "TRX", "NEAR"]},
+    {"name": ["去中心化金融", "DeFi", "DeFi", "DeFi"], "symbols": ["UNI", "AAVE", "MKR", "COMP", "CRV", "LDO", "SNX"]},
+    {"name": ["贵金属", "Metals", "貴金属", "귀금속"], "symbols": ["XAU", "XAG", "XAUT", "PAXG", "GOLD", "SILVER"]}
+  ],
+  "charts": [
+    {"name": ["短周期", "Short", "短期", "단기"], "enabled": [true, true, false, false, false, false, true], "params": [5, 10, 6, 12, 20, 20, 10, 30]},
+    {"name": ["趋势", "Trend", "トレンド", "추세"], "enabled": [false, true, false, false, false, true, true], "params": [20, 60, 12, 26, 20, 20, 10, 30]},
+    {"name": ["波动", "Range", "変動", "변동"], "enabled": [false, false, true, true, false, false, true], "params": [5, 10, 12, 26, 20, 20, 10, 30]}
+  ],
+  "themes": [
+    {"id": "ocean", "name": ["海蓝", "Ocean", "海", "바다"], "dark": "#80CAFF", "light": "#145DAC"},
+    {"id": "iris", "name": ["鸢尾紫", "Iris", "アイリス", "아이리스"], "dark": "#C5AEFF", "light": "#6840A8"}
+  ],
+  "news": [
+    {"name": ["市场", "Markets", "市場", "시장"], "terms": ["market", "price", "stock", "rally", "crypto", "市场", "行情", "相場", "시장"]},
+    {"name": ["政策", "Policy", "政策", "정책"], "terms": ["policy", "regulat", "federal", "law", "政策", "监管", "規制", "규제"]},
+    {"name": ["业绩", "Earnings", "決算", "실적"], "terms": ["earning", "profit", "revenue", "sales", "财报", "业绩", "決算", "실적"]}
+  ],
+  "prompts": [
+    {"name": ["趋势分析", "Trend", "トレンド", "추세"], "body": ["根据已有的 K 线和成交量，说明趋势、可能失效的条件和缺少的数据。", "Describe the trend using the available candles and volume. Explain what could invalidate it and which data is missing.", "ローソク足と出来高からトレンドを説明し、見方が変わる条件と不足するデータを示してください。", "캔들과 거래량으로 추세를 설명하고 판단이 달라질 조건과 부족한 데이터를 알려 주세요."]},
+    {"name": ["风险检查", "Risk", "リスク", "위험"], "body": ["检查价格波动和成交量变化，列出需要关注的风险，并区分事实和推测。", "Check price swings and changes in volume. List risks and separate evidence from assumptions.", "価格と出来高の変化を確認し、リスクを挙げ、事実と推測を分けてください。", "가격과 거래량 변화를 살피고 위험 요인을 정리해 사실과 추측을 구분해 주세요."]},
+    {"name": ["行情概览", "Summary", "概要", "요약"], "body": ["用三句话总结当前行情、关键价位和不确定性。数据不足时请明确说明。", "Summarize the market, key prices and uncertainty in three sentences. Identify missing data.", "現在の相場、重要な価格帯、不確実性を三文でまとめ、情報不足を明示してください。", "현재 시세와 주요 가격대, 불확실성을 세 문장으로 요약하고 데이터가 부족하면 알려 주세요."]}
+  ],
+  "models": {
+    "OpenAI GPT": ["gpt-4.1-mini", "gpt-4.1"],
+    "Claude": ["claude-sonnet-4-6"],
+    "Gemini": ["gemini-2.5-flash", "gemini-2.5-pro"],
+    "xAI Grok": ["grok-4.3"],
+    "DeepSeek": ["deepseek-flash"],
+    "通义 Qwen": ["qwen-plus", "qwen-turbo"],
+    "Kimi": ["kimi-k2.5"],
+    "智谱 GLM": ["glm-4.7"],
+    "MiniMax": ["MiniMax-M2.5"],
+    "本机模型": ["qwen3:4b"]
+  },
+  "copy": {
+    "search": ["搜索名称、交易对或事件", "Search names, pairs or events", "名称・ペア・イベントを検索", "이름, 거래쌍 또는 이벤트 검색"],
+    "sort": ["行情排序", "Sort markets", "並べ替え", "시세 정렬"],
+    "filters": ["快捷筛选", "Quick filters", "絞り込み", "빠른 필터"],
+    "chart": ["指标组合", "Indicator presets", "指標セット", "지표 조합"],
+    "news": ["相关新闻", "Related news", "関連ニュース", "관련 뉴스"],
+    "empty": ["没有匹配的新闻", "No matching news", "該当するニュースはありません", "일치하는 뉴스가 없습니다"],
+    "analysis": ["分析指令", "Analysis prompt", "分析の指示", "분석 지시"],
+    "prompt": ["输入分析指令", "Enter your instructions", "分析の指示を入力", "분석 지시 입력"],
+    "guides": ["使用帮助", "Quick guides", "使い方", "도움말"]
+  },
+  "guides": [
+    {"name": ["如何查看板块行情？", "How do I view a sector?", "銘柄グループの表示方法", "테마별 시세를 보려면?"], "body": ["在行情页打开排序菜单，选择板块。点清除筛选可返回原列表。也可直接搜索比特币等名称。", "Open the sort menu in Markets and choose a sector. Clear the filter to return. You can also search by name, such as Bitcoin.", "相場の並べ替えでグループを選択します。解除すると元の一覧に戻ります。名称でも検索できます。", "시세 정렬 메뉴에서 테마를 선택하세요. 필터를 해제하면 원래 목록으로 돌아갑니다. 이름 검색도 가능합니다."]},
+    {"name": ["怎样切换图表组合？", "How do I change chart presets?", "指標セットの切り替え", "차트 조합을 바꾸려면?"], "body": ["在交易页点指标，选择组合后可逐项调整参数。更新组合列表不会替换当前图表参数。", "Open Indicators on the trade page, choose a preset and adjust its values. Updates to the list leave your chart untouched.", "取引画面で指標を開き、セットを選んで数値を調整できます。一覧の更新後も現在の設定は残ります。", "거래 화면에서 지표를 열고 조합을 선택한 뒤 값을 조정하세요. 목록이 갱신되어도 현재 설정은 유지됩니다."]}
+  ]
+}

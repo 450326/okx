@@ -64,7 +64,7 @@ public final class OKXActivity extends NativeActivity {
         private File resolve(Uri uri) {
             String name = uri.getLastPathSegment();
             if (!AUTH.equals(uri.getAuthority()) || uri.getPathSegments().size() != 1 ||
-                name == null || !name.matches("OKX-Native-[A-Za-z0-9.-]+-(arm64-v8a|armeabi-v7a)\\.apk"))
+                name == null || !name.matches("OKX-(?:AI-Agent|Native)-[A-Za-z0-9.-]+-(arm64-v8a|armeabi-v7a)\\.apk"))
                 throw new SecurityException();
             return new File(new File(getContext().getFilesDir(), "updates"), name);
         }

@@ -630,3 +630,17 @@ API Key（编辑时留空沿用）	API key (leave blank to keep)	API キー（�
 快捷筛选	Quick filters	クイック絞り込み	빠른 필터
 清除筛选	Clear filter	解除	필터 해제
 请先完成账号配对或交易权交接	Finish pairing or transferring trading rights first	アカウント連携または取引権限の移管を完了してください	먼저 계정 페어링 또는 거래 권한 이전을 완료하세요
+启动后及每 6 小时检查，内容更新无需重启。	Check at startup and every 6 hours. Content updates apply without restarting.	起動時と6時間ごとに確認します。コンテンツ更新に再起動は不要です。	시작 시와 6시간마다 확인합니다. 콘텐츠는 재시작 없이 갱신됩니다.
+内容热更新	Live content	コンテンツ更新	콘텐츠 업데이트
+行情分组、搜索、图表组合、新闻、分析模板、模型列表、配色和帮助	Market groups, search, charts, news, prompts, model lists, colors and help	銘柄グループ、検索、指標、ニュース、分析テンプレート、モデル一覧、配色とヘルプ	시세 그룹, 검색, 차트, 뉴스, 분석 템플릿, 모델 목록, 색상 및 도움말
+正在检查内容更新…	Checking for content updates…	コンテンツを確認中…	콘텐츠 업데이트 확인 중…
+部分内容更新失败，已保留原版本	Some content could not update. Previous data retained.	一部の更新に失敗しました。以前の内容を保持します。	일부 업데이트에 실패해 이전 내용을 유지합니다.
+强调色	Accent color	アクセントカラー	강조 색상
+默认	Default	標準	기본
+收起模型列表	Hide models	一覧を閉じる	목록 닫기
+选择模型名称	Choose a model name	モデル名を選択	모델명 선택
+收起模板	Hide templates	閉じる	닫기
+分析模板	Templates	テンプレート	템플릿
+仅填入输入框，不会自动保存或发送。	Fill the draft only. Save or send separately.	入力のみで、自動保存や送信はしません。	입력만 하며 자동 저장하거나 보내지 않습니다.
+填入	Fill	入力	입력
+选项已更新，请重新选择	Options changed. Choose again.	更新後に再選択してください	목록이 바뀌었습니다. 다시 선택하세요

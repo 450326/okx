@@ -1,6 +1,7 @@
 //! A signed release index is fetched only from the official repo. No login or trading
 //! data enters this client. A verified version and a fixed platform suffix determine
 //! the only file it can download.
+pub(crate) mod catalog;
 pub(crate) mod features;
 mod install;
 #[cfg(test)]
@@ -26,8 +27,8 @@ use url::Url;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const PUBLIC_KEY: &str = include_str!("../update-key.txt");
-const INDEX: &str = "https://raw.githubusercontent.com/450326/okx/main/updates/native.json";
-const API: &str = "https://api.github.com/repos/450326/okx/contents/updates/native.json?ref=main";
+const INDEX: &str = "https://raw.githubusercontent.com/450326/okx/main/updates/agent.json";
+const API: &str = "https://api.github.com/repos/450326/okx/contents/updates/agent.json?ref=main";
 const BAD: &str = "更新信息无效，请稍后重试";
 const NETWORK: &str = "无法连接更新服务，请检查网络后重试";
 pub(crate) const CORRUPT: &str = "安装包校验失败，请重新下载";
@@ -139,8 +140,10 @@ fn inspect(data: &[u8], key: &[u8], installed: &str, suffix: &str) -> Result<Opt
     // The first index was bootstrapped from the already published QuickPair assets.
     let name = if index.version == "2.0.0-alpha.6.1" {
         format!("OKX-QuickPair-{suffix}")
-    } else {
+    } else if remote < Version::new(2, 1, 0) {
         format!("OKX-Native-{}-{suffix}", index.version)
+    } else {
+        format!("OKX-AI-Agent-{}-{suffix}", index.version)
     };
     let mut matches = index.files.into_iter().filter(|a| a.name == name);
     let file = matches.next().context("暂时没有适合此设备的安装包")?;
@@ -197,7 +200,7 @@ fn request(address: &str, limit: u64) -> Result<ureq::Response> {
             .get(url.as_str())
             .set(
                 "User-Agent",
-                concat!("OKX-Native/", env!("CARGO_PKG_VERSION")),
+                concat!("OKX-AI-Agent/", env!("CARGO_PKG_VERSION")),
             )
             .set(
                 "Accept",
@@ -304,7 +307,7 @@ fn save(
 
 pub enum Event {
     Checked(Option<Release>, bool),
-    Features(features::Features, String),
+    Catalog(Box<catalog::Catalog>, String),
     Progress(i32),
     Downloaded,
     Failed(String),

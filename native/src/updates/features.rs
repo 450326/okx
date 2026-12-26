@@ -2,12 +2,7 @@
 use super::*;
 use crate::market::Tick;
 
-const RAW: &str = "https://raw.githubusercontent.com/450326/okx/main/updates/features.json";
-const FALLBACK: &str =
-    "https://api.github.com/repos/450326/okx/contents/updates/features.json?ref=main";
-pub(crate) const CACHE: &str = "signed-market-views-v1";
-
-#[derive(Default, Deserialize)]
+#[derive(Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Features {
     schema: String,
@@ -15,7 +10,7 @@ pub(crate) struct Features {
     pub views: Vec<MarketView>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct MarketView {
     name: [String; 4],
@@ -25,7 +20,7 @@ pub(crate) struct MarketView {
     limit: usize,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 enum Rank {
     Gainers,
@@ -59,13 +54,21 @@ impl MarketView {
 }
 
 impl Features {
+    #[cfg(test)]
     pub fn inspect(bytes: &[u8]) -> Result<Self> {
         let key = B64.decode(PUBLIC_KEY.trim()).context(BAD)?;
         Self::parse(bytes, &key)
     }
 
+    #[cfg(test)]
     fn parse(bytes: &[u8], key: &[u8]) -> Result<Self> {
         let doc: Self = serde_json::from_slice(&verified(bytes, key)?).context(BAD)?;
+        doc.validate()?;
+        Ok(doc)
+    }
+
+    pub(super) fn validate(&self) -> Result<()> {
+        let doc = self;
         ensure!(
             doc.schema == "okx.market-views.v1"
                 && doc.revision > 0
@@ -79,17 +82,7 @@ impl Features {
                                 .all(|c| c.is_alphanumeric() || " -+.%/".contains(c)))),
             BAD
         );
-        Ok(doc)
-    }
-}
-
-impl Job {
-    pub fn features() -> Self {
-        Self::spawn(|cancel, _| {
-            let bytes = fetch_index([RAW, FALLBACK], cancel)?;
-            let doc = Features::inspect(&bytes)?;
-            Ok(Event::Features(doc, String::from_utf8(bytes).context(BAD)?))
-        })
+        Ok(())
     }
 }
 

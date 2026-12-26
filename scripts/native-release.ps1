@@ -1,6 +1,6 @@
 # For the release maintainer on Windows. No signing secrets enter the checkout or Actions.
 param(
-    [Parameter(Mandatory)][ValidateSet('Init','Android','Index','Features')][string]$Task,
+    [Parameter(Mandatory)][ValidateSet('Init','Android','Index','Features','Catalog')][string]$Task,
     [string]$Artifacts,
     [string]$Notes,
     [string]$JavaHome=$env:JAVA_HOME,
@@ -37,9 +37,13 @@ if ($Task -eq 'Init') {
     if ($LASTEXITCODE) { throw 'Publisher key failed validation' }
     return
 }
-if ($Task -eq 'Features') {
-    Get-ProtectedValue $secret | & $Node "$PSScriptRoot\native-index.cjs" features
-    if ($LASTEXITCODE) {throw 'Feature signing failed'}
+if ($Task -in 'Features','Catalog') {
+    foreach ($channel in 'features','catalog') {
+        Get-ProtectedValue $secret | & $Node "$PSScriptRoot\native-index.cjs" $channel
+        if ($LASTEXITCODE) {throw 'Content signing failed'}
+    }
+    & $Node "$PSScriptRoot\native-version.cjs" check
+    if ($LASTEXITCODE) {throw 'Content version check failed'}
     return
 }
 if (!$Artifacts) {throw 'Specify -Artifacts'}
@@ -54,7 +58,7 @@ if (!$JavaHome -or !(Test-Path -LiteralPath $ApkSigner -PathType Leaf)) {throw '
 if (!(Test-Path -LiteralPath $secret)) {throw 'Initialize the signing key first'}
 $java=Join-Path $JavaHome 'bin\java.exe'
 $tool=Join-Path $JavaHome 'bin\keytool.exe'
-$packages=@(Get-ChildItem -LiteralPath $dir -File -Filter 'OKX-Native-*.apk')
+$packages=@(Get-ChildItem -LiteralPath $dir -File -Filter 'OKX-AI-Agent-*.apk')
 if ($packages.Count -ne 2) {throw 'Expected both Android ABIs'}
 if (!(Test-Path -LiteralPath $pin)) {
     if (Test-Path -LiteralPath $store) {throw 'Restore the original keystore credentials'}

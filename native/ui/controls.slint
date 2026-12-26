@@ -18,7 +18,9 @@ export global Colors {
     out property <color> dim: light ? #556378 : #93a2b6;
     out property <color> plus: light ? #007b55 : #32db9e;
     out property <color> minus: light ? #c02e4c : #ff687d;
-    out property <color> accent: light ? #016f59 : #67f1b5;
+    in-out property <color> accent-dark: #67f1b5;
+    in-out property <color> accent-light: #016f59;
+    out property <color> accent: light ? accent-light : accent-dark;
 }
 export global Locale {
     in-out property <int> language;

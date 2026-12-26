@@ -4,3 +4,9 @@
 - 新版以 Windows `v1.1.1` 全部功能为移植基准，覆盖 Windows、Linux、Android 和 iOS（含 Duo）。逐项核对入口、行为、权限、异常处理和数据，缺项明确标记，平台专属功能提供等效操作。通过构建不代表功能已对齐。
 - 每次改动代码或文档后，都要在 `更改时间.txt/txt` 末尾追加变更记录：先写日期行（`YYYY.M.D`），再逐条列出改了什么（文件、行为变化、验证结果）。
 - 该文件保持 UTF-8（无 BOM）+ CRLF，历史内容只追加、不改写。
+
+## 长期版本规则
+
+- 产品展示名使用 OKX AI Agent。以 updates/versions.json 最后一条的三段版本号为基准，每次只给对应的一位加 1，另外两位保持原值，禁止进位清零、逐位累计或通过递增 Alpha 序号代替。以 2.3.4 为例，小更新（含一般热更新）为 2.3.5，普通更新为 2.4.4，重大更新或重构为 3.3.4。下次从实际选定的新版本继续计算。
+- 每个新版本只规划一次。使用 node scripts/native-version.cjs next small hot 规划内容小更新，安装包用 next small app、next normal app 或 next major app。重新编译、重复校验、重传同一版不再改号。Android versionCode 和 iOS CFBundleVersion 为安装计数器，仅在新安装包版本递增，不能用作产品版本。
+- 可通过已安装客户端支持的签名数据格式交付的改动优先热更新。内容独立更新时保留原安装包及其更新源，不改身份、订单、鉴权或风控。提交前运行 node scripts/native-version.cjs check 和对应测试。历史标签、签名身份、数据路径和旧包名称保留兼容。

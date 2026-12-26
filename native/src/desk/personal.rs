@@ -224,6 +224,7 @@ impl Desk {
             self.stars = prefs.stars.iter().cloned().collect();
             self.indicators = prefs.indicators.clone();
             ui.set_language(prefs.language);
+            self.updater.labels(ui);
             ui.set_light(prefs.light);
             ui.set_currency(prefs.currency);
             self.show_indicators(ui);

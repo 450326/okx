@@ -45,7 +45,7 @@ export component DesktopNav inherits Rectangle {
                     for h in [8,16,11]: Rectangle { y: (parent.height - self.height)/2; width: 3px; height: h * 1px; background: Colors.bg; border-radius: 2px; }
                 }
             }
-            Label { caption: root.width >= 145px ? "OKX Native" : "OKX"; font-size: 16px; font-weight: 700; }
+            Label { caption: root.width >= 145px ? "OKX AI Agent" : root.width >= 125px ? "OKX AI" : "OKX"; font-size: root.width >= 145px ? 13px : 14px; font-weight: 700; }
         }
         Rectangle { height: 9px; }
         for title[i] in ["行情","交易","持仓","资产"]: NavItem {
