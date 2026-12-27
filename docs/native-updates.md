@@ -94,6 +94,8 @@ node scripts/publish-native.cjs verify $dir $commit
 
 该任务没有仓库写入权限，不使用登录凭据，先比对校验文件，再逐个下载和校验安装包。确认任务版本、校验文件摘要和每个附件均匹配后，再将本地已签名的 native.json 原样复制到对应更新清单，提交到 main。若摘要不一致，请停止切换并查明原因。
 
+切换更新清单后，再运行一次该任务并勾选 `check_updater`。任务会在 Windows、Linux 的临时环境中核对并启动原版 2.1.0，使用独立的测试账本启用自动下载，将应用实际下载的文件与前一步验证的安装包比对。不会安装更新或使用个人账户。
+
 ```powershell
 node scripts/publish-native.cjs stage $dir $commit .\release-notes.md
 node scripts/publish-native.cjs publish $dir $commit

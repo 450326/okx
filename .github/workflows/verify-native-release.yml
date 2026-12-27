@@ -11,6 +11,10 @@ on:
         description: 'SHA-256 of the local SHA256SUMS.txt verified by publish-native.cjs'
         required: true
         type: string
+      check_updater:
+        description: 'After activating the feed, test downloads in the original 2.1.0 clients'
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -19,11 +23,15 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      windows: ${{ steps.files.outputs.windows }}
+      linux: ${{ steps.files.outputs.linux }}
     env:
       VERSION: ${{ inputs.version }}
       SUMS_SHA256: ${{ inputs.sums_sha256 }}
     steps:
       - name: Download without credentials and verify against the local release
+        id: files
         shell: bash
         run: |
           set -euo pipefail
@@ -44,3 +52,80 @@ jobs:
             wc -c "$file"
           done < SHA256SUMS.txt
           sha256sum --check --strict SHA256SUMS.txt
+          echo "windows=$(sha256sum "OKX-AI-Agent-$VERSION-windows-x64-setup.exe" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "linux=$(sha256sum "OKX-AI-Agent-$VERSION-linux-x64.tar.xz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+  updater:
+    if: inputs.check_updater
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+          - os: ubuntu-24.04
+            platform: linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    env:
+      VERSION: ${{ inputs.version }}
+      EXPECTED: ${{ needs.verify.outputs[matrix.platform] }}
+    steps:
+      - name: Ensure the Linux runner has a virtual display
+        if: runner.os == 'Linux'
+        run: |
+          if ! command -v xvfb-run || ! command -v xauth; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends xvfb xauth
+          fi
+      - name: Check and download through the 2.1.0 app without installing
+        shell: python
+        run: |
+          import hashlib, os, sqlite3, subprocess, sys, time, zipfile
+          from pathlib import Path
+
+          # Only run the original portable clients pinned by the signed 2.1.0 index.
+          windows = sys.platform == "win32"
+          archive = Path("windows-x64.zip" if windows else "linux-x64.tar.xz")
+          pin = ("52dee910976a37ef7fed969fe9b4ed24e8929ec3276c005ccb7974e0aae12c53" if windows
+                 else "c70df9f1b8fc531b46ae9b8b0fedb976cee6bceb6b816d5278307bc4f1a3529f")
+          base = "https://github.com/450326/okx/releases/download/v2.1.0/OKX-AI-Agent-2.1.0-"
+          subprocess.run(["curl", "-q", "-fsSL", "--retry", "3", "--proto", "=https",
+                          "--proto-redir", "=https", "-o", archive, base + archive.name], check=True)
+          if hashlib.sha256(archive.read_bytes()).hexdigest() != pin:
+              sys.exit("Original client digest mismatch")
+          if windows:
+              with zipfile.ZipFile(archive) as package:
+                  package.extract("okx-native.exe")
+              command = [str(Path("okx-native.exe").resolve())]
+          else:
+              subprocess.run(["tar", "-xJf", archive, "okx-native"], check=True)
+              command = ["xvfb-run", "-a", "./okx-native"]
+
+          home = Path.cwd() / "update-check"
+          home.mkdir()
+          db = sqlite3.connect(home / "native-v1.sqlite3")
+          db.execute("CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+          db.execute("INSERT INTO kv VALUES ('automatic-update-checks','true'), ('automatic-update-download','true')")
+          db.commit()
+          db.close()
+          suffix = "windows-x64-setup.exe" if windows else "linux-x64.tar.xz"
+          target = home / "updates" / ("OKX-AI-Agent-" + os.environ["VERSION"] + "-" + suffix)
+          app = subprocess.Popen(command, env={**os.environ, "OKX_NATIVE_HOME": str(home)})
+          try:
+              for _ in range(180):
+                  if app.poll() is not None:
+                      sys.exit("Client exited before download")
+                  if target.is_file():
+                      if hashlib.sha256(target.read_bytes()).hexdigest() != os.environ["EXPECTED"]:
+                          sys.exit("In-app download digest mismatch")
+                      print("2.1.0 downloaded and verified", target.name, target.stat().st_size)
+                      break
+                  time.sleep(1)
+              else:
+                  sys.exit("Client download timed out")
+          finally:
+              if app.poll() is None:
+                  app.terminate()
+                  app.wait(timeout=10)
