@@ -1,5 +1,5 @@
 import { ScrollView, ListView } from "std-widgets.slint";
-import { Colors, Btn, Field, Label, Caption, Row, Locale, Editing } from "controls.slint";
+import { Colors, Btn, Field, WalletPassword, Label, Caption, Row, Locale, Editing } from "controls.slint";
 import { ChainInfo } from "chain.slint";
 
 component Hint inherits Caption {
@@ -108,12 +108,12 @@ export component WalletSheet inherits Rectangle {
                 if root.page==3:Hint {caption:"仅粘贴以 OKXW1- 开头的加密备份，请勿输入私钥。";}
                 if root.page==4:Hint {caption:"验证密码后显示加密备份，请确保周围无人查看。";}
                 if root.page==3 && !root.busy: Field {hint:"加密备份";value<=>root.code;multiline:true;}
-                if root.page!=1 && root.page!=5 && !root.busy: Field {hint:"钱包密码";value<=>root.pass;secret:true;}
-                if root.page==2 && !root.busy: Field {hint:"再次输入钱包密码";value<=>root.again;secret:true;}
+                if root.page!=1 && root.page!=5 && !root.busy: WalletPassword {slot:1;hint:"钱包密码";value<=>root.pass;}
+                if root.page==2 && !root.busy: WalletPassword {slot:2;hint:"再次输入钱包密码";value<=>root.again;}
                 if root.note!="": Hint {caption:root.note;color:root.page==1 ? Colors.accent : Colors.minus;}
                 if root.page!=1 && root.page!=5: Btn {
                     height:46px;primary:true;danger:root.page==6;
-                    blocked:root.busy || root.pass=="" || (root.page==6 && root.info.seconds<=2);
+                    blocked:root.busy || root.pass=="" || (root.page==2 && root.again=="") || (root.page==3 && root.code=="") || (root.page==6 && root.info.seconds<=2);
                     title:root.busy ? "正在验证…" : ["","","创建钱包","恢复钱包","显示加密备份","","签名并提交交易"][root.page];
                     hit=>{root.act("submit");}
                 }
@@ -314,16 +314,17 @@ export component FundsPanel inherits Rectangle {
         if !root.dual: FundsList {rows:root.rows;vertical-stretch:1;}
         if root.dual:Rectangle {vertical-stretch:1;}
         if root.height>700px || (root.dual && root.height>530px): Hint {caption:"仅汇总已支持的资产。外部连接保留至断开或退出。";}
-        Btn {height:41px;title:"多链钱包 · 添加地址与收款";active:true;hit=>{root.act("watch-open");}}
+        Btn {height:41px;title:"多链钱包 · 创建与收款";primary:true;hit=>{root.act("watch-open");}}
         HorizontalLayout {
             spacing:8px;height:44px;
             Btn {title:root.waiting ? "取消请求" : root.connected ? "断开外部钱包" : "连接外部钱包";active:true;hit=>{root.act("wallet-external");}}
-            Btn {title:"管理应用钱包";primary:true;hit=>{root.act("wallet-open");}}
+            Btn {title:"Solana 兑换钱包";active:true;hit=>{root.act("wallet-open");}}
         }
     }
 }
 
 export component WatchPanel inherits Rectangle {
+    in property <bool> exists;
     in property <int> page;
     in property <string> note;
     in property <string> network;
@@ -359,8 +360,13 @@ export component WatchPanel inherits Rectangle {
             Btn {title:"测试网";active:root.testing;hit=>{root.act("environment","test");}}
         }
         if root.testing: Hint {caption:"测试网专用。收款前请在外部钱包切换到相同测试网。";color:Colors.light ? #8b5405 : #ffd38c;font-weight:600;}
-        if root.page==1 && !root.testing: Hint {caption:"添加你自己钱包的公开地址，在资金页查看余额。观察地址不能签名，不会获得转账权限。";}
-        if root.page==1: Btn {height:43px;title:"添加观察地址";primary:true;hit=>{root.act("add","");}}
+        if root.page==1 && !root.testing: Hint {caption:"创建新钱包，或添加已有钱包的公开收款地址。";}
+        if root.page==1: Btn {height:44px;title:root.exists ? "管理多链钱包" : "创建或恢复多链钱包";primary:true;hit=>{root.act("multi","");}}
+        if root.page==1:HorizontalLayout {
+            spacing:6px;height:42px;
+            Btn {title:"添加观察地址";active:true;hit=>{root.act("add","");}}
+            Btn {title:"外部钱包创建";hit=>{root.act("external-create","");}}
+        }
         if root.page==1 && !root.testing && root.rows.length==0: Hint {caption:"支持 BTC、ETH、TRON、BNB、Solana、TON 等主网。隐私地址的余额查看有限制。";}
         if root.page==1 && root.testing:Hint {caption:"可在设置中开启测试币余额显示。测试币参考值不可用于实盘下单。";}
         if root.page==2:Hint {caption:"请与钱包中的收款网络保持一致。同一地址在不同网络的余额分开统计。";}
@@ -437,6 +443,131 @@ export component WatchPanel inherits Rectangle {
                     Hint {caption:root.address;literal:true;wrap:char-wrap;}
                     Hint {caption:"仅从本机资金汇总移除此地址，不会转移资产。";}
                     Btn {height:44px;title:"确认移除";primary:true;danger:true;hit=>{root.act("confirm","");}}
+                }
+            }
+        }
+    }
+}
+
+export component MultiWallet inherits Rectangle {
+    in property <int> page;
+    in property <bool> testing;
+    in property <bool> exists;
+    in property <bool> busy;
+    in property <bool> emergency;
+    in property <string> note;
+    in property <string> address;
+    in property <string> network;
+    in property <string> path-text;
+    in property <[Row]> rows;
+    in-out property <string> pass;
+    in-out property <string> again;
+    in-out property <string> code;
+    callback act(string,string);
+    background:Colors.bg; border-radius:14px;
+    VerticalLayout {
+        padding:12px;spacing:10px;
+        HorizontalLayout {
+            height:40px; spacing:7px;
+            Btn {title:"返回";width:60px;hit=>{root.act("back","");}}
+            Label {caption:["",root.exists ? "解锁多链钱包" : "创建多链钱包","恢复钱包","选择网络","备份钱包","验证钱包密码","恢复短语","外部钱包","确认收款地址"][root.page];
+                font-size:16px;font-weight:700;}
+            if root.emergency:Btn {width:54px;title:"切断";danger:true;hit=>{root.act("cut","");}}
+        }
+        Rectangle {
+            height:31px;border-radius:7px;background:Colors.card;
+            HorizontalLayout {
+                padding-left:10px;padding-right:10px;
+                Label {caption:root.testing ? "测试网" : "主网";font-weight:700;color:root.testing ? Colors.minus : Colors.accent;}
+                Caption {caption:root.page==7 ? "外部钱包" : "多链钱包";horizontal-alignment:right;}
+            }
+        }
+        if root.note!="":Hint {caption:root.note;color:Colors.minus;}
+        if root.page==3: VerticalLayout {
+            spacing:8px;
+            Hint {caption:"选择网络后核对地址，确认后才会查询余额。转出由外部钱包确认。";}
+            ListView {
+                horizontal-scrollbar-policy:always-off;
+                for item in root.rows: Rectangle {
+                    height:62px;
+                    background:access.has-hover ? Colors.line : transparent;
+                    HorizontalLayout {
+                        padding-left:5px; padding-right:5px;spacing:6px;
+                        VerticalLayout {
+                            alignment:center;spacing:3px;
+                            Label {height:23px;caption:item.name;literal:true;font-weight:600;}
+                            Caption {height:18px;caption:item.meta;literal:true;}
+                        }
+                        Caption {width:min(124px,root.width*0.35);caption:item.value;literal:true;horizontal-alignment:right;color:Colors.accent;}
+                        Caption {width:10px;caption:"›";font-size:16px;}
+                    }
+                    Rectangle {y:parent.height - 1px;height:1px;background:Colors.line;}
+                    access:=TouchArea {mouse-cursor:pointer;clicked=>{Editing.finish();root.act("choose",item.key);}}
+                }
+            }
+            Btn {height:44px;active:true;title:"备份钱包";hit=>{root.act("backup","");}}
+        }
+        if root.page!=3: ScrollView {
+            property <int> step:root.page;
+            changed step=>{self.content-y=0px;}
+            horizontal-scrollbar-policy:always-off;
+            VerticalLayout {
+                alignment:start;spacing:12px;padding-right:6px;padding-bottom:16px;
+                if root.page==1 && !root.exists: VerticalLayout {
+                    spacing:9px;
+                    Hint {caption:"本机生成独立的 12 词钱包。支持 ETH、BNB、TRON、BTC、SOL、ZEC 等。TON 与门罗请用外部钱包。";}
+                    Hint {caption:"仅用于收款与查询。转出前需在兼容钱包恢复并核对地址。与原 Solana 兑换钱包分开。";color:Colors.minus;}
+                    Hint {caption:"密码至少 12 个字符，可用字母、数字和符号。请单独保存密码和备份。";}
+                }
+                if root.page==1 && root.exists: Hint {caption:"输入本机钱包密码选择网络或备份。已有钱包不会被覆盖。";}
+                if root.page==2: VerticalLayout {
+                    spacing:8px;
+                    Hint {caption:"仅粘贴本应用的 OKXM1- 加密备份。请勿输入助记词或私钥。";}
+                    Field {hint:"加密备份";value<=>root.code;multiline:true;}
+                }
+                if root.page==5: Hint {caption:"恢复短语可以控制全部资产。确认周围无人、没有录屏或共享屏幕后再输入密码。";color:Colors.minus;}
+                if (root.page==1 || root.page==2 || root.page==5) && !root.busy: WalletPassword {slot:1;hint:"钱包密码";value<=>root.pass;}
+                if root.page==1 && !root.exists && !root.busy: WalletPassword {slot:2;hint:"再次输入钱包密码";value<=>root.again;}
+                if root.page==1 || root.page==2 || root.page==5: Btn {
+                    height:45px;primary:true;blocked:root.busy || root.pass=="" || (root.page==1 && !root.exists && root.again=="") || (root.page==2 && root.code=="");
+                    title:root.busy ? "正在验证…" : root.page==5 ? "显示恢复短语" : root.page==2 ? "恢复钱包" : root.exists ? "解锁多链钱包" : "创建钱包";
+                    hit=>{root.act("submit","");}
+                }
+                if root.page==1 && !root.exists && !root.busy: Btn {height:42px;title:"恢复钱包";hit=>{root.act("restore","");}}
+                if root.page==4: VerticalLayout {
+                    spacing:12px;
+                    Hint {caption:"这是本应用专用的加密备份。请离线保存，密码无法重置。";color:Colors.minus;}
+                    CopyText {value:root.code;title:"复制加密备份";backup:true;}
+                    Btn {height:43px;active:true;title:"查看恢复短语";hit=>{root.act("reveal","");}}
+                    Btn {height:45px;primary:true;title:"我已备份，选择网络";hit=>{root.act("confirm-backup","");}}
+                }
+                if root.page==6: VerticalLayout {
+                    spacing:14px;
+                    Hint {caption:"切勿截图、分享或粘贴到网页。请按顺序手写保存。60 秒后隐藏。";color:Colors.minus;}
+                    Rectangle {
+                        background:Colors.card;border-radius:10px;height:words.preferred-height+32px;
+                        words:=Label {x:14px;width:parent.width - 28px;y:16px;height:self.preferred-height;caption:root.code;
+                            literal:true;font-size:18px;font-weight:600;wrap:word-wrap;}
+                    }
+                    Hint {caption:"外部钱包需支持相同的派生路径。请核对恢复出的地址后再转入。";}
+                    Btn {height:43px;title:"隐藏";active:true;hit=>{root.act("back","");}}
+                }
+                if root.page==7: VerticalLayout {
+                    spacing:10px;
+                    Hint {caption:"在官方钱包内完成创建，回来只添加公开收款地址。此处不会传递密钥或密码。";}
+                    for item[i] in ["Trust Wallet","Phantom","TON · Tonkeeper","Monero","Zcash"]:Btn {
+                        height:43px; title:item+"  ↗";hit=>{root.act("provider",["trust","phantom","ton","xmr","zec"][i]);}
+                    }
+                    Btn {height:45px;primary:true;title:"添加观察地址";hit=>{root.act("add","");}}
+                }
+                if root.page==8: VerticalLayout {
+                    spacing:12px;
+                    Label {caption:root.network;literal:true;font-size:17px;font-weight:700;height:29px;color:Colors.accent;}
+                    Label {caption:root.address;literal:true;wrap:char-wrap;height:self.preferred-height+6px;}
+                    Caption {caption:root.path-text;literal:true;height:22px;}
+                    Hint {caption:"确认后将公开地址添加到本机地址簿，并发送给相应网络查询余额。移除地址不会删除钱包。";}
+                    Hint {caption:"外部钱包需支持相同的派生路径。请核对恢复出的地址后再转入。";color:Colors.minus;}
+                    Btn {height:45px;title:"添加并查看收款码";primary:true;hit=>{root.act("enable","");}}
                 }
             }
         }

@@ -709,3 +709,24 @@ iPhone Duo 全屏包验证完成
 2026.12.27
 - 复测完成，GitHub Actions 52118886703 的 3 项任务全部通过。6 个公开安装文件及 SHA256SUMS.txt 匿名回读正确。Windows 与 Ubuntu 24.04 分别启动原版 2.1.0，在独立环境中从公开更新源自动下载 2.4.1，Windows 安装程序 8173952 字节，Linux 压缩包 9434620 字节，SHA-256 均与发布包一致。托管测试没有执行安装。
 - 确认远端 v2.4.1 指向 1135eb4，main 的 native 目录与标签完全一致。Android 双架构和 iOS 已校验构建产物与应用选包，未在真机执行升级，IPA 仍需自签。
+2026.12.27
+- 规划 OKX AI Agent 2.5.1 普通客户端更新，按原规则同步 Cargo、Android、iOS 及 versions.json，保留已发布的 2.4.1 更新源。新增多链钱包所需 Rust 依赖。
+- native/ui/settings.slint、app.slint、icons、messages.tsv 和 desk.rs 将设置重排为分类入口，手机单独打开详情，宽屏分栏显示。钱包与交易账户置顶，保留新闻、登录及升级路径。
+2026.12.27
+- native/ui/controls.slint、wallet.slint、icons、messages.tsv 与 input.rs 增加钱包密码 ABC 键盘、大小写和符号、独立显隐按钮、超时及失焦遮挡。保留系统输入和 12 字符校验。
+- native/ios/BackGesture.m 与 build.rs 接入系统左缘右滑，调用统一的逐层返回逻辑，避免干扰相机和系统弹窗。Android 保留系统返回，桌面新增 Alt 加左方向键。
+2026.12.27
+- native/src/chain/multi.rs、chain.rs、vault.rs、desk/addresses 及 wallet.slint 增加独立的主网和测试网加密钱包、备份恢复、地址预览、按需添加收款地址及外部钱包创建入口。保留原 Solana 兑换钱包。用公开向量交叉核对 BTC、ETH、TRON、SOL、LTC、DOGE 与 ZEC 地址。第一轮本地库测试通过 78 项，8 项按配置忽略。
+- AGENTS.md、两份原生构建工作流和 package-native-windows.cjs 改为默认保存在 P 盘项目按版本划分的目录。普通推送不上传安装包，仅手动选择时短期回传。
+2026.12.27
+- 原生界面支持从设置直接打开多链钱包并按层级返回。修正 Solana 创建和恢复时缺少第二次密码或备份也能提交的问题。iOS 增加应用切换遮挡，Android 钱包页启用系统安全窗口标志，退至后台或紧急切断时取消多链钱包待处理的恢复短语显示。
+2026.12.27
+- desk.rs、desk/addresses.rs 与 desk/chain.rs 增加无头界面回归，覆盖钱包入口和返回、创建与口令校验、短语重新验证和锁定、选择网络、收款码与移除地址、测试网拒绝主网备份及资产设置详情。
+2026.12.27
+- native/ui/messages.tsv 补齐多链收款、加密备份与恢复短语提示的英、日、韩翻译。
+2026.12.27
+- 更新中日韩字体子集，清除滚动属性的弃用警告，调整钱包键盘功能键宽度。新增两个密码框的实际触控、大小写、符号、退格和独立显隐回归测试。
+2026.12.27
+- README、docs/onchain.md 与 docs/native-updates.md 区分本地 2.5.1 和公开 2.4.1，说明各端返回、收款与转出边界、独立备份、实际派生路径和临时回传清理流程。
+2026.12.27
+- 本地带预览运行 78 项库测试、12 项核心测试均通过，另有 9 项按原设置忽略。无预览运行界面回归也通过，Clippy 全目标严格检查和版本脚本 4 项测试通过。iOS 模拟器探针增加窗口左缘手势挂接、短滑取消与完成回调检查，随 Duo 七个状态检查草稿及搜索保留。

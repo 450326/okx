@@ -26,8 +26,41 @@ fn edit(text: &mut String, key: &str, integer: bool) {
     }
 }
 
+#[cfg(target_os = "ios")]
+fn install_edge_back(ui: &MainWindow) {
+    thread_local! {
+        static WINDOW: std::cell::RefCell<Option<slint::Weak<MainWindow>>> = const { std::cell::RefCell::new(None) };
+    }
+    extern "C" fn back(navigate: i32) {
+        WINDOW.with(|window| {
+            if let Some(ui) = window.borrow().as_ref().and_then(|w| w.upgrade()) {
+                if navigate != 0 {
+                    ui.invoke_navigate_back();
+                } else {
+                    ui.invoke_suspend_wallet();
+                }
+            }
+        });
+    }
+    extern "C" {
+        fn okx_install_back(handler: extern "C" fn(i32));
+    }
+    WINDOW.with(|w| *w.borrow_mut() = Some(ui.as_weak()));
+    // UIKit delivers gesture callbacks on the Slint UI thread.
+    unsafe { okx_install_back(back) };
+}
+
 pub fn setup(ui: &MainWindow) {
+    #[cfg(target_os = "ios")]
+    install_edge_back(ui);
+    #[cfg(target_os = "android")]
+    ui.on_wallet_privacy(crate::remote::scanner::protect_wallet);
     let keyboard = ui.global::<Editing>();
+    keyboard.on_pop(|s| {
+        let mut text = s.to_string();
+        text.pop();
+        text.into()
+    });
     keyboard.set_use_pad(cfg!(any(target_os = "ios", target_os = "android")));
     let w = ui.as_weak();
     keyboard.on_number(move |field, value| {

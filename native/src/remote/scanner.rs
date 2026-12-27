@@ -66,6 +66,17 @@ mod platform {
     use super::*;
     use jni::{objects::JByteArray, JavaVM};
 
+    pub(crate) fn protect_wallet(secure: bool) {
+        let _ = call(if secure {
+            "protectWallet"
+        } else {
+            "unprotectWallet"
+        });
+    }
+    pub(crate) fn take_wallet_pause() -> bool {
+        call("takeWalletPause").is_ok_and(|v| !v.is_empty())
+    }
+
     pub(super) fn back() -> bool {
         call("takeBack").is_ok_and(|v| !v.is_empty())
     }
@@ -76,7 +87,7 @@ mod platform {
         let mut env = vm.attach_current_thread()?;
         let activity = crate::activity()?;
         let result: jni::errors::Result<Vec<u8>> = env.with_local_frame(8, |env| {
-            if method == "takeBack" {
+            if matches!(method, "takeBack" | "takeWalletPause") {
                 return Ok(
                     if env
                         .call_method(activity.as_obj(), method, "()Z", &[])?
@@ -155,3 +166,6 @@ mod platform {
 pub(crate) fn take_back() -> bool {
     platform::back()
 }
+
+#[cfg(target_os = "android")]
+pub(crate) use platform::{protect_wallet, take_wallet_pause};

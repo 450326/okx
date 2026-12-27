@@ -25,7 +25,7 @@ capture() {
     if ! hinge --json posture >"$work/pose.json"; then continue; fi
     if ! cp "$probe/frame.json" "$work/ui.json"; then continue; fi
     if ! jq -e --argjson previous "$previous" --argjson page "$page" \
-      '.serial > $previous and .page == $page and .local and .searchPreserved and
+      '.serial > $previous and .page == $page and .local and .searchPreserved and .edgeBack and
       ($page == 0 or (.draftPreserved and .chart))' "$work/ui.json" >/dev/null; then
       cat "$work/ui.json"
       continue

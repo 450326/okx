@@ -30,7 +30,23 @@ impl Probe {
         self.serial.set(serial);
         let window = ui.window();
         let size = window.size().to_logical(window.scale_factor());
+        #[cfg(all(target_os = "ios", target_abi = "sim"))]
+        let back = {
+            extern "C" {
+                fn okx_probe_edge_back(complete: i32) -> i32;
+            }
+            // Only the simulator probe opens this inert overlay. Exercise a
+            // cancelled and a completed edge pan without re-entering the draft.
+            ui.set_show_sort(true);
+            let short = unsafe { okx_probe_edge_back(0) } == 1 && ui.get_show_sort();
+            let full = unsafe { okx_probe_edge_back(1) } == 1 && !ui.get_show_sort();
+            ui.set_show_sort(false);
+            short && full
+        };
+        #[cfg(not(all(target_os = "ios", target_abi = "sim")))]
+        let back = false;
         let state = serde_json::json!({
+            "edgeBack":back,
             "pid": std::process::id(),
             "serial": serial,
             "width":size.width, "height":size.height, "scale":window.scale_factor(),

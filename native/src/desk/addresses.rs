@@ -1,3 +1,4 @@
+mod multi;
 use super::{model, MainWindow, Row, Store};
 use crate::chain::networks::{network_by_id, Entry, Network, NETWORKS, TESTNETS};
 use anyhow::{bail, ensure, Context, Result};
@@ -17,6 +18,7 @@ pub(super) struct Panel {
     main: Book,
     tests: Book,
     testing: bool,
+    session: multi::Session,
     lookup: super::chain::Job<crate::chain::portfolio::Summary>,
     choice: Option<&'static Network>,
     selected: Option<usize>,
@@ -91,7 +93,8 @@ impl Panel {
             self.main.save(store, KEY, entries)
         }
     }
-    pub(super) fn pump(&mut self, ui: &MainWindow) {
+    pub(super) fn pump(&mut self, ui: &MainWindow, store: &Store) {
+        self.pump_flow(ui, store);
         if let Some(result) = super::chain::poll(&mut self.lookup) {
             ui.set_watch_busy(false);
             match result {
@@ -203,8 +206,23 @@ impl Panel {
         Ok(())
     }
     pub(super) fn action(&mut self, ui: &MainWindow, store: &Store, op: &str, arg: &str) {
+        if ui.get_wallet_flow() != 0 || matches!(op, "multi" | "external-create") {
+            if let Err(e) = self.flow_action(ui, store, op, arg) {
+                if ui.get_wallet_flow() != 0 {
+                    ui.set_wallet_note(e.to_string().into());
+                } else {
+                    ui.set_watch_note(e.to_string().into());
+                }
+            }
+            return;
+        }
         if let Err(e) = self.act(ui, store, op, arg) {
             ui.set_watch_note(e.to_string().into());
+        }
+        if ui.get_watch_page() == 1 {
+            ui.set_multi_exists(
+                crate::chain::multi::saved(store, self.testing).map_or(true, |v| v.is_some()),
+            );
         }
     }
     fn act(&mut self, ui: &MainWindow, store: &Store, op: &str, arg: &str) -> Result<()> {
@@ -331,4 +349,153 @@ fn parse_price(ui: &MainWindow) -> Result<Option<super::D>> {
     Ok(Some(
         super::D::from_str_exact(text).context("请为自定义测试代币填写正数参考价")?,
     ))
+}
+
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
+pub(super) fn exercise(
+    ui: &MainWindow,
+    store: &Store,
+    tap: &impl Fn(f32, f32),
+    snap: &impl Fn(&str),
+) {
+    use slint::{ComponentHandle, LogicalSize, Model};
+    use std::time::{Duration, Instant};
+    let mut panel = Panel::init(store);
+    // Keep the test account and its addresses away from all balance services.
+    let finish = |panel: &mut Panel| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while ui.get_wallet_busy() {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(12));
+            panel.pump(ui, store);
+        }
+    };
+    panel.action(ui, store, "open", "");
+    ui.set_desktop(false);
+    ui.set_light(false);
+    ui.window().set_size(LogicalSize::new(390., 844.));
+    snap("multi-home");
+    panel.action(ui, store, "multi", "");
+    assert_eq!(ui.get_wallet_flow(), 1);
+    assert!(!ui.get_multi_exists());
+    for (w, h) in [(320., 568.), (390., 844.), (951., 669.), (1366., 768.)] {
+        ui.window().set_size(LogicalSize::new(w, h));
+        ui.set_desktop(w > 1000.);
+        snap("multi-create");
+    }
+    ui.set_desktop(false);
+    ui.window().set_size(LogicalSize::new(390., 844.));
+    // Tap the actual buttons. Compare only artificial input rendered in memory.
+    slint::platform::update_timers_and_animations();
+    let _ = ui.window().take_snapshot().unwrap();
+    tap(334., 324.); // ABC
+    assert_eq!(ui.global::<crate::Editing>().get_letters(), 1);
+    snap("multi-keyboard");
+    tap(42., 414.); // q
+    tap(130., 545.); // Aa
+    tap(42., 414.);
+    tap(42., 370.);
+    tap(56., 545.); // symbols
+    tap(42., 414.);
+    assert_eq!(ui.get_wallet_pass(), "qQ1!");
+    tap(202., 545.); // delete
+    assert_eq!(ui.get_wallet_pass(), "qQ1");
+    let sample = |y: usize| {
+        let buf = ui.window().take_snapshot().unwrap();
+        buf.as_bytes()
+            .chunks_exact(buf.width() as usize * 4)
+            .skip(y)
+            .take(35)
+            .flat_map(|row| row[31 * 4..161 * 4].iter().copied())
+            .collect::<Vec<_>>()
+    };
+    let masked = sample(306);
+    tap(282., 324.);
+    assert!(masked != sample(306));
+    tap(282., 324.);
+    assert!(masked == sample(306));
+    ui.invoke_navigate_back();
+    slint::platform::update_timers_and_animations();
+    let _ = ui.window().take_snapshot().unwrap();
+    tap(334., 379.);
+    assert_eq!(ui.global::<crate::Editing>().get_letters(), 2);
+    tap(42., 471.);
+    assert_eq!(ui.get_wallet_repeat(), "q");
+    assert_eq!(ui.get_wallet_pass(), "qQ1");
+    let second = sample(362);
+    tap(282., 379.);
+    assert!(second != sample(362) && masked == sample(306));
+    ui.invoke_navigate_back();
+    assert_eq!(ui.global::<crate::Editing>().get_letters(), 0);
+    assert_eq!(ui.get_wallet_flow(), 1);
+    let example = "ExampleAlpha12!";
+    ui.set_wallet_pass(example.into());
+    ui.set_wallet_repeat("different-phrase".into());
+    panel.action(ui, store, "submit", "");
+    assert!(!ui.get_wallet_note().is_empty());
+    assert!(ui.get_wallet_pass().is_empty() && ui.get_wallet_repeat().is_empty());
+    assert!(!ui.get_wallet_busy());
+    ui.set_wallet_pass(example.into());
+    ui.set_wallet_repeat(example.into());
+    panel.action(ui, store, "submit", "");
+    finish(&mut panel);
+    assert_eq!(ui.get_wallet_flow(), 4);
+    let encrypted = ui.get_wallet_code();
+    assert!(encrypted.starts_with("OKXM1-") && !encrypted.contains(example));
+    assert!(panel.entries().is_empty());
+    panel.action(ui, store, "reveal", "");
+    assert_eq!(ui.get_wallet_flow(), 5);
+    assert!(ui.get_wallet_code().is_empty());
+    ui.set_wallet_pass(example.into());
+    panel.action(ui, store, "submit", "");
+    finish(&mut panel);
+    assert_eq!(ui.get_wallet_flow(), 6);
+    assert_eq!(ui.get_wallet_code().split_whitespace().count(), 12);
+    panel.action(ui, store, "lock", "");
+    assert!(ui.get_wallet_code().is_empty());
+    assert_eq!(ui.get_wallet_flow(), 0);
+    panel.action(ui, store, "multi", "");
+    assert!(ui.get_multi_exists());
+    ui.set_wallet_pass(example.into());
+    panel.action(ui, store, "submit", "");
+    finish(&mut panel);
+    assert_eq!(ui.get_wallet_flow(), 3);
+    assert_eq!(ui.get_watch_rows().row_count(), 21);
+    panel.action(ui, store, "backup", "");
+    assert!(ui.get_wallet_code() == encrypted);
+    panel.action(ui, store, "confirm-backup", "");
+    panel.action(ui, store, "choose", "eth");
+    assert_eq!(ui.get_wallet_flow(), 8);
+    assert!(panel.entries().is_empty() && ui.get_watch_address().starts_with("0x"));
+    panel.action(ui, store, "enable", "");
+    assert_eq!(ui.get_watch_page(), 4);
+    assert_eq!(panel.entries().len(), 1);
+    assert!(ui.get_watch_qr().size().width > 0);
+    panel.action(ui, store, "back", "");
+    panel.action(ui, store, "view", "0");
+    panel.action(ui, store, "remove", "");
+    panel.action(ui, store, "confirm", "");
+    assert!(panel.entries().is_empty() && ui.get_multi_exists());
+    panel.action(ui, store, "environment", "test");
+    panel.action(ui, store, "multi", "");
+    assert!(!ui.get_multi_exists() && ui.get_watch_test());
+    panel.action(ui, store, "restore", "");
+    ui.set_wallet_pass(example.into());
+    ui.set_wallet_code(encrypted);
+    panel.action(ui, store, "submit", "");
+    finish(&mut panel);
+    assert!(ui.get_wallet_note().contains("网络不匹配"));
+    panel.action(ui, store, "back", "");
+    panel.action(ui, store, "back", "");
+    panel.action(ui, store, "external-create", "");
+    assert_eq!(ui.get_wallet_flow(), 7);
+    snap("multi-external");
+    panel.action(ui, store, "add", "");
+    assert_eq!(ui.get_watch_page(), 2);
+    panel.action(ui, store, "back", "");
+    panel.action(ui, store, "back", "");
+    assert_eq!(ui.get_watch_page(), 0);
+    assert_eq!(ui.get_wallet_flow(), 0);
+    assert!(ui.get_wallet_code().is_empty() && ui.get_wallet_pass().is_empty());
+    ui.window().set_size(LogicalSize::new(951., 669.));
 }

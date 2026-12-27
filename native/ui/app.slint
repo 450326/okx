@@ -2,7 +2,7 @@ import { PersonalGuide, PersonalPanel, PersonalInfo } from "personal.slint";
 export { PersonalInfo }
 import { ChainPanel, ChainRow, ChainInfo } from "chain.slint";
 export { ChainRow, ChainInfo }
-import { WalletSheet, FundsPanel, FundsCard, WatchPanel, AssetOverview, AssetToggle } from "wallet.slint";
+import { WalletSheet, MultiWallet, FundsPanel, FundsCard, WatchPanel, AssetOverview, AssetToggle } from "wallet.slint";
 import { ScrollView, ListView } from "std-widgets.slint";
 
 import "fonts/TradeSans-Regular.ttf";
@@ -11,6 +11,8 @@ import "fonts/TradeSans-Bold.ttf";
 import { Editing, Row, Colors, Locale, Label, Caption, Btn, Field } from "controls.slint";
 import { OrderFields, SideEstimate, TicketEstimate } from "ticket.slint";
 export { Editing, Row, Colors, Locale, SideEstimate, TicketEstimate }
+import { SettingsPage, SettingsMenu } from "settings.slint";
+export { SettingsPage }
 import { DesktopNav, AccountGrid, DepthBook } from "desktop.slint";
 
 export struct ContentText {
@@ -154,7 +156,19 @@ export component MainWindow inherits Window {
     in-out property <bool> watch-rpc-available;
     in-out property <image> watch-qr;
     in-out property <[Row]> watch-rows;
+    in-out property <int> wallet-flow;
+    in-out property <bool> multi-exists;
     in-out property <int> wallet-page;
+    callback wallet-privacy(bool);
+    property <bool> wallet-sensitive: root.wallet-flow>0 || root.wallet-page>0;
+    changed wallet-sensitive => { root.wallet-privacy(root.wallet-sensitive); }
+    public function suspend-wallet() {
+        Editing.finish();
+        if root.wallet-flow>0 { root.action("watch-lock",""); }
+        if root.wallet-page>1 { root.action("wallet-back",""); }
+    }
+    changed wallet-flow => { Editing.finish(); }
+    changed wallet-page => { Editing.finish(); }
     in-out property <string> wallet-pass;
     in-out property <string> wallet-repeat;
     in-out property <string> wallet-code;
@@ -177,7 +191,7 @@ export component MainWindow inherits Window {
     in-out property <string> history-details;
     public function navigate-back() {
         if root.pad-target != "" { root.pad-key("cancel"); }
-        else if root.editing-text { Editing.finish(); }
+        else if root.editing-text || Editing.letters!=0 { Editing.finish(); }
         else if root.unit-picker { root.unit-picker = false; }
         else if root.show-license { root.show-license = false; }
         else if root.show-sort { root.show-sort = false; }
@@ -198,6 +212,7 @@ export component MainWindow inherits Window {
         else if root.ai-open { root.action("ai-close", ""); }
         else if root.show-archives { root.action("dismiss", ""); }
         else if root.page == 4 && root.panel != 0 { root.action("close-center", ""); }
+        else if root.page == 4 && root.settings-page != SettingsPage.overview { root.open-settings(SettingsPage.overview); }
         else if root.page == 1 && root.show-indicators { root.show-indicators = false; }
         else if root.page == 1 && root.chart-expanded { root.chart-expanded = false; }
         else if root.page != 0 { root.action("page", "0"); }
@@ -221,6 +236,14 @@ export component MainWindow inherits Window {
     in property <[string]> axis-labels;
     in property <[string]> axis-times;
     in-out property <int> page;
+    in-out property <SettingsPage> settings-page;
+    public function open-settings(target: SettingsPage) {
+        Editing.finish();
+        if root.settings-page != target || target==SettingsPage.overview {
+            root.action("close-center","");
+            root.settings-page=target;
+        }
+    }
     in-out property <int> source;
     in-out property <int> tab;
     in-out property <int> mode;
@@ -451,14 +474,14 @@ export component MainWindow inherits Window {
     navigation := FocusScope {
         width: 100%; height: 100%;
         capture-key-pressed(event) => {
-            if event.text == Key.Back || event.text == Key.Escape {
+            if event.text == Key.Back || event.text == Key.Escape || (root.desktop && event.modifiers.alt && event.text == Key.LeftArrow && !root.editing-text) {
                 if !event.repeat { root.navigate-back(); }
                 return accept;
             }
             return reject;
         }
         capture-key-released(event) => {
-            if event.text == Key.Back || event.text == Key.Escape { return accept; }
+            if event.text == Key.Back || event.text == Key.Escape || (root.desktop && event.modifiers.alt && event.text == Key.LeftArrow && !root.editing-text) { return accept; }
             return reject;
         }
     if root.desktop: DesktopNav {
@@ -908,241 +931,279 @@ export component MainWindow inherits Window {
                     }
                 }
             }
-            if root.page==4: ScrollView {
-                vertical-stretch: 1;
-                content-height: settings.height;
-                settings := Rectangle {
-                    property <bool> split: root.desktop && pane.width>=755px;
-                    property <length> settings-gap: self.split ? 36px : 0px;
-                    property <length> panel-size: self.split ? (self.width - self.settings-gap)/2 : self.width;
-                    width: root.desktop ? min(pane.width - 24px,1340px) : pane.width;
-                    x: (pane.width - self.width)/2;
-                    height: max(storage.y + storage.height, account.y + account.height) + 10px;
-                    if settings.split: Rectangle { x:settings.width/2; width:1px; background:Colors.line; }
-                    prefs := VerticalLayout {
-                        x:0px; y:0px; width:settings.panel-size; height:self.preferred-height;
-                        spacing: 10px;
-                        if settings.split: Label {caption:"偏好设置"; font-size:17px; font-weight:700; height:38px;}
-                        Label {caption:"语言"; font-weight:700; height:25px;}
+            if root.page==4: settings := Rectangle {
+                vertical-stretch:1;
+                property <bool> split: root.wide;
+                property <length> menu-width: !self.split ? self.width : root.desktop ? clamp(self.width*0.31,286px,374px) : root.left-col;
+                property <SettingsPage> current: self.split && root.settings-page==SettingsPage.overview ? SettingsPage.account : root.settings-page;
+                if settings.split || root.settings-page==SettingsPage.overview: SettingsMenu {
+                    width:settings.menu-width; x:0px;
+                    selected:settings.current; account:root.scope; unit:root.unit; version:root.app-version;
+                    language:["中文","English","日本語","한국어"][root.language];
+                    remote:root.rc-active; synced:root.personal-info.active; news:root.news-enabled; update:root.update-version!="";
+                    action(key,arg)=>{root.action(key,arg);}
+                    select(target)=>{root.open-settings(target);}
+                }
+                if settings.current!=SettingsPage.overview: detail-pane := Rectangle {
+                    x:settings.split ? settings.menu-width + root.gap : 0px;
+                    width:settings.width - self.x;
+                    background:settings.split ? Colors.panel : transparent;
+                    border-radius:14px;
+                    property <length> margin: settings.split && self.width>400px ? 18px : 0px;
+                    VerticalLayout {
+                        padding:detail-pane.margin;spacing:12px;
                         HorizontalLayout {
-                            height: 40px; spacing:4px;
-                            for language[i] in ["中文","English","日本語","한국어"]: Btn {
-                                title: language; active: i == root.language;
-                                hit => {root.action("language", i);}
+                            height:42px;spacing:10px;
+                            if !settings.split: Btn {width:64px;title:"返回";hit=>{root.open-settings(SettingsPage.overview);}}
+                            Label {font-size:17px;font-weight:700;caption:
+                                settings.current==SettingsPage.account ? "数据与交易模式" :
+                                settings.current==SettingsPage.appearance ? "语言与外观" :
+                                settings.current==SettingsPage.assets ? "资产显示" :
+                                settings.current==SettingsPage.news ? "新闻来源" :
+                                settings.current==SettingsPage.storage ? "备份与帮助" : "软件更新";}
+                        }
+                        if settings.current==SettingsPage.account: ScrollView {
+                            horizontal-scrollbar-policy:always-off;
+                            VerticalLayout {
+                                alignment:start;spacing:12px;padding-right:5px;padding-bottom:12px;
+                                Btn { height:44px; title: root.mode==0 ? (root.personal-info.active ? root.scope : "本地模拟 · 已启用") : root.mode==1 ? "退出服务器账户" : "退出当前会话，回到本地模拟"; active: root.mode==0; hit=>{root.action("local","");} }
+                                if root.mode==0: VerticalLayout {
+                                    spacing: 8px;
+                                    HorizontalLayout {
+                                        height: 40px; spacing: 4px;
+                                        for title[i] in ["服务器","OKX 模拟","OKX 实盘"]: Btn {title:title; active:root.login-mode==i+1; danger:i==2;blocked:root.busy;hit=>{root.action("login-mode",i+1);}}
+                                    }
+                                    if root.login-mode==1: VerticalLayout {
+                                        spacing:6px;
+                                        Field {value<=>root.host;hint:"https://api.example.com/api/v1";}
+                                        HorizontalLayout {height:34px;spacing:4px;
+                                            Btn {title:"测试连接";blocked:root.busy;hit=>{root.action("test-host","");}}
+                                            Btn {title:"清空地址";bare:true;blocked:root.busy;hit=>{root.action("clear-host","");}}
+                                            Btn {title:"游客登录";blocked:root.busy;hit=>{root.action("guest","");}}
+                                        }
+                                        HorizontalLayout {height:34px;spacing:3px;
+                                            for op[i] in ["登录","注册","验证邮箱"]: Btn {title:op;active:root.auth-step==i;blocked:root.busy;hit=>{root.action("auth-step",i);}}
+                                        }
+                                        HorizontalLayout {height:34px;spacing:3px;
+                                            for op[i] in ["找回密码","重置密码"]: Btn {title:op;active:root.auth-step==i+3;bare:true;blocked:root.busy;hit=>{root.action("auth-step",i+3);}}
+                                        }
+                                    }
+                                    if root.auth-step!=2 && root.auth-step!=4: Field {value<=>root.login;hint:root.login-mode==1 ? "邮箱" : "API Key"; secret:root.login-mode!=1;}
+                                    if root.auth-step!=2 && root.auth-step!=3: Field {value<=>root.secret;hint:root.login-mode!=1 ? "Secret" : root.auth-step==4 ? "新密码" : "密码"; secret:true;}
+                                    if root.auth-step==0 || root.auth-step==2 || root.auth-step==4: Field {value<=>root.code;hint:root.login-mode!=1 ? "Passphrase" : root.auth-step==0 ? "两步验证码（可选）" : "邮件中的令牌或链接"; secret:true;}
+                                    Caption {height:self.preferred-height + 5px;wrap:word-wrap;caption:root.login-mode==1 ? "仅连接你信任的服务器。登录信息只在本次会话中使用。" : "密钥只用于本机签名，退出后清除。请勿启用提现权限。交易仅支持 OKX 单向持仓。"; }
+                                    Btn {height:43px;blocked:root.busy; title:root.busy ? "连接中…" : root.login-mode==3 ? "连接实盘账户" : ["连接账户","注册","验证邮箱","发送重置邮件","重置密码"][root.auth-step]; primary:true;danger:root.login-mode==3;hit=>{root.action(root.auth-step==0 ? "connect" : "submit-form","");}}
+                                }
+                                if root.mode==1: VerticalLayout {
+                                    spacing:8px;
+                                    Caption {height:20px;literal:true;caption:root.host;}
+                                    HorizontalLayout {height:40px;spacing:4px;
+                                        Btn {title:"账户安全";active:root.panel==4;blocked:root.busy;hit=>{root.action("profile","");}}
+                                        Btn {title:root.unread<0 ? "通知" : "未读  " + root.unread;active:root.panel==1;blocked:root.busy;hit=>{root.action("inbox","");}}
+                                    }
+                                    HorizontalLayout {height:40px;spacing:4px;
+                                        Btn {title:"资金流水";active:root.panel==2;blocked:root.busy;hit=>{root.action("ledger","");}}
+                                        Btn {title:"风险事件";active:root.panel==3;blocked:root.busy;hit=>{root.action("events","");}}
+                                    }
+                                    if root.panel!=0: HorizontalLayout {height:35px;spacing:5px;
+                                        if root.panel==1: Btn {title:"全部已读";blocked:root.busy || root.unread==0;hit=>{root.action("read-all","");}}
+                                        Btn {title:"收起";bare:true;hit=>{root.action("close-center","");}}
+                                    }
+                                    if root.panel==4: VerticalLayout {
+                                        spacing:7px;
+                                        Label {height:24px;literal:true;caption:root.profile;font-weight:700;}
+                                        Caption {height:24px;caption:root.guest ? "游客账户" : root.verified ? "邮箱已验证" : "邮箱未验证";}
+                                        if !root.guest && !root.verified: Btn {height:40px;title:"重发验证邮件";blocked:root.busy;hit=>{root.action("resend","");}}
+                                        if !root.guest && !root.two-factor && root.setup-secret=="": Btn {height:40px;title:"设置两步验证";blocked:root.busy;hit=>{root.action("setup","");}}
+                                        if root.setup-secret!="": VerticalLayout {
+                                            Caption {height:46px;wrap:word-wrap;caption:"在验证器中手动输入密钥。两分钟后隐藏，请勿分享。";}
+                                            Label {height:60px;wrap:char-wrap;literal:true;caption:root.setup-secret;color:Colors.accent;}
+                                        }
+                                        if !root.guest && (root.two-factor || root.setup-secret!=""): VerticalLayout {
+                                            spacing:7px;
+                                            Field {value<=>root.code;secret:true;hint:"动态验证码";}
+                                            Btn {height:42px;title:root.two-factor ? "停用两步验证" : "启用两步验证";danger:root.two-factor;blocked:root.busy;hit=>{root.action(root.two-factor ? "disable" : "enable","");}}
+                                        }
+                                    }
+                                    if root.panel>0 && root.panel<4: VerticalLayout {
+                                        spacing:8px;
+                                        if root.records.length==0: Caption {height:36px;caption:"暂无记录";}
+                                        for rec in root.records: VerticalLayout {
+                                            spacing:3px;
+                                            Rectangle {height:1px;background:Colors.line;}
+                                            Label {caption:rec.name;literal:root.panel==1;font-weight:700;wrap:word-wrap;min-height:24px;}
+                                            Caption {caption:rec.meta;literal:true;height:20px;}
+                                            Label {caption:rec.detail;literal:root.panel==1;wrap:word-wrap;min-height:24px;}
+                                            HorizontalLayout {height:35px;spacing:4px;
+                                                Caption {caption:rec.value;literal:true;color:rec.up ? Colors.accent : Colors.dim;}
+                                                if rec.up: Btn {title:"标为已读";width:110px;blocked:root.busy;hit=>{root.action("read",rec.key);}}
+                                            }
+                                        }
+                                    }
+                                    if root.panel==0: Btn {height:41px;title:"重置服务器模拟盘";danger:true;blocked:root.busy;hit=>{root.action("server-reset","");}}
+                                }
                             }
                         }
-                        HorizontalLayout {
-                            height:36px;spacing:4px;
-                            Label {caption:"权益显示";font-weight:700;}
-                            for unit[i] in ["USDT","USD","CNY"]: Btn {title:unit;active:i==root.currency;hit=>{root.action("currency",i);}}
-                        }
-                        if root.rate-hint!="": Caption {height:22px;caption:root.rate-hint;}
-                        if root.currency==2: Caption {height:28px;caption:"ExchangeRate-API · " + Locale.translate("仅供显示，交易仍以 USDT 计价",root.language);wrap:word-wrap;}
-                        AssetToggle {
-                            title:"首页汇总全部资产";checked:root.home-all;
-                            hint:"合计本地模拟、已连接账户与主网钱包。仅影响展示，不改变下单可用额。";
-                            toggle=>{root.action("home-all","");}
-                        }
-                        AssetToggle {
-                            title:"显示测试币余额";checked:root.show-test;
-                            hint:"显示测试网数量和参考价。开启首页汇总时计入全部资产，不计入实盘资金。";
-                            toggle=>{root.action("show-test","");}
-                        }
-                        Btn {height:40px;title:"AI 分析与模型配置";active:true;hit=>{root.action("ai-open","1");}}
-                        Btn {height:42px;title:"本地账号与同步";active:root.personal-info.active;hit=>{root.action("personal","open");}}
-                        Btn {height:40px;title:"远程控制";active:root.rc-active;hit=>{root.action("rc-open","");}}
-                        Rectangle {
-                            border-radius:12px; background:Colors.card; border-color:Colors.line; border-width:1px;
-                            height: update-box.preferred-height;
-                            update-box := VerticalLayout {
-                                padding:12px; spacing:8px;
+                        if settings.current==SettingsPage.appearance: ScrollView {
+                            horizontal-scrollbar-policy:always-off;
+                            VerticalLayout {
+                                alignment:start;spacing:12px;padding-right:5px;padding-bottom:12px;
+                                Label {caption:"语言"; font-weight:700; height:25px;}
                                 HorizontalLayout {
-                                    height:42px; spacing:6px;
-                                    VerticalLayout {
-                                        Label {caption:"软件更新";font-size:15px;font-weight:700;}
-                                        Caption {literal:true;caption:"OKX AI Agent  "+root.app-version;}
-                                    }
-                                    Btn {width: min(118px, parent.width * 0.46); height:38px;
-                                        active:true;
-                                        title:root.update-running || root.content-running ? "取消" : root.update-version=="" ? "检查更新" : "重新检查";
-                                        hit=>{root.action(root.update-running || root.content-running ? "update-cancel" : "update-check","");}
+                                    height: 40px; spacing:4px;
+                                    for language[i] in ["中文","English","日本語","한국어"]: Btn {
+                                        title: language; active: i == root.language;
+                                        hit => {root.action("language", i);}
                                     }
                                 }
+                                Btn {height:44px;title:root.light ? "切换为深色外观" : "切换为浅色外观";hit=>{root.action("theme","");}}
+                                if root.themes.length>0: VerticalLayout {
+                                    spacing:5px;
+                                    Label {height:23px;font-weight:700;caption:"强调色";}
+                                    HorizontalLayout {height:36px;spacing:5px;
+                                        Btn {title:"默认";active:root.theme-id=="";size:12px;hit=>{root.action("accent","");}}
+                                        for item in root.themes:Btn {title:item.name;active:root.theme-id==item.key;size:12px;
+                                            hit=>{root.action("accent",item.key);}}
+                                    }
+                                }
+                            }
+                        }
+                        if settings.current==SettingsPage.assets: ScrollView {
+                            horizontal-scrollbar-policy:always-off;
+                            VerticalLayout {
+                                alignment:start;spacing:12px;padding-right:5px;padding-bottom:12px;
                                 HorizontalLayout {
-                                    height:36px; spacing:6px;
-                                    Btn {title:root.auto-check ? "自动检查 · 开" : "自动检查 · 关"; size:12px; active:root.auto-check;
-                                        hit=>{root.action("update-auto","");}}
-                                    Btn {title:root.auto-check && root.auto-download ? "自动下载 · 开" : "自动下载 · 关"; size:12px; blocked:!root.auto-check; active:root.auto-check && root.auto-download;
-                                        hit=>{root.action("update-auto-download","");}}
+                                    height:36px;spacing:4px;
+                                    Label {caption:"权益显示";font-weight:700;}
+                                    for unit[i] in ["USDT","USD","CNY"]: Btn {title:unit;active:i==root.currency;hit=>{root.action("currency",i);}}
                                 }
-                                if root.auto-check: Caption {
-                                    caption:root.auto-download ? "自动下载可能使用移动流量，安装前仍会征求确认。" : "启动后及每 6 小时检查，内容更新无需重启。";
-                                    wrap:word-wrap; height:self.preferred-height + 3px;
+                                if root.rate-hint!="": Caption {height:22px;caption:root.rate-hint;}
+                                if root.currency==2: Caption {height:28px;caption:"ExchangeRate-API · " + Locale.translate("仅供显示，交易仍以 USDT 计价",root.language);wrap:word-wrap;}
+                                AssetToggle {
+                                    title:"首页汇总全部资产";checked:root.home-all;
+                                    hint:"合计本地模拟、已连接账户与主网钱包。仅影响展示，不改变下单可用额。";
+                                    toggle=>{root.action("home-all","");}
                                 }
+                                AssetToggle {
+                                    title:"显示测试币余额";checked:root.show-test;
+                                    hint:"显示测试网数量和参考价。开启首页汇总时计入全部资产，不计入实盘资金。";
+                                    toggle=>{root.action("show-test","");}
+                                }
+                            }
+                        }
+                        if settings.current==SettingsPage.news: ScrollView {
+                            horizontal-scrollbar-policy:always-off;
+                            VerticalLayout {
+                                alignment:start;spacing:12px;padding-right:5px;padding-bottom:12px;
+                                Label {height:25px;caption:"新闻 API";font-weight:700;}
+                                HorizontalLayout {height:38px;spacing:5px;
+                                    Btn {title:root.news-enabled ? "Yahoo Finance RSS · 已启用" : "新闻 API · 已关闭"; active:root.news-enabled; hit=>{root.action("news-toggle","");}}
+                                    Btn {width:68px;title:"刷新";hit=>{root.action("news-refresh","");}}
+                                }
+                                Caption {height:self.preferred-height + 5px;wrap:word-wrap;caption:"免费、无需 API Key。按当前交易对读取 Yahoo Finance RSS，结果为空时回退 Google News RSS。AI 分析与自动交易可读取新闻标题和摘要。";}
+                            }
+                        }
+                        if settings.current==SettingsPage.storage: ScrollView {
+                            horizontal-scrollbar-policy:always-off;
+                            VerticalLayout {
+                                alignment:start;spacing:12px;padding-right:5px;padding-bottom:12px;
+                                Label {height: 34px; caption:"本地数据";font-weight:700;}
+                                Caption {height: 22px; caption: root.backup;}
+                                HorizontalLayout {
+                                    height: 41px; spacing: 6px;
+                                    Btn {title:"立即备份";hit=>{root.action("backup","");}}
+                                    Btn {title:"恢复备份";hit=>{root.action("snapshots","");}}
+                                    Btn {title:"重置模拟盘";danger:true;hit=>{root.action("reset","");}}
+                                }
+                                if root.guides.length>0: VerticalLayout {
+                                    spacing:6px;
+                                    Btn {height:38px;title:root.words.guides+(root.show-guides ? "  −" : "  +");active:root.show-guides;hit=>{root.show-guides=!root.show-guides;}}
+                                    if root.show-guides: VerticalLayout {
+                                        spacing:10px;
+                                        for entry in root.guides: VerticalLayout {
+                                            spacing:4px;
+                                            Label {caption:entry.name;font-weight:700;literal:true;wrap:word-wrap;height:self.preferred-height+2px;}
+                                            Caption {caption:entry.detail;literal:true;wrap:word-wrap;height:self.preferred-height+2px;}
+                                        }
+                                    }
+                                }
+                                Btn {height:40px;title:"字体许可";bare:true;hit=>{root.show-license=true;}}
+                                Caption {height:self.preferred-height + 5px;wrap:word-wrap;caption:"OKX AI Agent  " + root.app-version + "    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
+                            }
+                        }
+                        if settings.current==SettingsPage.updates: ScrollView {
+                            horizontal-scrollbar-policy:always-off;
+                            VerticalLayout {
+                                alignment:start;spacing:12px;padding-right:5px;padding-bottom:12px;
                                 Rectangle {
-                                    height: content-box.preferred-height;
-                                    background:Colors.bg;border-radius:8px;
-                                    content-box := VerticalLayout {
-                                        padding:9px;spacing:4px;
-                                        HorizontalLayout {height:21px; spacing:5px;
-                                            Label {caption:"内容热更新";font-weight:700;}
-                                            Caption {caption:"v"+root.content-revision;literal:true;color:Colors.accent;horizontal-alignment:right;}
+                                    border-radius:12px; background:Colors.card; border-color:Colors.line; border-width:1px;
+                                    height: update-box.preferred-height;
+                                    update-box := VerticalLayout {
+                                        padding:12px; spacing:8px;
+                                        HorizontalLayout {
+                                            height:42px; spacing:6px;
+                                            VerticalLayout {
+                                                Label {caption:"软件更新";font-size:15px;font-weight:700;}
+                                                Caption {literal:true;caption:"OKX AI Agent  "+root.app-version;}
+                                            }
+                                            Btn {width: min(118px, detail-pane.width * 0.38); height:38px;
+                                                active:true;
+                                                title:root.update-running || root.content-running ? "取消" : root.update-version=="" ? "检查更新" : "重新检查";
+                                                hit=>{root.action(root.update-running || root.content-running ? "update-cancel" : "update-check","");}
+                                            }
                                         }
-                                        Caption {caption:"行情分组、搜索、图表组合、新闻、分析模板、模型列表、配色和帮助"; wrap:word-wrap; height:self.preferred-height+2px;}
-                                        if root.content-running || root.content-failed: Caption {
-                                            caption:root.content-running ? "正在检查内容更新…" : "部分内容更新失败，已保留原版本";
-                                            color:root.content-running ? Colors.dim : Colors.minus; wrap:word-wrap;height:self.preferred-height+2px;
+                                        HorizontalLayout {
+                                            height:36px; spacing:6px;
+                                            Btn {title:root.auto-check ? "自动检查 · 开" : "自动检查 · 关"; size:12px; active:root.auto-check;
+                                                hit=>{root.action("update-auto","");}}
+                                            Btn {title:root.auto-check && root.auto-download ? "自动下载 · 开" : "自动下载 · 关"; size:12px; blocked:!root.auto-check; active:root.auto-check && root.auto-download;
+                                                hit=>{root.action("update-auto-download","");}}
+                                        }
+                                        if root.auto-check: Caption {
+                                            caption:root.auto-download ? "自动下载可能使用移动流量，安装前仍会征求确认。" : "启动后及每 6 小时检查，内容更新无需重启。";
+                                            wrap:word-wrap; height:self.preferred-height + 3px;
+                                        }
+                                        Rectangle {
+                                            height: content-box.preferred-height;
+                                            background:Colors.bg;border-radius:8px;
+                                            content-box := VerticalLayout {
+                                                padding:9px;spacing:4px;
+                                                HorizontalLayout {height:21px; spacing:5px;
+                                                    Label {caption:"内容热更新";font-weight:700;}
+                                                    Caption {caption:"v"+root.content-revision;literal:true;color:Colors.accent;horizontal-alignment:right;}
+                                                }
+                                                Caption {caption:"行情分组、搜索、图表组合、新闻、分析模板、模型列表、配色和帮助"; wrap:word-wrap; height:self.preferred-height+2px;}
+                                                if root.content-running || root.content-failed: Caption {
+                                                    caption:root.content-running ? "正在检查内容更新…" : "部分内容更新失败，已保留原版本";
+                                                    color:root.content-running ? Colors.dim : Colors.minus; wrap:word-wrap;height:self.preferred-height+2px;
+                                                }
+                                            }
+                                        }
+                                        if root.update-status!="": Label {
+                                            caption:root.update-status;wrap:word-wrap;font-size:12px;
+                                            color:root.update-ready && root.update-status=="已通过签名和文件校验" ? Colors.accent : Colors.dim;
+                                            height:self.preferred-height + 3px;
+                                        }
+                                        if root.update-version!="": VerticalLayout {
+                                            spacing:7px;
+                                            Label {height:22px;font-size:14px;font-weight:700;color:Colors.accent;literal:true;caption:"v"+root.update-version;}
+                                            if root.update-notes!="": Caption {wrap:word-wrap;literal:true;caption:root.update-notes;height:self.preferred-height + 3px;}
+                                            if root.update-downloading: HorizontalLayout {
+                                                height:22px; spacing:8px;
+                                                Rectangle {height:6px;y:8px;border-radius:3px;background:Colors.line;
+                                                    Rectangle {x:0px;height:6px;border-radius:3px;background:Colors.accent;width:parent.width * root.update-percent / 100;}
+                                                }
+                                                Caption {width:42px;caption:root.update-percent+"%";horizontal-alignment:right;}
+                                            }
+                                            if !root.update-running && !root.content-running: Btn {height:40px;primary:true;
+                                                title:root.update-ready ? root.update-button : "下载更新";
+                                                hit=>{root.action(root.update-ready ? "update-apply" : "update-download","");}
+                                            }
                                         }
                                     }
                                 }
-                                if root.update-status!="": Label {
-                                    caption:root.update-status;wrap:word-wrap;font-size:12px;
-                                    color:root.update-ready && root.update-status=="已通过签名和文件校验" ? Colors.accent : Colors.dim;
-                                    height:self.preferred-height + 3px;
-                                }
-                                if root.update-version!="": VerticalLayout {
-                                    spacing:7px;
-                                    Label {height:22px;font-size:14px;font-weight:700;color:Colors.accent;literal:true;caption:"v"+root.update-version;}
-                                    if root.update-notes!="": Caption {wrap:word-wrap;literal:true;caption:root.update-notes;height:self.preferred-height + 3px;}
-                                    if root.update-downloading: HorizontalLayout {
-                                        height:22px; spacing:8px;
-                                        Rectangle {height:6px;y:8px;border-radius:3px;background:Colors.line;
-                                            Rectangle {x:0px;height:6px;border-radius:3px;background:Colors.accent;width:parent.width * root.update-percent / 100;}
-                                        }
-                                        Caption {width:42px;caption:root.update-percent+"%";horizontal-alignment:right;}
-                                    }
-                                    if !root.update-running && !root.content-running: Btn {height:40px;primary:true;
-                                        title:root.update-ready ? root.update-button : "下载更新";
-                                        hit=>{root.action(root.update-ready ? "update-apply" : "update-download","");}
-                                    }
-                                }
                             }
                         }
-                        Label {height:25px;caption:"新闻 API";font-weight:700;}
-                        HorizontalLayout {height:38px;spacing:5px;
-                            Btn {title:root.news-enabled ? "Yahoo Finance RSS · 已启用" : "新闻 API · 已关闭"; active:root.news-enabled; hit=>{root.action("news-toggle","");}}
-                            Btn {width:68px;title:"刷新";hit=>{root.action("news-refresh","");}}
-                        }
-                        Caption {height:54px;wrap:word-wrap;caption:"免费、无需 API Key。按当前交易对读取 Yahoo Finance RSS，结果为空时回退 Google News RSS。AI 分析与自动交易可读取新闻标题和摘要。";}
-                    }
-                    account := VerticalLayout {
-                        x: settings.split ? settings.panel-size + settings.settings-gap : 0px;
-                        y: settings.split ? 0px : prefs.height + 10px;
-                        width:settings.panel-size; height:self.preferred-height;
-                        spacing:10px;
-                        Label { caption: "数据与交易模式"; font-size: 17px; font-weight: 700; height: 38px; }
-                        Btn { height:44px; title: root.mode==0 ? (root.personal-info.active ? root.scope : "本地模拟 · 已启用") : root.mode==1 ? "退出服务器账户" : "退出当前会话，回到本地模拟"; active: root.mode==0; hit=>{root.action("local","");} }
-                        if root.mode==0: VerticalLayout {
-                            spacing: 8px;
-                            HorizontalLayout {
-                                height: 40px; spacing: 4px;
-                                for title[i] in ["服务器","OKX 模拟","OKX 实盘"]: Btn {title:title; active:root.login-mode==i+1; danger:i==2;blocked:root.busy;hit=>{root.action("login-mode",i+1);}}
-                            }
-                            if root.login-mode==1: VerticalLayout {
-                                spacing:6px;
-                                Field {value<=>root.host;hint:"https://api.example.com/api/v1";}
-                                HorizontalLayout {height:34px;spacing:4px;
-                                    Btn {title:"测试连接";blocked:root.busy;hit=>{root.action("test-host","");}}
-                                    Btn {title:"清空地址";bare:true;blocked:root.busy;hit=>{root.action("clear-host","");}}
-                                    Btn {title:"游客登录";blocked:root.busy;hit=>{root.action("guest","");}}
-                                }
-                                HorizontalLayout {height:34px;spacing:3px;
-                                    for op[i] in ["登录","注册","验证邮箱"]: Btn {title:op;active:root.auth-step==i;blocked:root.busy;hit=>{root.action("auth-step",i);}}
-                                }
-                                HorizontalLayout {height:34px;spacing:3px;
-                                    for op[i] in ["找回密码","重置密码"]: Btn {title:op;active:root.auth-step==i+3;bare:true;blocked:root.busy;hit=>{root.action("auth-step",i+3);}}
-                                }
-                            }
-                            if root.auth-step!=2 && root.auth-step!=4: Field {value<=>root.login;hint:root.login-mode==1 ? "邮箱" : "API Key"; secret:root.login-mode!=1;}
-                            if root.auth-step!=2 && root.auth-step!=3: Field {value<=>root.secret;hint:root.login-mode!=1 ? "Secret" : root.auth-step==4 ? "新密码" : "密码"; secret:true;}
-                            if root.auth-step==0 || root.auth-step==2 || root.auth-step==4: Field {value<=>root.code;hint:root.login-mode!=1 ? "Passphrase" : root.auth-step==0 ? "两步验证码（可选）" : "邮件中的令牌或链接"; secret:true;}
-                            Caption {height:52px;wrap:word-wrap;caption:root.login-mode==1 ? "仅连接你信任的服务器。登录信息只在本次会话中使用。" : "密钥只用于本机签名，退出后清除。请勿启用提现权限。交易仅支持 OKX 单向持仓。"; }
-                            Btn {height:43px;blocked:root.busy; title:root.busy ? "连接中…" : root.login-mode==3 ? "连接实盘账户" : ["连接账户","注册","验证邮箱","发送重置邮件","重置密码"][root.auth-step]; primary:true;danger:root.login-mode==3;hit=>{root.action(root.auth-step==0 ? "connect" : "submit-form","");}}
-                        }
-                        if root.mode==1: VerticalLayout {
-                            spacing:8px;
-                            Caption {height:20px;literal:true;caption:root.host;}
-                            HorizontalLayout {height:40px;spacing:4px;
-                                Btn {title:"账户安全";active:root.panel==4;blocked:root.busy;hit=>{root.action("profile","");}}
-                                Btn {title:root.unread<0 ? "通知" : "未读  " + root.unread;active:root.panel==1;blocked:root.busy;hit=>{root.action("inbox","");}}
-                            }
-                            HorizontalLayout {height:40px;spacing:4px;
-                                Btn {title:"资金流水";active:root.panel==2;blocked:root.busy;hit=>{root.action("ledger","");}}
-                                Btn {title:"风险事件";active:root.panel==3;blocked:root.busy;hit=>{root.action("events","");}}
-                            }
-                            if root.panel!=0: HorizontalLayout {height:35px;spacing:5px;
-                                if root.panel==1: Btn {title:"全部已读";blocked:root.busy || root.unread==0;hit=>{root.action("read-all","");}}
-                                Btn {title:"收起";bare:true;hit=>{root.action("close-center","");}}
-                            }
-                            if root.panel==4: VerticalLayout {
-                                spacing:7px;
-                                Label {height:24px;literal:true;caption:root.profile;font-weight:700;}
-                                Caption {height:24px;caption:root.guest ? "游客账户" : root.verified ? "邮箱已验证" : "邮箱未验证";}
-                                if !root.guest && !root.verified: Btn {height:40px;title:"重发验证邮件";blocked:root.busy;hit=>{root.action("resend","");}}
-                                if !root.guest && !root.two-factor && root.setup-secret=="": Btn {height:40px;title:"设置两步验证";blocked:root.busy;hit=>{root.action("setup","");}}
-                                if root.setup-secret!="": VerticalLayout {
-                                    Caption {height:46px;wrap:word-wrap;caption:"在验证器中手动输入密钥。两分钟后隐藏，请勿分享。";}
-                                    Label {height:60px;wrap:char-wrap;literal:true;caption:root.setup-secret;color:Colors.accent;}
-                                }
-                                if !root.guest && (root.two-factor || root.setup-secret!=""): VerticalLayout {
-                                    spacing:7px;
-                                    Field {value<=>root.code;secret:true;hint:"动态验证码";}
-                                    Btn {height:42px;title:root.two-factor ? "停用两步验证" : "启用两步验证";danger:root.two-factor;blocked:root.busy;hit=>{root.action(root.two-factor ? "disable" : "enable","");}}
-                                }
-                            }
-                            if root.panel>0 && root.panel<4: VerticalLayout {
-                                spacing:8px;
-                                if root.records.length==0: Caption {height:36px;caption:"暂无记录";}
-                                for rec in root.records: VerticalLayout {
-                                    spacing:3px;
-                                    Rectangle {height:1px;background:Colors.line;}
-                                    Label {caption:rec.name;literal:root.panel==1;font-weight:700;wrap:word-wrap;min-height:24px;}
-                                    Caption {caption:rec.meta;literal:true;height:20px;}
-                                    Label {caption:rec.detail;literal:root.panel==1;wrap:word-wrap;min-height:24px;}
-                                    HorizontalLayout {height:35px;spacing:4px;
-                                        Caption {caption:rec.value;literal:true;color:rec.up ? Colors.accent : Colors.dim;}
-                                        if rec.up: Btn {title:"标为已读";width:110px;blocked:root.busy;hit=>{root.action("read",rec.key);}}
-                                    }
-                                }
-                            }
-                            if root.panel==0: Btn {height:41px;title:"重置服务器模拟盘";danger:true;blocked:root.busy;hit=>{root.action("server-reset","");}}
-                        }
-                    }
-                    storage := VerticalLayout {
-                        x:0px; y:settings.split ? prefs.height + 18px : account.y + account.height + 10px;
-                        width:settings.panel-size; height:self.preferred-height; spacing:10px;
-                        Label {height: 34px; caption:"本地数据";font-weight:700;}
-                        Caption {height: 22px; caption: root.backup;}
-                        HorizontalLayout {
-                            height: 41px; spacing: 6px;
-                            Btn {title:"立即备份";hit=>{root.action("backup","");}}
-                            Btn {title:"恢复备份";hit=>{root.action("snapshots","");}}
-                            Btn {title:"重置模拟盘";danger:true;hit=>{root.action("reset","");}}
-                        }
-                        if root.themes.length>0: VerticalLayout {
-                            spacing:5px;
-                            Label {height:23px;font-weight:700;caption:"强调色";}
-                            HorizontalLayout {height:36px;spacing:5px;
-                                Btn {title:"默认";active:root.theme-id=="";size:12px;hit=>{root.action("accent","");}}
-                                for item in root.themes:Btn {title:item.name;active:root.theme-id==item.key;size:12px;
-                                    hit=>{root.action("accent",item.key);}}
-                            }
-                        }
-                        if root.guides.length>0: VerticalLayout {
-                            spacing:6px;
-                            Btn {height:38px;title:root.words.guides+(root.show-guides ? "  −" : "  +");active:root.show-guides;hit=>{root.show-guides=!root.show-guides;}}
-                            if root.show-guides: VerticalLayout {
-                                spacing:10px;
-                                for entry in root.guides: VerticalLayout {
-                                    spacing:4px;
-                                    Label {caption:entry.name;font-weight:700;literal:true;wrap:word-wrap;height:self.preferred-height+2px;}
-                                    Caption {caption:entry.detail;literal:true;wrap:word-wrap;height:self.preferred-height+2px;}
-                                }
-                            }
-                        }
-                        Btn {height:44px;title:root.light ? "切换为深色外观" : "切换为浅色外观";hit=>{root.action("theme","");}}
-                        Btn {height:40px;title:"字体许可";bare:true;hit=>{root.show-license=true;}}
-                        Caption {height: 65px;wrap:word-wrap;caption:"OKX AI Agent  " + root.app-version + "    /    Rust + Slint\n本地挂单与风控仅在应用运行且收到行情时处理。模拟成交不代表实际交易所成交。";}
                     }
                 }
             }
@@ -1676,7 +1737,7 @@ export component MainWindow inherits Window {
                 if !root.news-enabled: VerticalLayout {
                     spacing:10px;
                     Caption { height:50px; wrap:word-wrap; caption:"新闻 API 当前已关闭。可在「设置 → 新闻 API」中启用免费 RSS。"; }
-                    Btn { height:38px; width:120px; title:"去设置开启"; hit=>{root.action("news-close","");root.action("page","4");} }
+                    Btn { height:38px; width:120px; title:"去设置开启"; hit=>{root.action("news-close","");root.action("page","4");root.open-settings(SettingsPage.news);} }
                 }
                 if root.news-enabled: ScrollView {
                     vertical-stretch:1;
@@ -1767,13 +1828,27 @@ export component MainWindow inherits Window {
             }
         }
     }
-    if root.watch-page>0: Rectangle {
+    if root.wallet-flow>0: Rectangle {
+        background:#000b;
+        TouchArea {clicked=>{Editing.finish();}}
+        MultiWallet {
+            x:root.modal-x;width:root.modal-width;
+            height:min(740px,pane.height);y:pane.y+(pane.height - self.height)/2;
+            testing:root.watch-test;exists:root.multi-exists;
+            page:root.wallet-flow;note:root.wallet-note;busy:root.wallet-busy;
+            code<=>root.wallet-code;pass<=>root.wallet-pass;again<=>root.wallet-repeat;
+            rows:root.watch-rows;address:root.watch-address;path-text:root.watch-net;
+            network:root.watch-name;emergency:root.rc-active;
+            act(op,arg)=>{root.action(op=="cut" ? "rc-cut" : "watch-"+op,arg);}
+        }
+    }
+    if root.watch-page>0 && root.wallet-flow==0: Rectangle {
         background:#000b;
         TouchArea {clicked=>{Editing.finish();}}
         WatchPanel {
             x:root.modal-x;width:root.modal-width;
             height:min(740px,pane.height);y:pane.y+(pane.height - self.height)/2;
-            testing:root.watch-test;price<=>root.watch-price;busy:root.watch-busy;
+            exists:root.multi-exists;testing:root.watch-test;price<=>root.watch-price;busy:root.watch-busy;
             page:root.watch-page;note:root.watch-note;network:root.watch-name;net:root.watch-net;
             address<=>root.watch-address;contract<=>root.watch-contract;
             private-addr:root.watch-private;evm:root.watch-evm;can-open:root.watch-can-open;

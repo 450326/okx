@@ -1,4 +1,5 @@
 //! Solana mainnet is intentionally separate from exchange instruments and paper balances.
+pub(crate) mod multi;
 pub(crate) mod networks;
 pub(crate) mod portfolio;
 pub(crate) mod swap;

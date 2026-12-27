@@ -4,7 +4,9 @@ export global Editing {
     in property <bool> use-pad;
     in-out property <bool> desktop;
     callback number(string, string);
-    public function finish() { self.focused = ""; self.revision += 1; }
+    in-out property <int> letters;
+    pure callback pop(string) -> string;
+    public function finish() { self.focused = ""; self.letters=0; self.revision += 1; }
 }
 
 export struct Row { key: string, name: string, meta: string, value: string, detail: string, up: bool, flag: bool }
@@ -64,12 +66,17 @@ export component Field inherits Rectangle {
     in-out property <string> value <=> edit.text;
     in property <string> hint;
     in property <bool> secret;
+    in property <bool> eye;
+    private property <bool> visible-text;
+    property <bool> done: edit.has-focus && !root.numeric && !Editing.desktop;
+    changed value => { if root.value=="" { root.visible-text=false; } }
+    Timer { running:root.visible-text;interval:12s;triggered=>{root.visible-text=false;} }
     in property <string> pad;
     in property <bool> multiline;
     property <bool> numeric: root.pad != "";
     property <bool> show-hint: Editing.desktop && root.numeric && root.value!="" && root.width>=115px;
     property <int> revision: Editing.revision;
-    changed revision => { if (edit.has-focus) { edit.clear-focus(); } }
+    changed revision => { root.visible-text=false; if (edit.has-focus) { edit.clear-focus(); } }
     height: root.multiline ? 85px : 43px;
     min-width: 30px;
     background: Colors.card;
@@ -83,24 +90,93 @@ export component Field inherits Rectangle {
     }
     edit := TextInput {
         x: 11px; y: root.show-hint ? 14px : 0px;
-        width: parent.width - (edit.has-focus && !root.numeric && !Editing.desktop ? 82px : 22px);
+        width: max(1px,parent.width - (root.done ? 82px : 22px) - (root.eye ? 40px : 0px));
         height: parent.height - self.y;
         changed has-focus => {
-            if self.has-focus { Editing.focused = root.hint; }
-            else if Editing.focused == root.hint { Editing.focused = ""; }
+            if self.has-focus { Editing.letters=0; Editing.focused = root.hint; }
+            else { root.visible-text=false; if Editing.focused == root.hint { Editing.focused = ""; } }
         }
         accepted => { Editing.finish(); self.clear-focus(); }
         vertical-alignment: center; color: Colors.ink; font-size: 14px;
         single-line: !root.multiline;
         wrap: root.multiline ? word-wrap : no-wrap;
-        input-type: root.secret ? password : root.numeric ? decimal : text;
+        input-type: root.secret && !root.visible-text ? password : root.numeric ? decimal : text;
         read-only: root.numeric && Editing.use-pad;
     }
-    if edit.has-focus && !root.numeric && !Editing.desktop: Btn {
+    if root.eye && root.secret: Rectangle {
+        width:42px; x:parent.width - self.width - (root.done ? 64px : 1px);
+        accessible-role:button;
+        accessible-label:Locale.translate(root.visible-text ? "隐藏密码" : "显示密码", Locale.language);
+        accessible-action-default=>{root.visible-text=!root.visible-text;}
+        Image {width:21px;height:21px;colorize:root.visible-text ? Colors.accent : Colors.dim;
+            source:root.visible-text ? @image-url("icons/eye-off.svg") : @image-url("icons/eye.svg");}
+        TouchArea {mouse-cursor:pointer; clicked=>{root.visible-text=!root.visible-text;}}
+    }
+    if root.done: Btn {
         x: parent.width - 64px; y: 2px; width: 62px; height: parent.height - 4px;
         title: "完成"; active: true; hit => { edit.clear-focus(); }
     }
     if root.numeric && Editing.use-pad: TouchArea {
         clicked => { Editing.finish(); Editing.number(root.pad, root.value); }
+    }
+}
+
+component LetterKey inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback hit();
+    min-width: 1px;
+    border-radius:6px;
+    background:touch.pressed ? Colors.line : Colors.card;
+    accessible-role:button;
+    accessible-label:root.text;
+    accessible-action-default=>{root.hit();}
+    Label {caption:root.text;literal:true;font-size:root.text=="ABC" || root.text=="123" ? 13px : 16px;
+        color:root.active ? Colors.accent : Colors.ink;horizontal-alignment:center;}
+    touch:=TouchArea {mouse-cursor:pointer;clicked=>{root.hit();}}
+}
+
+// iOS UIKeyInput does not honour the desktop IME purpose. Keep native editing
+// available, with an explicit alphabet keyboard as an alternative on phones.
+export component WalletPassword inherits VerticalLayout {
+    in-out property <string> value;
+    in property <string> hint;
+    in property <int> slot;
+    property <bool> expanded: Editing.letters==root.slot;
+    property <bool> caps;
+    property <bool> symbols;
+    changed expanded => { root.caps=false; root.symbols=false; }
+    spacing:6px;
+    HorizontalLayout {
+        spacing:4px; height:44px;
+        Field {hint:root.hint;value<=>root.value;secret:true;eye:true;}
+        if !Editing.desktop && root.expanded: Btn {width:50px; title:"完成";active:true;hit=>{Editing.finish();}}
+        if !Editing.desktop && !root.expanded: Btn {
+            width:50px; title:"ABC";active:true;
+            hit=>{Editing.letters=root.slot;}
+        }
+    }
+    if root.expanded: VerticalLayout {
+        spacing:4px;
+        for keys in [
+            ["1","2","3","4","5","6","7","8","9","0"],
+            root.symbols ? ["!","@","#","$","%","^","&","*","(",")"] :
+                root.caps ? ["Q","W","E","R","T","Y","U","I","O","P"] : ["q","w","e","r","t","y","u","i","o","p"],
+            root.symbols ? ["-","_","=","+","[","]","{","}","\\","|"] :
+                root.caps ? ["A","S","D","F","G","H","J","K","L"] : ["a","s","d","f","g","h","j","k","l"],
+            root.symbols ? [";",":","'","\"",",",".","<",">","/","?"] :
+                root.caps ? ["Z","X","C","V","B","N","M"] : ["z","x","c","v","b","n","m"]
+        ]: HorizontalLayout {
+            height:39px;spacing:3px;
+            for k in keys:LetterKey {text:k;hit=>{root.value+=k;}}
+        }
+        HorizontalLayout {
+            height:40px;spacing:3px;
+            LetterKey {text:root.symbols ? "ABC" : "#+=";hit=>{root.symbols=!root.symbols;}}
+            if !root.symbols: LetterKey {text:"Aa";active:root.caps;hit=>{root.caps=!root.caps;}}
+            if root.symbols: LetterKey {text:"~";hit=>{root.value+="~";}}
+            LetterKey {text:"←";hit=>{root.value=Editing.pop(root.value);}}
+            Btn {width:36%;title:"完成";primary:true;hit=>{Editing.finish();}}
+        }
     }
 }

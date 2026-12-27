@@ -1,6 +1,6 @@
 [package]
 name = "okx-native"
-version = "2.4.1"
+version = "2.5.1"
 edition = "2021"
 publish = false
 
@@ -43,6 +43,9 @@ rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 ureq = { version = "2.12", default-features = false, features = ["tls", "json", "gzip"] }
 tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
 url = "2"
+bip39 = { version = "2.2", default-features = false, features = ["zeroize"] }
+bitcoin = { version = "0.32.7", default-features = false, features = ["std", "secp-lowmemory"] }
+ed25519-dalek-bip32 = "0.3"
 
 [target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
 crypto_box = "0.9"

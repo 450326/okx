@@ -967,6 +967,9 @@ pub(super) fn exercise(desk: &mut super::Desk, ui: &MainWindow, snap: &impl Fn(&
         ui.set_light(w < 900.);
         ui.window().set_size(LogicalSize::new(w, h));
         snap("asset-settings");
+        ui.set_settings_page(crate::SettingsPage::Assets);
+        snap("asset-options");
+        ui.set_settings_page(crate::SettingsPage::Overview);
     }
     desk.action(ui, "page", "0").unwrap();
     desk.funds.test_example(ui);

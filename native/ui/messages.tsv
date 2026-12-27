@@ -909,3 +909,42 @@ Solana · 主网	Solana · Mainnet	Solana · メインネット	Solana · 메인
 该网络不支持添加合约	Custom contracts are unavailable on this network.	このネットワークではコントラクトを追加できません。	이 네트워크에는 계약을 추가할 수 없습니다.
 请先打开设置	Open Settings first.	先に設定を開いてください。	설정을 먼저 여세요.
 实盘与钱包合计	Live and wallets	実口座とウォレット	실계좌 및 지갑
+钱包	Wallet	ウォレット	지갑
+创建与收款	Create & receive	作成・受取	생성 및 받기
+已登录	Signed in	ログイン中	로그인됨
+已关闭	Off	オフ	꺼짐
+AI 与模型	AI & models	AI とモデル	AI 및 모델
+新闻来源	News sources	ニュース配信元	뉴스 출처
+语言与外观	Language & theme	言語と外観	언어 및 테마
+资产显示	Asset display	資産の表示	자산 표시
+备份与帮助	Backup & help	バックアップとヘルプ	백업 및 도움말
+隐藏密码	Hide password	パスワードを隠す	비밀번호 숨기기
+显示密码	Show password	パスワードを表示	비밀번호 표시
+多链钱包 · 创建与收款	Multichain · Create & receive	マルチチェーン・作成と受取	멀티체인 생성 및 받기
+Solana 兑换钱包	Solana swaps	Solana 交換用	Solana 교환
+创建新钱包，或添加已有钱包的公开收款地址。	Create a wallet or add the public receiving address of an existing one.	新規作成するか、既存ウォレットの公開受取アドレスを追加します。	지갑을 만들거나 기존 지갑의 공개 수신 주소를 추가하세요.
+管理多链钱包	Manage multichain wallet	マルチチェーンを管理	멀티체인 지갑 관리
+创建或恢复多链钱包	Create or restore a wallet	ウォレットの作成・復元	지갑 생성 또는 복원
+外部钱包创建	External app	外部アプリで作成	외부 앱에서 생성
+解锁多链钱包	Unlock wallet	ロック解除	지갑 잠금 해제
+创建多链钱包	Create wallet	ウォレット作成	지갑 생성
+恢复短语	Recovery phrase	リカバリーフレーズ	복구 문구
+确认收款地址	Confirm address	受取アドレス確認	수신 주소 확인
+选择网络后核对地址，确认后才会查询余额。转出由外部钱包确认。	Select a network and verify your address before enabling balance checks. Confirm transfers in an external wallet.	ネットワークとアドレスの確認後に残高を照会します。送金は外部ウォレットで承認します。	네트워크와 주소를 확인한 후 잔액을 조회합니다. 송금은 외부 지갑에서 승인하세요.
+本机生成独立的 12 词钱包。支持 ETH、BNB、TRON、BTC、SOL、ZEC 等。TON 与门罗请用外部钱包。	Create a separate 12-word wallet on this device for ETH, BNB, TRON, BTC, SOL, ZEC and more. Use an external wallet for TON and Monero.	この端末で ETH、BNB、TRON、BTC、SOL、ZEC などに対応する独立した12単語のウォレットを作成します。TON とモネロは外部アプリで作成してください。	이 기기에서 ETH, BNB, TRON, BTC, SOL, ZEC 등을 지원하는 별도의 12단어 지갑을 만듭니다. TON과 모네로는 외부 지갑을 사용하세요.
+仅用于收款与查询。转出前需在兼容钱包恢复并核对地址。与原 Solana 兑换钱包分开。	For receiving and balance checks only. Restore and verify your address in a compatible wallet to send. Separate from the Solana swap wallet.	受取・照会専用です。送金するには対応ウォレットで復元し、アドレスを確認してください。Solana 交換用とは別です。	수신과 조회 전용입니다. 송금하려면 호환 지갑에서 복원하고 주소를 확인하세요. Solana 교환 지갑과 별개입니다.
+密码至少 12 个字符，可用字母、数字和符号。请单独保存密码和备份。	Use at least 12 characters. Letters, numbers and symbols are allowed. Store your password separately from your backup.	英字・数字・記号を使えます。12文字以上にして、パスワードとバックアップは別々に保管してください。	영문자, 숫자, 기호를 포함할 수 있는 12자 이상의 암호를 사용하세요. 백업과 따로 보관하세요.
+输入本机钱包密码选择网络或备份。已有钱包不会被覆盖。	Enter your wallet password to choose networks or back up. Your wallet will be preserved.	ネットワークの選択やバックアップにはパスワードが必要です。ウォレットは上書きされません。	네트워크 선택 또는 백업을 위해 지갑 암호를 입력하세요. 기존 지갑은 유지됩니다.
+仅粘贴本应用的 OKXM1- 加密备份。请勿输入助记词或私钥。	Paste only this app’s OKXM1- encrypted backup. Never enter a seed phrase or private key.	このアプリの OKXM1- 暗号化バックアップのみを貼り付けてください。復元フレーズや秘密鍵は入力しないでください。	이 앱의 OKXM1- 암호화 백업만 붙여 넣으세요. 복구 문구 또는 개인 키를 입력하지 마세요.
+恢复短语可以控制全部资产。确认周围无人、没有录屏或共享屏幕后再输入密码。	Anyone with this phrase can control all assets in this wallet. Enter your password in private with screen recording and sharing off.	このフレーズでウォレット内の全資産を操作できます。周囲に人がいないことを確認し、画面録画と共有を止めてから入力してください。	이 문구로 지갑의 모든 자산을 제어할 수 있습니다. 주위에 사람이 없고 화면 녹화와 공유가 꺼져 있는지 확인하세요.
+显示恢复短语	Show recovery phrase	復元フレーズを表示	복구 문구 표시
+这是本应用专用的加密备份。请离线保存，密码无法重置。	Encrypted backup for this app only. Keep it offline. Your password cannot be reset.	このアプリ専用の暗号化バックアップです。オフラインで保管してください。パスワードは再設定できません。	이 앱 전용 암호화 백업입니다. 오프라인으로 보관하세요. 암호는 재설정할 수 없습니다.
+查看恢复短语	View recovery phrase	復元フレーズを確認	복구 문구 보기
+我已备份，选择网络	Backup saved · Select network	保存済み・ネットワーク選択	백업 완료 · 네트워크 선택
+切勿截图、分享或粘贴到网页。请按顺序手写保存。60 秒后隐藏。	Write these words down in order. Never screenshot, share or paste them online. Hidden after 60 seconds.	順番に手書きで保存してください。撮影、共有、ウェブへの貼り付けは厳禁です。60秒後に非表示にします。	순서대로 손으로 적으세요. 캡처하거나 공유하거나 웹에 붙여 넣지 마세요. 60초 후 숨겨집니다.
+外部钱包需支持相同的派生路径。请核对恢复出的地址后再转入。	Your external wallet must support the same derivation path. Verify the restored address before depositing.	同じ派生パスに対応する外部ウォレットで復元し、入金前にアドレスを照合してください。	같은 파생 경로를 지원하는 외부 지갑에서 복원한 주소를 입금 전에 확인하세요.
+隐藏	Hide	隠す	숨기기
+在官方钱包内完成创建，回来只添加公开收款地址。此处不会传递密钥或密码。	Create your wallet in its official app, then return with just the public address. No keys or passwords are sent.	公式アプリで作成後、公開受取アドレスだけを追加してください。鍵やパスワードは送信しません。	공식 앱에서 지갑을 만든 후 공개 수신 주소만 추가하세요. 키나 암호는 전송하지 않습니다.
+确认后将公开地址添加到本机地址簿，并发送给相应网络查询余额。移除地址不会删除钱包。	Confirm to save this public address locally and send it to the network provider for balance checks. Removing an address keeps the wallet.	確認すると公開アドレスを端末に保存し、残高照会先に送信します。アドレスを削除してもウォレットは残ります。	확인하면 공개 주소를 기기에 저장하고 잔액 조회 서비스에 보냅니다. 주소를 제거해도 지갑은 유지됩니다.
+添加并查看收款码	Add & show QR code	追加して受取QRを表示	추가하고 QR 보기
+备份网络不匹配，请切换主网或测试网	Wrong network. Switch between mainnet and testnet.	バックアップと異なります。メインネットとテストネットを切り替えてください。	백업의 네트워크가 다릅니다. 메인넷 또는 테스트넷으로 전환하세요.

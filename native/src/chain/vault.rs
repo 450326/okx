@@ -23,7 +23,16 @@ const LEN: usize = HEADER + 32 + 16;
 pub struct Vault {
     data: [u8; LEN],
 }
-fn derived(pass: &str, salt: &[u8]) -> Result<LessSafeKey> {
+pub(super) fn validate_password(password: &str) -> Result<()> {
+    ensure!(
+        password.trim().chars().count() >= 12,
+        "钱包密码至少 12 个字符"
+    );
+    ensure!(password.len() <= 256, "钱包密码过长");
+    Ok(())
+}
+
+pub(super) fn derived(pass: &str, salt: &[u8]) -> Result<LessSafeKey> {
     ensure!(!pass.is_empty() && pass.len() <= 256, DENIED);
     let params = Params::new(32768, 3, 1, Some(32)).map_err(|_| anyhow!("钱包配置错误"))?;
     let mut buf = Zeroizing::new([0u8; 32]);
@@ -54,10 +63,7 @@ impl Vault {
             .context("已有钱包或存储失败，未覆盖")
     }
     pub fn create(password: &str) -> Result<Self> {
-        ensure!(
-            password.trim().chars().count() >= 12 && password.len() <= 256,
-            "钱包密码至少 12 个字符"
-        );
+        validate_password(password)?;
         let mut data = [0u8; LEN];
         let mut seed = Zeroizing::new([0u8; 32]);
         let rng = SystemRandom::new();

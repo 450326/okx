@@ -1,6 +1,12 @@
 name: Native iOS device only
 on:
   workflow_dispatch:
+    inputs:
+      transfer_packages:
+        description: 'Temporarily transfer installers for a requested local build'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -46,8 +52,9 @@ jobs:
           test "$(plutil -extract MinimumOSVersion raw "$app/Info.plist")" = 15.0
           if codesign -d "$app/OKXNative" 2>/dev/null; then exit 1; fi
       - uses: actions/upload-artifact@v6
+        if: github.event_name == 'workflow_dispatch' && inputs.transfer_packages
         with:
           name: Native-iOS-unsigned-device
           path: native/output/iphoneos/*.ipa*
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1

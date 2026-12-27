@@ -18,7 +18,7 @@ require('./native-version.cjs').check();
 const version = fs.readFileSync(path.join(native, 'Cargo.toml'), 'utf8')
   .match(/^version = "(\d+\.\d+\.\d+)"$/m);
 if (!version) throw new Error('Expected native x.y.z');
-const dest = path.resolve(process.argv[2] || path.join(native, 'output', 'windows'));
+const dest = path.resolve(process.argv[2] || path.join(native, 'output', 'agent-' + version[1]));
 const exe = path.join(process.env.CARGO_TARGET_DIR, 'release', 'okx-native.exe');
 fs.mkdirSync(dest, {recursive:true});
 execFileSync('cargo', ['build','--release','--locked','--bin','okx-native'], {cwd:native,stdio:'inherit'});

@@ -6,6 +6,12 @@ on:
       - 'native/**'
       - '.github/workflows/native.yml'
   workflow_dispatch:
+    inputs:
+      transfer_packages:
+        description: 'Temporarily transfer installers for a requested local build'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -45,11 +51,12 @@ jobs:
             native-ios-xcode-27-
       - run: bash ios/build.sh
       - uses: actions/upload-artifact@v6
+        if: github.event_name == 'workflow_dispatch' && inputs.transfer_packages
         with:
           name: Native-iOS-unsigned-xcode-27
           path: native/output/iphoneos/*.ipa*
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
 
       - name: Install simulator-only hinge CLI
         uses: artemnovichkov/hinge@ca8e26191a085807999f11224f4a858e8791bcac # v0.4.1
@@ -102,10 +109,11 @@ jobs:
           tar -C target/release -cJf "output/OKX-AI-Agent-$version-linux-x64.tar.xz" okx-native
           cd output && sha256sum *.tar.xz >SHA256SUMS
       - uses: actions/upload-artifact@v6
+        if: github.event_name == 'workflow_dispatch' && inputs.transfer_packages
         with:
           name: Native-Linux
           path: native/output/
-          retention-days: 14
+          retention-days: 1
 
   android:
     runs-on: ubuntu-24.04
@@ -153,10 +161,11 @@ jobs:
           export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME" ANDROID_NDK="$ANDROID_NDK_HOME"
           bash android/build.sh ${{ matrix.abi }}
       - uses: actions/upload-artifact@v6
+        if: github.event_name == 'workflow_dispatch' && inputs.transfer_packages
         with:
           name: Native-Android-${{ matrix.abi }}
           path: |
             native/output/android-*/*.apk
             native/output/android-*/*.sha256
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1

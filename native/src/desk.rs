@@ -733,7 +733,7 @@ impl Desk {
     }
     pub fn pump(&mut self, ui: &MainWindow) -> Result<()> {
         self.chain.pump(ui, &self.store);
-        self.addresses.pump(ui);
+        self.addresses.pump(ui, &self.store);
         if std::mem::take(&mut self.chain.settled) {
             self.funds.invalidate();
         }
@@ -836,6 +836,7 @@ impl Desk {
             self.disconnect(ui);
             ui.set_history_details("".into());
             ui.set_page(4);
+            ui.set_settings_page(crate::SettingsPage::Account);
             self.note(ui, "会话已过期，请重新登录");
             dirty = true;
         }
@@ -1548,6 +1549,7 @@ impl Desk {
         else {
             self.chain.close(ui);
             ui.set_page(4);
+            ui.set_settings_page(crate::SettingsPage::Account);
             self.note(ui, "请先连接 OKX 模拟盘或实盘，再选择现货交易对");
             self.render(ui);
             return Ok(());
@@ -1623,6 +1625,9 @@ impl Desk {
         if self.personal.active() && matches!(action, "snapshots" | "reset" | "restore") {
             bail!(personal::LOCKED)
         }
+        if action == "rc-cut" && ui.get_wallet_flow() > 0 {
+            self.addresses.lock_wallet(ui);
+        }
         if action.starts_with("rc-") {
             ensure!(
                 ui.get_rc_open() || matches!(action, "rc-open" | "rc-cut"),
@@ -1646,9 +1651,12 @@ impl Desk {
         }
         if let Some(op) = action.strip_prefix("watch-") {
             ensure!(
-                ui.get_funds_open() && matches!(ui.get_page(), 0 | 3),
+                (ui.get_funds_open() && matches!(ui.get_page(), 0 | 3)) || ui.get_page() == 4,
                 "请打开资金页"
             );
+            if op == "open" && ui.get_page() == 4 {
+                self.close_center(ui);
+            }
             self.addresses.action(ui, &self.store, op, arg);
             self.funds.pump(
                 ui,
@@ -1669,7 +1677,7 @@ impl Desk {
             return Ok(());
         }
         if let Some(op) = action.strip_prefix("funds-") {
-            ensure!(matches!(ui.get_page(), 0 | 3), "请打开资金页");
+            ensure!(matches!(ui.get_page(), 0 | 3 | 4), "请打开资金页");
             match op {
                 "open" => {
                     ui.set_funds_open(true);
@@ -1865,6 +1873,7 @@ impl Desk {
                 if ui.get_page() == 4 {
                     self.close_center(ui);
                 }
+                ui.set_settings_page(crate::SettingsPage::Overview);
                 ui.set_page(arg.parse()?);
                 if matches!(ui.get_page(), 0 | 3) {
                     self.funds.pump(
@@ -3121,6 +3130,7 @@ mod ui_tests {
         snap("agent-settings");
         ui.set_desktop(true);
         ui.window().set_size(LogicalSize::new(1366., 768.));
+        ui.set_settings_page(crate::SettingsPage::Updates);
         ui.set_update_version("2.2.0  ·  7.2 MB".into());
         ui.set_update_status("发现新版本".into());
         ui.set_update_notes("优化桌面交易布局和手机快捷配对。".into());
@@ -3139,5 +3149,14 @@ mod ui_tests {
         assert!(ui.get_wide());
         assert_eq!(ui.get_nav_width(), 0.);
         assert!(ui.get_plot_height() <= 266.);
+        ui.invoke_navigate_back();
+        assert_eq!(ui.get_settings_page(), crate::SettingsPage::Overview);
+        desk.action(ui, "watch-open", "").unwrap();
+        assert_eq!(ui.get_watch_page(), 1);
+        assert!(!ui.get_funds_open());
+        ui.invoke_navigate_back();
+        assert_eq!(chosen.borrow().0, "watch-back");
+        desk.action(ui, "watch-back", "").unwrap();
+        addresses::exercise(ui, &desk.store, tap, snap);
     }
 }
