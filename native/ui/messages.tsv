@@ -251,7 +251,7 @@ OKX 模拟盘	OKX demo	OKX 練習	OKX 모의
 在验证器中手动输入密钥。两分钟后隐藏，请勿分享。	Enter this key in your authenticator. Hidden after two minutes. Keep it private.	認証アプリにこの鍵を入力してください。2分後に非表示になります。他人に教えないでください。	인증 앱에 키를 입력하세요. 2분 후 숨겨집니다. 공유하지 마세요.
 如邮箱已注册，请查收重置邮件	If registered, check your email for the reset code.	登録済みの場合は再設定メールをご確認ください。	등록된 주소라면 재설정 메일을 확인하세요.
 密码已重置，请登录	Password reset. Sign in again.	パスワードを変更しました。ログインしてください。	비밀번호가 재설정됐습니다. 로그인하세요.
-密码至少六位	Use at least 6 characters.	パスワードは6文字以上です。	비밀번호는 6자 이상이어야 합니다.
+新密码应为 12 到 256 个字符	Use 12 to 256 characters for the new password.	新しいパスワードは12～256文字で入力してください。	새 비밀번호는 12~256자여야 합니다.
 已重置服务器模拟账户	Server simulation reset	サーバーの模擬口座を初期化しました	서버 모의 계좌 초기화 완료
 强平	Liquidation	強制決済	강제 청산
 恢复默认指标	Reset indicators	指標を初期化	지표 초기화

@@ -2,6 +2,8 @@ import { DATA_DIR } from '../../common/data-dir';
 import {
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   Logger,
   UnauthorizedException,
@@ -12,12 +14,14 @@ import * as path from 'path';
 import { AuthStore, AuthUser } from './auth.store';
 import { EmailService } from './email.service';
 import { LoginThrottleService } from './login-throttle.service';
-import { generateTotpSecret, otpauthUrl, verifyTotp } from './totp.util';
+import { isEmail } from 'class-validator';
+import { generateTotpSecret, otpauthUrl } from './totp.util';
 
 interface AccessPayload {
   sub: string;
   email: string;
   typ: 'access' | '2fa';
+  jti?: string;
   ver: number;
   iat: number;
   exp: number;
@@ -53,26 +57,33 @@ export class AuthService {
     const secretPath = path.join(DATA_DIR, 'auth-secret.key');
     const dir = path.dirname(secretPath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    if (process.platform !== 'win32' && fs.existsSync(secretPath)) fs.chmodSync(secretPath, 0o600);
     if (process.env.AUTH_JWT_SECRET) {
       this.secret = process.env.AUTH_JWT_SECRET;
     } else if (fs.existsSync(secretPath)) {
       this.secret = fs.readFileSync(secretPath, 'utf-8').trim();
+      if (!this.secret) throw new Error('auth-secret.key 为空，请恢复签名密钥');
     } else {
       this.secret = crypto.randomBytes(48).toString('hex');
-      fs.writeFileSync(secretPath, this.secret, 'utf-8');
+      fs.writeFileSync(secretPath, this.secret, { encoding: 'utf-8', mode: 0o600, flag: 'wx' });
     }
   }
 
-  login(emailInput: string, passwordInput: string, ip = 'unknown') {
+  async login(emailInput: string, passwordInput: string, ip = 'unknown') {
     const email = String(emailInput || '').trim();
     const password = String(passwordInput || '');
-    this.throttle.check(ip, email);
-    const user = this.store.verifyLogin(email, password);
-    if (!user) {
-      this.throttle.recordFailure(ip, email);
-      throw new UnauthorizedException('邮箱或密码错误');
+    const release = this.throttle.reserve(ip, email);
+    let user: AuthUser | null;
+    try {
+      user = await this.store.verifyLogin(email, password);
+      if (!user) {
+        this.throttle.recordFailure(ip, email);
+        throw new UnauthorizedException('邮箱或密码错误');
+      }
+      this.throttle.clearEmail(email);
+    } finally {
+      release();
     }
-    this.throttle.clear(ip, email);
 
     if (this.requireEmailVerification() && !user.emailVerified && !user.isGuest) {
       throw new ForbiddenException('请先完成邮箱验证');
@@ -87,20 +98,40 @@ export class AuthService {
     return this.issue(user);
   }
 
-  verifyTwoFactor(challengeToken: string, code: string) {
-    const user = this.verifyChallenge(challengeToken);
-    const secret = this.store.getTotpSecret(user.id);
-    if (!secret || !verifyTotp(secret, code)) {
-      throw new UnauthorizedException('两步验证码错误');
+  verifyTwoFactor(challengeToken: string, code: string, ip: string) {
+    const payload = this.verifyJwt(challengeToken, '2fa');
+    const user = this.store.findById(payload.sub);
+    if (!user?.totpEnabled || !payload.jti || payload.ver !== user.tokenVersion) {
+      throw new UnauthorizedException('两步验证挑战已失效');
     }
+    this.checkFactor(user.id, ip, code, 'login', { id: payload.jti, version: payload.ver });
     return this.issue(user);
+  }
+
+  private checkFactor(userId: string, ip: string, code: string, action: 'enable' | 'disable' | 'login',
+    challenge?: { id: string; version: number }) {
+    this.throttle.checkOtp(ip, userId);
+    const result = this.store.verifyFactor(userId, code, action, challenge);
+    if (result === 'expired') throw new UnauthorizedException('两步验证已失效，请重新开始');
+    if (result !== 'ok') {
+      this.throttle.failOtp(ip, userId);
+      if (result === 'locked') throw new HttpException('两步验证尝试过多，请重新登录', HttpStatus.TOO_MANY_REQUESTS);
+      throw new UnauthorizedException('两步验证码错误或已使用');
+    }
+    this.throttle.clearOtp(userId);
+  }
+
+  private requireNewPassword(password: string) {
+    if (typeof password !== 'string' || Array.from(password.trim()).length < 12 || Array.from(password).length > 256) {
+      throw new ConflictException('新密码应为 12 到 256 个字符');
+    }
   }
 
   async register(emailInput: string, passwordInput: string, nickname?: string) {
     const email = String(emailInput || '').trim();
     const password = String(passwordInput || '');
-    if (!email || !email.includes('@')) throw new ConflictException('邮箱格式不正确');
-    if (!password || password.length < 6) throw new ConflictException('密码至少 6 位');
+    if (!isEmail(email)) throw new ConflictException('邮箱格式不正确');
+    this.requireNewPassword(password);
     if (this.store.findByEmail(email)) throw new ConflictException('该邮箱已注册');
     const verificationToken = this.email.configured() ? randomToken() : undefined;
     if (this.requireEmailVerification()) this.email.requireDelivery();
@@ -109,7 +140,7 @@ export class AuthService {
       await this.email.sendVerification(email, verificationToken);
       if (this.store.findByEmail(email)) throw new ConflictException('该邮箱已注册');
     }
-    const user = this.store.createUser({
+    const user = await this.store.createUser({
       email,
       nickname: nickname || email.split('@')[0],
       password,
@@ -122,9 +153,9 @@ export class AuthService {
     };
   }
 
-  guest() {
+  async guest() {
     const id = crypto.randomBytes(8).toString('hex');
-    const user = this.store.createUser({
+    const user = await this.store.createUser({
       email: `guest_${id}@guest.local`,
       nickname: `游客 ${id.slice(0, 6)}`,
       isGuest: true,
@@ -177,13 +208,13 @@ export class AuthService {
     };
   }
 
-  resetPassword(token: string, newPassword: string) {
-    if (!newPassword || newPassword.length < 6) {
-      throw new ConflictException('密码至少 6 位');
+  async resetPassword(token: string, newPassword: string) {
+    this.requireNewPassword(newPassword);
+    const resetHash = sha256(token);
+    const user = this.store.findByPasswordResetToken(resetHash);
+    if (!user || !(await this.store.resetPassword(user.id, newPassword, resetHash))) {
+      throw new UnauthorizedException('重置链接无效或已过期');
     }
-    const user = this.store.findByPasswordResetToken(sha256(token));
-    if (!user) throw new UnauthorizedException('重置链接无效或已过期');
-    this.store.updatePassword(user.id, newPassword);
     this.store.revokeAllForUser(user.id);
     return { reset: true };
   }
@@ -200,21 +231,15 @@ export class AuthService {
     };
   }
 
-  enableTotp(userId: string, code: string) {
-    const secret = this.store.getTotpSecret(userId);
-    if (!secret || !verifyTotp(secret, code)) {
-      throw new UnauthorizedException('两步验证码错误');
-    }
-    const user = this.store.setTotpEnabled(userId, true);
+  enableTotp(userId: string, code: string, ip: string) {
+    this.checkFactor(userId, ip, code, 'enable');
+    const user = this.store.findById(userId);
     return { enabled: true, user: user ? this.profile(user) : null };
   }
 
-  disableTotp(userId: string, code: string) {
-    const secret = this.store.getTotpSecret(userId);
-    if (!secret || !verifyTotp(secret, code)) {
-      throw new UnauthorizedException('两步验证码错误');
-    }
-    const user = this.store.setTotpEnabled(userId, false);
+  disableTotp(userId: string, code: string, ip: string) {
+    this.checkFactor(userId, ip, code, 'disable');
+    const user = this.store.findById(userId);
     return { enabled: false, user: user ? this.profile(user) : null };
   }
 
@@ -245,15 +270,6 @@ export class AuthService {
     return user;
   }
 
-  private verifyChallenge(token: string): AuthUser {
-    const payload = this.verifyJwt(token, '2fa');
-    const user = this.store.findById(payload.sub);
-    if (!user || !user.totpEnabled || Number(payload.ver) !== user.tokenVersion) {
-      throw new UnauthorizedException('两步验证挑战已失效');
-    }
-    return user;
-  }
-
   private verifyJwt(token: string, typ: AccessPayload['typ']): AccessPayload {
     const raw = String(token || '').replace(/^Bearer\s+/i, '').trim();
     const parts = raw.split('.');
@@ -265,7 +281,7 @@ export class AuthService {
       .update(`${header}.${payload}`)
       .digest('base64url');
     if (
-      signature.length !== expected.length ||
+      Buffer.byteLength(signature) !== Buffer.byteLength(expected) ||
       !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
     ) {
       throw new UnauthorizedException('无效的访问令牌');
@@ -293,7 +309,10 @@ export class AuthService {
 
   private signChallenge(user: AuthUser): string {
     const now = Math.floor(Date.now() / 1000);
+    const jti = randomToken();
+    this.store.createChallenge(user.id, jti, (now + 5 * 60) * 1000);
     return this.sign({
+      jti,
       sub: user.id,
       email: user.email,
       typ: '2fa',

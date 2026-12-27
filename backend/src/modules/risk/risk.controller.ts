@@ -1,3 +1,4 @@
+import { EventsQuery, AllEventsQuery } from '../../common/query.dto';
 import { Controller, ForbiddenException, Get, Query } from '@nestjs/common';
 import { ok } from '../../common/api-response';
 import { RequestContextService } from '../auth/request-context.service';
@@ -11,11 +12,11 @@ export class RiskController {
   ) {}
 
   @Get('events')
-  events(@Query('limit') limit?: string) {
+  events(@Query() { limit }: EventsQuery) {
     return ok({
       list: this.repository.listRiskEvents(
         this.context.userId(),
-        Math.min(200, Math.max(1, Number(limit) || 50)),
+        limit ?? 50,
       ),
     });
   }
@@ -29,13 +30,13 @@ export class RiskController {
   }
 
   @Get('events/all')
-  allEvents(@Query('limit') limit?: string) {
+  allEvents(@Query() { limit }: AllEventsQuery) {
     if (!this.context.isSuper()) {
       throw new ForbiddenException('仅超级管理员可查看全部风控事件');
     }
     return ok({
       list: this.repository.listAllRiskEvents(
-        Math.min(500, Math.max(1, Number(limit) || 200)),
+        limit ?? 200,
       ),
     });
   }

@@ -21,26 +21,29 @@ jobs:
     defaults:
       run:
         working-directory: native
-    env:
-      CARGO_PROFILE_RELEASE_LTO: "false"
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Use the repository Rust toolchain
+        run: |
+          rustc --version
+          rustup show active-toolchain
       - run: |
           uname -m
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
-          rustup update stable --no-self-update
-          rustup default stable
           rustup target add aarch64-apple-ios
       - uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
             native/target
-          key: native-ios-device-${{ hashFiles('native/Cargo.lock') }}
+          key: native-ios-device-${{ hashFiles('rust-toolchain.toml', 'native/Cargo.lock', 'native/Cargo.toml') }}
       - run: |
           bash ios/build.sh
           cd output/iphoneos

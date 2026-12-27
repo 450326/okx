@@ -58,6 +58,9 @@ function subscriptionHarness(userId = 'user:1') {
     handshake: { auth: { token: 'test-token' }, query: {}, headers: {} },
     emit: () => undefined,
   };
+  gateway.afterInit({ use(middleware: any) {
+    middleware(client, (error: unknown) => assert.ifError(error));
+  } } as any);
   gateway.handleConnection(client);
   const connections: Map<string, any> = (service as any).connections;
   return { gateway, client, connections, sockets };

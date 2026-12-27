@@ -1,7 +1,11 @@
 // 引入 NestJS 验证管道
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
+import { requestValidation } from './common/request-validation';
 // 引入 NestJS 核心工厂方法
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { allowedOrigin, resolveCorsOrigins } from './common/origins';
+import { proxyTrust } from './common/client-ip';
 // 引入运行时检查（必须早于任何使用 node:sqlite 的模块）
 import { assertNodeSqliteRuntime } from './common/node-runtime';
 // 引入统一响应信封，跨域拒绝也走同样的结构
@@ -10,29 +14,6 @@ import { fail } from './common/api-response';
 import { ERROR_CODES } from './common/error-codes';
 
 const logger = new Logger('Bootstrap');
-
-// 开发环境默认放行的本地前端地址（Vite dev / preview）
-const DEV_CORS_ORIGINS = [
-  'http://127.0.0.1:5173',
-  'http://localhost:5173',
-  'http://127.0.0.1:4173',
-  'http://localhost:4173',
-];
-
-/**
- * CORS 白名单：
- * - CORS_ORIGINS 显式配置优先（逗号分隔，桌面端只允许本地 WebView2 的虚拟主机）
- * - 未配置时，仅开发环境放行本地前端；生产环境默认不放行任何跨域来源
- */
-function resolveCorsOrigins(): Set<string> {
-  const configured = (process.env.CORS_ORIGINS || '')
-    .split(',')
-    .map((value) => value.trim())
-    .filter(Boolean);
-  if (configured.length) return new Set(configured);
-  if (process.env.NODE_ENV === 'production') return new Set();
-  return new Set(DEV_CORS_ORIGINS);
-}
 
 // 应用启动引导函数
 async function bootstrap() {
@@ -43,7 +24,8 @@ async function bootstrap() {
   const { AppModule } = await import('./app.module');
 
   // 创建 NestJS 应用实例
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.set('trust proxy', proxyTrust(process.env.TRUST_PROXY));
 
   const allowedOrigins = resolveCorsOrigins();
   logger.log(
@@ -56,8 +38,8 @@ async function bootstrap() {
   // 否则跨站请求虽然读不到响应，服务端副作用已经发生。
   app.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (!origin || allowedOrigins.has(origin)) return next();
-    logger.warn(`拒绝未授权跨域请求 origin=${origin} ${req.method} ${req.originalUrl}`);
+    if (allowedOrigin(origin, allowedOrigins)) return next();
+    logger.warn(`拒绝未授权跨域请求 origin=${origin} ${req.method} ${req.path}`);
     res.status(403).json(fail('CORS origin 未授权', ERROR_CODES.FORBIDDEN));
   });
 
@@ -65,21 +47,12 @@ async function bootstrap() {
   app.setGlobalPrefix('api/v1');
   // 只回显白名单来源，且不启用 cookie 凭据（前端使用 Authorization 头）
   app.enableCors({
-    origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),
+    origin: (origin, callback) => callback(null, allowedOrigin(origin, allowedOrigins)),
     credentials: false,
     maxAge: 600,
   });
   // 注册全局请求验证管道
-  app.useGlobalPipes(
-    new ValidationPipe({
-      // 自动过滤未装饰器的属性
-      whitelist: true,
-      // 自动转换请求数据类型
-      transform: true,
-      // 禁止请求中出现未定义属性
-      forbidNonWhitelisted: true,
-    }),
-  );
+  app.useGlobalPipes(requestValidation());
 
   // 启动 HTTP 服务；桌面端会传 HOST=127.0.0.1 只监听本机
   const port = Number(process.env.PORT) || 3000;

@@ -8,6 +8,7 @@ const os = require('node:os');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'okx-mail-'));
 Object.assign(process.env, {
   OKX_DATA_DIR: dir, OKX_SEED_DEMO_ACCOUNTS: 'false', OKX_SUPER_EMAIL: '',
+  ACCOUNT_ENCRYPTION_KEY: require('node:crypto').randomBytes(32).toString('hex'),
   AUTH_JWT_SECRET: randomUUID(), AUTH_REQUIRE_EMAIL_VERIFICATION: 'true',
   AUTH_EXPOSE_DEV_TOKENS: 'true', NODE_ENV: 'production',
   SMTP_HOST: '', SMTP_PORT: '465', SMTP_FROM: '', SMTP_USER: '', SMTP_PASS: '',
@@ -53,9 +54,9 @@ test('verification, reset, refresh and sign-out never contact an external servic
   assert.equal(registration.verificationRequired, true);
   assert.equal(registration.devVerificationToken, undefined);
   assert.equal(messages[0].to.address, email);
-  assert.throws(() => auth.login(email, password), /请先完成邮箱验证/);
+  await assert.rejects(auth.login(email, password), /请先完成邮箱验证/);
   await auth.verifyEmail(messages[0].text.split('\n\n')[1]);
-  const session = auth.login(email, password);
+  const session = await auth.login(email, password);
   assert.equal(session.user.emailVerified, true);
   const refreshed = auth.refresh(session.refreshToken);
   assert.equal(refreshed.user.id, session.user.id);
@@ -67,8 +68,8 @@ test('verification, reset, refresh and sign-out never contact an external servic
   assert.deepEqual(await auth.forgotPassword('missing@example.invalid'), reset);
   assert.equal(messages.length, 2);
   const newPassword = randomUUID();
-  auth.resetPassword(messages[1].text.split('\n\n')[1], newPassword);
-  assert.equal(auth.login(email, newPassword).user.id, session.user.id);
+  await auth.resetPassword(messages[1].text.split('\n\n')[1], newPassword);
+  assert.equal((await auth.login(email, newPassword)).user.id, session.user.id);
   await assert.rejects(mail.sendVerification(email, 'example'), err => err.getStatus() === 429);
   await assert.rejects(mail.sendVerification('bad,email@example.invalid', 'example'), /有效邮箱/);
 });
@@ -88,6 +89,6 @@ test('missing mail configuration is explicit and optional verification still all
   const password = randomUUID();
   const registration = await auth.register('local@example.invalid', password);
   assert.equal(registration.verificationRequired, false);
-  assert.equal(auth.login(registration.email, password).user.email, registration.email);
+  assert.equal((await auth.login(registration.email, password)).user.email, registration.email);
   assert.equal(messages.length, 0);
 });

@@ -205,14 +205,13 @@ export class LiveOrderStore {
       this.db.exec('BEGIN');
       try {
         for (const order of orders) {
-          if (!order?.clientOrderId || !order.instId || !order.createdAt) {
+          if (!order?.userId || !order.clientOrderId || !order.instId || !order.createdAt) {
             skipped += 1;
             continue;
           }
           const now = new Date().toISOString();
           const inserted = this.reserve({
             ...order,
-            userId: order.userId || 'u_demo',
             requestHash: order.requestHash || '',
             qty: String(order.qty ?? ''),
             leverage: Number(order.leverage) || 0,

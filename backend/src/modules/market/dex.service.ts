@@ -3,22 +3,6 @@ import { Injectable, Logger } from '@nestjs/common';
 // 引入 GraphQL 请求客户端
 import { GraphQLClient } from 'graphql-request';
 
-// Uniswap V3 交易池接口
-interface UniswapPool {
-  id: string;
-  token0: { id: string; symbol: string; decimals: string };
-  token1: { id: string; symbol: string; decimals: string };
-  feeTier: string;
-  liquidity: string;
-  sqrtPrice: string;
-  tick: string;
-  volumeUSD: string;
-  volumeToken0: string;
-  volumeToken1: string;
-  txCount: string;
-  totalValueLockedUSD: string;
-}
-
 // Uniswap 成交记录接口
 interface UniswapSwap {
   id: string;

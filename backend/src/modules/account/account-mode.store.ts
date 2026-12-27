@@ -36,7 +36,6 @@ export class AccountModeStore {
 
   constructor(private readonly context: RequestContextService) {
     this.dataDir = DATA_DIR;
-    this.get(this.context.userId());
   }
 
   getState(): AccountTradingState {

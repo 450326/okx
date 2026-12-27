@@ -21,13 +21,17 @@ export function totpCode(secret: string, timestamp = Date.now(), step = 30, digi
   return String(value % 10 ** digits).padStart(digits, '0');
 }
 
-export function verifyTotp(secret: string, code: string, window = 1): boolean {
+export function matchedTotpStep(secret: string, code: string, now = Date.now()): number | null {
   const value = String(code || '').replace(/\s+/g, '');
-  if (!/^\d{6}$/.test(value)) return false;
-  for (let offset = -window; offset <= window; offset += 1) {
-    if (totpCode(secret, Date.now() + offset * 30_000) === value) return true;
+  if (!/^\d{6}$/.test(value)) return null;
+  const step = Math.floor(now / 30_000);
+  let matched: number | null = null;
+  for (let i = step - 1; i <= step + 1; i++) {
+    if (crypto.timingSafeEqual(Buffer.from(totpCode(secret, i * 30_000)), Buffer.from(value))) {
+      matched = i;
+    }
   }
-  return false;
+  return matched;
 }
 
 export function otpauthUrl(email: string, secret: string, issuer = 'Futures Pro'): string {

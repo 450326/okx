@@ -1,3 +1,5 @@
+import { EquityQuery, AccountQuery } from '../../common/query.dto';
+import { AccountModeDto, ConfirmationDto } from '../../common/trading.dto';
 import { Body, Controller, Get, Headers, Logger, Post, Put, Query } from '@nestjs/common';
 import { fail, ok } from '../../common/api-response';
 import { ERROR_CODES } from '../../common/error-codes';
@@ -29,7 +31,7 @@ export class AccountController {
 
   @Put('mode')
   async updateMode(
-    @Body() body: { mode?: string; reason?: string },
+    @Body() body: AccountModeDto,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
@@ -110,7 +112,7 @@ export class AccountController {
 
   @Get('equity-history')
   getEquityHistory(
-    @Query('range') range = '30d',
+    @Query() { range = '30d' }: EquityQuery,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
@@ -120,6 +122,7 @@ export class AccountController {
 
   @Get('ledger')
   getLedger(
+    @Query() _query: AccountQuery,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
@@ -147,7 +150,7 @@ export class AccountController {
 
   @Post('simulation/reset')
   resetSimulation(
-    @Body() body: { confirm: boolean },
+    @Body() body: ConfirmationDto,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {

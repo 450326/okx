@@ -1,3 +1,4 @@
+import { ExchangeAccountDto } from '../../common/trading.dto';
 import {
   BadRequestException,
   Body,
@@ -34,15 +35,7 @@ export class ExchangeController {
 
   @Post()
   async createAccount(
-    @Body()
-    body: {
-      exchange: string;
-      label: string;
-      apiKey: string;
-      apiSecret: string;
-      passphrase: string;
-      isTestnet: boolean;
-    },
+    @Body() body: ExchangeAccountDto,
   ) {
     const apiKey = String(body?.apiKey || '').trim();
     const apiSecret = String(body?.apiSecret || '').trim();

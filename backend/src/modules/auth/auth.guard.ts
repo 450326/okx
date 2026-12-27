@@ -25,14 +25,14 @@ export class AuthGuard implements CanActivate {
       executionContext.getClass(),
     ]);
 
-    if (authorization) {
+    this.context.enter(null);
+    if (authorization !== undefined) {
       try {
         const user = this.auth.verifyAccessToken(authorization);
         request.user = user;
         this.context.enter(user);
         return true;
       } catch (error) {
-        if (isPublic) return true;
         throw error instanceof UnauthorizedException
           ? error
           : new UnauthorizedException('无效的访问令牌');
