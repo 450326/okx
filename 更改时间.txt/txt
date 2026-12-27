@@ -687,3 +687,8 @@ iPhone Duo 全屏包验证完成
 2026.12.27
 - native/src/desk/funds.rs、desk/chain.rs、chain/networks.rs、desk/addresses.rs、ui/wallet.slint 等补齐首页分项、四种开关组合和本机门罗测试网钱包可选只读查询。主网与测试网的门罗地址必须精确匹配本机账户，手机仍仅收款。docs/onchain.md 与 docs/windows-parity.md 同步说明。
 - 最新代码再次通过 cargo fmt --check、严格 Clippy、88 项离线测试、node scripts/native-version.cjs check 和 4 项版本测试。首页样例按 9999 + 280 + 120 得到 10399，交易可用额不变。已复核 320 宽首页、390 宽资金明细、Duo 双栏及收款二维码。公开主网样例、行情、SOL 与 AAPLx 未签名试算分次复测通过，未发送任何实盘交易。部分公共节点间歇性超时，增加只读联网测试的有限重试。
+2026.12.27
+- 2.4.1 客户端 1135eb4 四端验证完成。GitHub Actions 52083922233 的 Linux、Android ARM64 与 ARMv7、iOS 四项作业均成功，Windows 本地独立目录启动和重启通过，设置保留，初始 10000 余额与空订单账本未变化。
+- 18 个公开测试网络同轮只读查询通过，Nile 发生一次重试。另两个门罗测试网络验证本机钱包样例响应与地址匹配，未接入实际门罗钱包。主网余额、Solana 钱包、行情与 SOL / AAPLx 双向未签名构建分别复测通过。未使用个人账户授权，未签名或广播任何交易。
+- 已核对构建来源、产物摘要及包内版本，两个 APK 在本机签名并确认与 2.4.0 的签名证书一致。iOS 保留最低 15.0 的未签名 IPA。Windows 安装程序与便携版、Linux 包、两个 Android 包、IPA 及 SHA256SUMS.txt 保存在 native/output/agent-2.4.1。保留旧包，未公开发布 Release，未切换更新源。
+- Pro Max 启动与 Duo 开合模拟测试通过，复核 7 组外屏、内屏、半折和回折记录，同一进程保留行情搜索和交易草稿。钱包及资产页已做多尺寸渲染，尚未用真机核对外部钱包回跳或实际到账。
