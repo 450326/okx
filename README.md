@@ -6,7 +6,7 @@
 
 新版 Rust 客户端在 `main` 维护，旧 Windows 正式版保留在 [v1.1.1 标签](https://github.com/450326/okx/tree/v1.1.1)。[多端功能对照表](docs/windows-parity.md)逐项列出移植进度和待实测内容。Alpha 5 增加多模型行情分析、本地指标解读和分账户的七天自动交易授权。
 
-## OKX AI Agent 2.4.1（第 13 版，开发中）
+## OKX AI Agent 2.4.1（第 13 版，预发布）
 
 在「行情」或「交易」顶部点 **链上**，查看 Solana 代币及 xStocks，按合约地址搜索。选择代币后，可以用外部钱包或应用内加密钱包进行 USDC 兑换，也可以转到对应的 OKX 现货交易对，用交易账户余额手动下单。**链上签名会提交真实交易，即使当前交易所账户在模拟模式。** [操作、费用与适用范围](docs/onchain.md)。
 
@@ -14,19 +14,17 @@
 
 应用钱包目前仅支持兑换，无法直接转到其他地址，使用前请先阅读[钱包备份与使用限制](docs/onchain.md)。
 
-以下操作以当前源码为准。手机作为主机、相机与返回手势、订单详情及代币化股票现金交易需要新版客户端，已发布的 2.1.0 无法通过内容热更新获得这些功能。
+### 下载 2.4.1
 
-### 当前公开下载 2.1.0（第 9 版，预发布）
+[Windows、Linux、Android 和 iOS 安装包](https://github.com/450326/okx/releases/tag/v2.4.1) · [SHA-256 校验文件](https://github.com/450326/okx/releases/download/v2.4.1/SHA256SUMS.txt) · [历史版本](https://github.com/450326/okx/releases)
 
-[下载 Windows、Linux、Android、iOS 安装包](https://github.com/450326/okx/releases/tag/v2.1.0) · [SHA-256 校验文件](https://github.com/450326/okx/releases/download/v2.1.0/SHA256SUMS.txt)
-
-首次使用完整内容热更新需先升级到 2.1.0。Alpha 7 和 Alpha 8 用户可直接在软件里检查更新。手动下载只需选择适合自己设备的 `OKX-AI-Agent-` 文件，`OKX-Native-` 前缀文件供旧客户端升级使用。[历史版本](https://github.com/450326/okx/releases)保留原安装包与下载链接。
+安装了 2.1.0 至 2.4.0 的用户可在 **设置 → 软件更新 → 检查更新** 中直接下载 2.4.1。Alpha 7、Alpha 8 请先更新到 [2.1.0](https://github.com/450326/okx/releases/tag/v2.1.0)，重启后再检查一次。没有更新入口的旧版需手动下载安装包。钱包、相机、交易和系统返回操作的改动需升级客户端。
 
 ### 软件更新
 
 打开「设置 → 软件更新」检查版本。启动约 10 秒后自动检查，运行期间每 6 小时检查一次。自动下载完整安装包默认关闭，安装前需要确认。Windows、Linux 可以安装并重启，Android 交给系统确认，iOS 需自行签名安装 IPA。旧测试签名的 Android 版本可能无法直接覆盖，请先保留旧应用和数据。
 
-2.1.0 支持在运行时更新行情分组、搜索别名、快捷筛选、图表组合、新闻分类、AI 分析模板、可选模型名称、强调色、使用帮助和部分四语文案。内容更新有独立版本号和签名，失败时继续使用原有内容。选择模板只会填入草稿。下单、风控、授权和原生逻辑仍随安装包更新。详见[热更新与版本规则](docs/native-updates.md)。
+从 2.1.0 起，客户端支持在运行时更新行情分组、搜索别名、快捷筛选、图表组合、新闻分类、AI 分析模板、可选模型名称、强调色、使用帮助和部分四语文案。内容更新有独立版本号和签名，失败时继续使用原有内容。选择模板只会填入草稿。下单、风控、授权和原生逻辑仍随安装包更新。详见[热更新与版本规则](docs/native-updates.md)。
 
 ### 本地账号与同步
 
@@ -50,7 +48,7 @@ AI 分析和自动交易请求会附带当前交易对最近的相关新闻，�
 
 ### 下载与安装
 
-从 [v2.0.0-alpha.6 预发布下载页](https://github.com/450326/okx/releases/tag/v2.0.0-alpha.6)选择对应平台的安装包，用 SHA256SUMS.txt 核对文件。[本次跨端构建](https://github.com/450326/okx/actions/runs/51617882125)提供 Linux、Android 和 iOS 的构建记录。安装包和对应校验文件在 Actions 中保留 14 天。仍可下载 [Alpha 5](https://github.com/450326/okx/releases/tag/v2.0.0-alpha.5) 和 [v1.1.1 稳定版](https://github.com/450326/okx/releases/tag/v1.1.1)。
+从 [2.4.1 发布页](https://github.com/450326/okx/releases/tag/v2.4.1) 选择对应平台的安装包，用 SHA256SUMS.txt 核对文件。下表也列出[本次跨端构建](https://github.com/450326/okx/actions/runs/52083922233)的产物名称。Android 用户请下载发布页上沿用原签名的 APK。旧版及 [v1.1.1 稳定版](https://github.com/450326/okx/releases/tag/v1.1.1) 保留下载。
 
 | 平台 | 构建产物 | 使用方式 |
 | --- | --- | --- |
