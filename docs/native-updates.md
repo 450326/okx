@@ -80,6 +80,14 @@ node scripts/publish-native.cjs verify $dir $commit
 
 仅在需要公开交付时运行 `stage` 和 `publish`。发布工具使用 Git Credential Manager 已有的 GitHub 授权。它只读取清单指定的安装文件和校验文件。若公开后下载验证中断，用 `public` 重试回读，不重复发布。
 
+若本机反复超时，可以在 GitHub Actions 手动运行「Verify public native downloads」。选择 main，填写不带 v 的产品版本和本地已验证的 SHA256SUMS.txt 文件的 SHA-256。可用下方命令取得该摘要。
+
+```powershell
+(Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $dir 'SHA256SUMS.txt')).Hash
+```
+
+该任务没有仓库写入权限，不使用登录凭据，先比对校验文件，再逐个下载和校验安装包。确认任务版本、校验文件摘要和每个附件均匹配后，再将本地已签名的 native.json 原样复制到对应更新清单，提交到 main。若摘要不一致，请停止切换并查明原因。
+
 ```powershell
 node scripts/publish-native.cjs stage $dir $commit .\release-notes.md
 node scripts/publish-native.cjs publish $dir $commit

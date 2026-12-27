@@ -1,0 +1,46 @@
+name: Verify public native downloads
+run-name: Verify public downloads for v${{ inputs.version }}
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Product version without v'
+        required: true
+        type: string
+      sums_sha256:
+        description: 'SHA-256 of the local SHA256SUMS.txt verified by publish-native.cjs'
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ inputs.version }}
+      SUMS_SHA256: ${{ inputs.sums_sha256 }}
+    steps:
+      - name: Download without credentials and verify against the local release
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$SUMS_SHA256" =~ ^[0-9a-fA-F]{64}$ ]]
+          download() {
+            curl -q --fail --silent --show-error --location --retry 3 --max-time 150 \
+              --proto '=https' --proto-redir '=https' --max-filesize "$2" \
+              --output "$1" "https://github.com/450326/okx/releases/download/v$VERSION/$1"
+          }
+          download SHA256SUMS.txt 32768
+          printf '%s  SHA256SUMS.txt\n' "$SUMS_SHA256" | sha256sum --check --strict
+          while read -r digest file; do
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+            [[ "$file" =~ ^OKX-(AI-Agent|Native)-[a-zA-Z0-9.-]+$ ]]
+            [[ "$file" == *-"$VERSION"-* ]]
+            download "$file" 167772160
+            wc -c "$file"
+          done < SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
