@@ -706,3 +706,6 @@ iPhone Duo 全屏包验证完成
 2026.12.27
 - GitHub Actions 52118697087 再次通过公开文件校验。原版 Windows 2.1.0 自动下载 2.4.1 安装包，8173952 字节，SHA-256 一致。Linux 测试机缺少 libxkbcommon-x11，旧客户端未能启动。
 - .github/workflows/verify-native-release.yml 的 Linux 测试补齐 X11 键盘与字体运行库，README.md 补充 Ubuntu、Debian 的 libxkbcommon-x11-0 依赖。未变更客户端和安装包。
+2026.12.27
+- 复测完成，GitHub Actions 52118886703 的 3 项任务全部通过。6 个公开安装文件及 SHA256SUMS.txt 匿名回读正确。Windows 与 Ubuntu 24.04 分别启动原版 2.1.0，在独立环境中从公开更新源自动下载 2.4.1，Windows 安装程序 8173952 字节，Linux 压缩包 9434620 字节，SHA-256 均与发布包一致。托管测试没有执行安装。
+- 确认远端 v2.4.1 指向 1135eb4，main 的 native 目录与标签完全一致。Android 双架构和 iOS 已校验构建产物与应用选包，未在真机执行升级，IPA 仍需自签。
