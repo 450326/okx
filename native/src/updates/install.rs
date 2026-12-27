@@ -34,8 +34,12 @@ static RELAUNCH: std::sync::Mutex<Option<(std::path::PathBuf, std::path::PathBuf
 pub(super) fn apply(path: &Path) -> Result<&'static str> {
     let exe = std::env::current_exe()?;
     let backup = replace_linux(path, &exe)?;
-    *RELAUNCH.lock().unwrap_or_else(|e| e.into_inner()) = Some((exe, backup));
-    slint::quit_event_loop()?;
+    let mut pending = RELAUNCH.lock().unwrap_or_else(|e| e.into_inner());
+    if let Err(err) = slint::quit_event_loop() {
+        std::fs::rename(&backup, &exe).context("无法退出，旧版恢复失败")?;
+        return Err(err.into());
+    }
+    *pending = Some((exe, backup));
     Ok("正在安装更新")
 }
 
@@ -55,7 +59,7 @@ pub(super) fn relaunch_after_exit() {
 fn launch(exe: &Path, backup: &Path) -> Result<()> {
     use std::process::Command;
     if let Err(e) = Command::new(exe).spawn() {
-        let _ = std::fs::rename(backup, exe);
+        std::fs::rename(backup, exe).context("新版启动失败，旧版恢复失败")?;
         return Err(anyhow::Error::new(e).context("新版启动失败，已恢复旧版"));
     }
     let _ = std::fs::remove_file(backup);

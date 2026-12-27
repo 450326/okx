@@ -16,6 +16,7 @@ pub(crate) fn acquire(dir: &Path) -> Result<Option<Guard>> {
         .read(true)
         .write(true)
         .create(true)
+        .truncate(false)
         .open(dir.join("native-v1.lock"))
         .context("无法创建单实例锁文件")?;
     match file.try_lock() {
@@ -68,7 +69,9 @@ mod tests {
             std::process::id(),
             chrono::Utc::now().timestamp_micros()
         ));
-        let first = acquire(&dir).unwrap().expect("first instance acquires lock");
+        let first = acquire(&dir)
+            .unwrap()
+            .expect("first instance acquires lock");
         assert!(acquire(&dir).unwrap().is_none());
         drop(first);
         assert!(acquire(&dir).unwrap().is_some());

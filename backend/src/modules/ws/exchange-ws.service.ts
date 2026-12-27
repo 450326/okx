@@ -62,6 +62,12 @@ export class ExchangeWsService {
     const key = this.getConnectionKey(exchange, channel, symbol, userId);
     const existing = this.connections.get(key);
     if (existing) {
+      if (existing.callbacks.has(callback)) {
+        // Re-subscribing the same logical callback is idempotent. This keeps
+        // refCount and the callback set in lockstep when a client retries a
+        // subscription.
+        return true;
+      }
       existing.refCount++;
       existing.callbacks.add(callback);
       return true;

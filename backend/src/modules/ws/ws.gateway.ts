@@ -23,6 +23,26 @@ const PRIVATE_CHANNELS = new Set([
   'positions',
 ]);
 
+interface ClientSubscription {
+  exchange: string;
+  channel: string;
+  symbol: string;
+  userId?: string;
+  callback: (data: any) => void;
+}
+
+function subscriptionKey(
+  isPrivate: boolean,
+  userId: string | undefined,
+  exchange: string,
+  channel: string,
+  symbol: string,
+): string {
+  // A structured key avoids parsing fields back out of a colon-delimited
+  // string: private scope and some symbols may themselves contain colons.
+  return JSON.stringify([isPrivate ? 'private' : 'public', userId ?? '', exchange, channel, symbol]);
+}
+
 function socketToken(client: Socket): string {
   const authToken = (client.handshake.auth as Record<string, unknown> | undefined)?.token;
   const queryToken = client.handshake.query?.token;
@@ -36,8 +56,8 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   server: Server;
 
-  // 客户端订阅关系映射表（clientId -> subKey -> callback）
-  private clientSubscriptions = new Map<string, Map<string, (data: any) => void>>();
+  // 客户端订阅关系映射表（clientId -> subscriptionKey -> structured record）
+  private clientSubscriptions = new Map<string, Map<string, ClientSubscription>>();
 
   constructor(
     private readonly exchangeWsService: ExchangeWsService,
@@ -63,13 +83,8 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const clientSubs = this.clientSubscriptions.get(client.id);
     if (!clientSubs) return;
 
-    for (const [subKey, callback] of clientSubs.entries()) {
-      const parts = subKey.split(':');
-      const scope = parts.shift() || 'public';
-      const exchange = parts.shift() || '';
-      const channel = parts.shift() || '';
-      const symbol = parts.join(':');
-      const userId = scope === 'public' ? undefined : scope.replace(/^private:/, '');
+    for (const subscription of clientSubs.values()) {
+      const { exchange, channel, symbol, callback, userId } = subscription;
       this.exchangeWsService.removeCallback(exchange, channel, symbol, callback, userId);
       this.exchangeWsService.unsubscribe(exchange, channel, symbol, userId);
     }
@@ -95,10 +110,20 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
 
-    // 创建推送回调，将数据转发给对应客户端
-    const callback = (data: any) => {
+    const userId = isPrivate ? user?.id : undefined;
+    const subKey = subscriptionKey(isPrivate, userId, exchange, actualChannel, symbol);
+    let clientSubs = this.clientSubscriptions.get(client.id);
+    if (!clientSubs) {
+      clientSubs = new Map();
+      this.clientSubscriptions.set(client.id, clientSubs);
+    }
+    const existing = clientSubs.get(subKey);
+    // Reuse the original callback for a duplicate subscription. Together with
+    // ExchangeWsService's idempotent callback registration this prevents a
+    // second refCount increment or an unreachable old callback in the set.
+    const callback = existing?.callback ?? ((data: any) => {
       this.server.to(client.id).emit(rawChannel, { channel: rawChannel, symbol, data });
-    };
+    });
 
     // 通过服务层订阅行情；私有频道必须带上当前 socket 的用户
     const ok = this.exchangeWsService.subscribe(
@@ -106,19 +131,16 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       actualChannel,
       symbol,
       callback,
-      isPrivate ? user?.id : undefined,
+      userId,
     );
     if (!ok) {
       client.emit('error', { code: 403, message: '订阅失败：未绑定有效的 API 账户' });
       return;
     }
 
-    // 记录订阅关系以便断开时清理
-    const scope = isPrivate ? `private:${user?.id}` : 'public';
-    const subKey = `${scope}:${exchange}:${actualChannel}:${symbol}`;
-    const clientSubs = this.clientSubscriptions.get(client.id);
-    if (clientSubs) {
-      clientSubs.set(subKey, callback);
+    // 记录完整订阅关系以便断开或退订时清理
+    if (!existing) {
+      clientSubs.set(subKey, { exchange, channel: actualChannel, symbol, userId, callback });
     }
   }
 
@@ -129,15 +151,10 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const clientSubs = this.clientSubscriptions.get(client.id);
     if (!clientSubs) return;
 
-    for (const [subKey, callback] of clientSubs.entries()) {
-      const parts = subKey.split(':');
-      const scope = parts.shift() || 'public';
-      const ex = parts.shift() || '';
-      const ch = parts.shift() || '';
-      const sym = parts.join(':');
+    for (const [subKey, subscription] of clientSubs.entries()) {
+      const { exchange: ex, channel: ch, symbol: sym, userId, callback } = subscription;
       if (ex !== exchange || sym !== symbol) continue;
       if (rawChannel === 'kline' ? ch.startsWith('candle') : ch === rawChannel) {
-        const userId = scope === 'public' ? undefined : scope.replace(/^private:/, '');
         this.exchangeWsService.removeCallback(ex, ch, sym, callback, userId);
         this.exchangeWsService.unsubscribe(ex, ch, sym, userId);
         clientSubs.delete(subKey);

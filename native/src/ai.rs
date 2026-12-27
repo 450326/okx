@@ -263,12 +263,13 @@ impl Vault {
         use hmac::{Hmac, Mac};
         // Verify the re-entered password against the already unlocked key, never create a new vault here.
         let proof = |key: &[u8]| {
-            let mut mac = Hmac::<sha2::Sha256>::new_from_slice(key).expect("HMAC key");
+            let mut mac = Hmac::<sha2::Sha256>::new_from_slice(key)
+                .map_err(|_| anyhow!("无法初始化校验密钥"))?;
             mac.update(b"okx-native/ai-authorize-v1");
-            mac
+            Ok::<_, anyhow::Error>(mac)
         };
-        proof(derive(pass, &self.salt)?.as_ref())
-            .verify(&proof(self.key.as_ref()).finalize().into_bytes())
+        proof(derive(pass, &self.salt)?.as_ref())?
+            .verify(&proof(self.key.as_ref())?.finalize().into_bytes())
             .map_err(|_| anyhow!("授权密码错误，未开启自动交易"))
     }
     pub fn commit(&mut self, store: &Store, next: Profiles) -> Result<()> {
