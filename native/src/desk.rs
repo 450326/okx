@@ -1,4 +1,5 @@
 mod assistant;
+mod chain;
 mod history;
 mod personal;
 mod remote_control;
@@ -107,6 +108,7 @@ struct NewsCache {
 }
 const NEWS_TTL: Duration = Duration::from_secs(600);
 pub struct Desk {
+    chain: chain::Panel,
     personal: personal::Personal,
     updater: updater::Updater,
     remote: remote_control::Control,
@@ -202,6 +204,7 @@ impl Desk {
             .filter(Indicators::valid)
             .unwrap_or_default();
         let mut d = Self {
+            chain: chain::Panel::init(&store),
             personal: Default::default(),
             updater: Default::default(),
             remote: Default::default(),
@@ -711,6 +714,7 @@ impl Desk {
         Ok(())
     }
     pub fn pump(&mut self, ui: &MainWindow) -> Result<()> {
+        self.chain.pump(ui, &self.store);
         let allow_check = self.prompt.is_none() && !self.personal.updating_blocked();
         let presets_changed = self.updater.pump(ui, &self.store, allow_check);
         self.personal_pump(ui);
@@ -1502,6 +1506,12 @@ impl Desk {
             }
             return Ok(());
         }
+        if ui.get_chain_open()
+            && !action.starts_with("chain-")
+            && !matches!(action, "rc-cut" | "dismiss" | "confirm")
+        {
+            return Ok(());
+        }
         if action == "personal" {
             return self.personal_action(ui, arg);
         }
@@ -1531,6 +1541,10 @@ impl Desk {
         if self.prompt.is_some() && !matches!(action, "dismiss" | "confirm" | "add" | "edit-stops")
         {
             bail!("请先完成或取消确认")
+        }
+        if let Some(op) = action.strip_prefix("chain-") {
+            self.chain.action(ui, op, arg);
+            return Ok(());
         }
         if action.starts_with("ai-") {
             let provider = ui.get_ai_provider();
@@ -2912,6 +2926,7 @@ mod ui_tests {
             desk.action(ui, "page", page).unwrap();
             snap(&format!("desktop-{name}"));
         }
+        chain::exercise(desk, ui, snap);
         updater::exercise(desk, ui, snap);
         assert_eq!(ui.get_app_version(), env!("CARGO_PKG_VERSION"));
         assert!(desk.action(ui, "update-apply", "").is_err());

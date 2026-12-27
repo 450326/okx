@@ -655,3 +655,8 @@ iPhone Duo 全屏包验证完成
 2026.12.27
 - 2.2.0 最终源码 6c3890e 通过 GitHub Actions 52038842049。Linux 69 项测试和启动验证通过，iOS Pro Max 与 Duo 两次开合通过。七帧同一进程，466×678 外屏与 951×669 内屏自动切换，保留搜索、限价和数量。复查折回外屏截图，长新闻在两行内省略，不再遮住行情。
 - native/output/agent-2.2.0 已换为最终构建，Windows 发行程序通过隔离目录启动验证，两种 Android APK 使用原证书签名并通过 16 KiB 对齐检查，iOS 保留自签 IPA，Linux 为 x64 压缩包。6 份文件逐个复核 SHA-256。保留原 GitHub Release 和 2.1.0 更新源，未上传签名材料。
+2026.12.27
+- 按普通客户端更新规划 OKX AI Agent 2.3.0（第 11 版），更新 updates/versions.json、Cargo 清单和锁文件、Android 清单与 iOS Info.plist。保留已发布安装包及热更新源。
+- native/ui/chain.slint、app.slint、messages.tsv、字体和 native/src/desk/chain.rs、desk.rs、input.rs 增加行情与交易页的链上入口。支持全部、TradFi、Boost、按名称或 Mint 搜索、主网 USDC 买卖、试算、余额、最低到账、费用与本机记录。修复宽屏列表居中重叠，检查 320、390、466、951 和 1366 宽布局。
+- native/src/chain.rs、chain/swap.rs、chain/wallet、lib.rs、news.rs、Android OKXActivity 和 iOS PairScanner 接入 Jupiter、DEX Screener、20 个 xStocks 合约、Solana RPC 和外部钱包。客户端本地组装并预检，校验钱包签名与原文，先保存回执再单次提交。独立于模拟账本、远控和 AI。README.md、docs/onchain.md、docs/windows-parity.md 记录使用步骤及验证边界。
+- 本机 62 项库测试、12 项核心测试、4 项版本规则、版本检查、格式与 Clippy 均通过。另 2 项公开接口测试返回 61 个标的并构建 SOL、AAPLx 双向未签名交易。Windows 安装包已在 native/output/agent-2.3.0 验证 SHA-256。未发起资金交易，钱包真机回跳和主网实际成交未验证。

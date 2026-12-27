@@ -1,5 +1,7 @@
 import { PersonalGuide, PersonalPanel, PersonalInfo } from "personal.slint";
 export { PersonalInfo }
+import { ChainPanel, ChainRow, ChainInfo } from "chain.slint";
+export { ChainRow, ChainInfo }
 import { ScrollView, ListView } from "std-widgets.slint";
 
 import "fonts/TradeSans-Regular.ttf";
@@ -127,6 +129,12 @@ export component MainWindow inherits Window {
     in property <string> license;
     callback pad-key(string);
     public function finish-edit() { Editing.finish(); }
+    in-out property <bool> chain-open;
+    in-out property <[ChainRow]> chain-rows;
+    in-out property <[Row]> chain-receipts;
+    in-out property <ChainInfo> chain-info;
+    in-out property <string> chain-query;
+    in-out property <string> chain-amount;
     in-out property <string> history-details;
     public function navigate-back() {
         if root.pad-target != "" { root.pad-key("cancel"); }
@@ -136,6 +144,7 @@ export component MainWindow inherits Window {
         else if root.show-sort { root.show-sort = false; }
         else if root.dialog != "" { root.action("dismiss", ""); }
         else if root.history-details != "" { root.history-details = ""; }
+        else if root.chain-open { root.action("chain-back",""); }
         else if root.personal-open { root.action("personal", root.personal-info.pairing ? "cancel" : "back"); }
         else if root.news-open { root.action("news-close", ""); }
         else if root.valuation-open { root.action("valuation", "close"); }
@@ -425,7 +434,7 @@ export component MainWindow inherits Window {
                 height: 50px; spacing: 10px;
                 Label { caption: ["行情","交易","持仓","资产","设置"][root.page]; width: pane.width < 860px ? 78px : 100px; font-size: 20px; font-weight: 700; }
                 if root.page <= 1: HorizontalLayout {
-                    width: min(536px, pane.width - (root.rc-active ? (pane.width<860px ? 318px : 440px) : 298px)); spacing: 3px;
+                    width: min(536px, pane.width - (root.rc-active ? (pane.width<860px ? 372px : 494px) : 352px)); spacing: 3px;
                     for src[i] in root.sources: Btn {
                         height: 34px; y: 8px; title: src; active: root.source==i; bare:true;
                         size: pane.width < 870px ? 11px : 13px;
@@ -433,6 +442,7 @@ export component MainWindow inherits Window {
                     }
                 }
                 Rectangle { horizontal-stretch:1; }
+                if root.page<=1: Btn { width:52px; height:34px; y:8px; title:"链上"; active:true; hit=>{root.action("chain-open","");} }
                 Btn { width:48px; height:34px; y:8px; title:"新闻"; bare:true; hit=>{root.action("news-open","");} }
                 if root.rc-active: Btn { width:84px; height:34px; y:8px; title:"紧急切断"; danger:true; primary:true; hit=>{root.action("rc-cut","");} }
                 if !root.rc-active || pane.width>=860px: Btn { width:56px; height:34px; y:8px; title:"刷新"; hit=>{root.action("refresh","");} }
@@ -446,6 +456,7 @@ export component MainWindow inherits Window {
                     }
                 }
                 Label { caption: ["行情","交易","持仓","资产","设置"][root.page]; font-size: pane.width < 335px ? 17px : 21px; font-weight: 700; }
+                if root.page<=1 && !root.editing-text: Btn {width:54px;y:3px;height:32px;title:"链上";active:true;hit=>{root.action("chain-open","");}}
                 if root.editing-text: Btn { width: 60px; height: 38px; title: "完成"; primary: true; hit => { Editing.finish(); } }
                 if root.rc-active:Btn {width:74px;height:34px;title:"紧急切断";danger:true;primary:true;hit=>{root.action("rc-cut","");}}
                 if !root.rc-active && !root.editing-text: Btn { width: 42px; y:3px; height: 32px; title: "刷新"; bare: true; hit => { root.action("refresh",""); } }
@@ -1630,6 +1641,21 @@ export component MainWindow inherits Window {
                 }
                 Btn {title:"取消";height:42px;hit=>{root.action("dismiss","");}}
             }
+        }
+    }
+    if root.chain-open: Rectangle {
+        background:Colors.bg;
+        TouchArea {clicked=>{Editing.finish();}}
+        ChainPanel {
+            x:root.desktop ? max(20px,(root.width - 1130px)/2) : pane.x;
+            width:root.desktop ? root.width - self.x*2 : pane.width;
+            height:pane.height; y:pane.y;
+            dual:root.desktop ? self.width>=686px : root.wide;
+            gap:root.gap;left-col:root.desktop ? self.width*0.53 : root.left-col;
+            emergency:root.rc-active;
+            coins:root.chain-rows;receipts:root.chain-receipts;info:root.chain-info;
+            amount<=>root.chain-amount;query<=>root.chain-query;
+            act(op,arg)=>{root.action(op=="cut" ? "rc-cut" : "chain-"+op,arg);}
         }
     }
     if root.personal-open: Rectangle {

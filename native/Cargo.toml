@@ -1,6 +1,6 @@
 [package]
 name = "okx-native"
-version = "2.2.0"
+version = "2.3.0"
 edition = "2021"
 publish = false
 
@@ -20,6 +20,11 @@ ring = "0.17"
 rustls = { version = "0.23.49", default-features = false, features = ["ring","std"] }
 anyhow = "1"
 base64 = "0.22"
+bs58 = "0.5"
+image-webp = "0.2.5"
+solana-address = { version = "2.10", features = ["std", "curve25519", "copy"] }
+solana-message = { version = "6", features = ["wincode"] }
+
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 hmac = "0.12"
 sha2 = "0.10"
@@ -32,6 +37,9 @@ rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 ureq = { version = "2.12", default-features = false, features = ["tls", "json", "gzip"] }
 tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
 url = "2"
+
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+crypto_box = "0.9"
 
 [dependencies.slint]
 version = "=1.19.1"
@@ -51,6 +59,7 @@ slint = { version = "=1.19.1", default-features = false, features = ["backend-wi
 slint = { version = "=1.19.1", default-features = false, features = ["backend-winit", "renderer-software", "software-renderer-systemfonts"] }
 
 [dev-dependencies]
+crypto_box = "0.9"
 quircs = "0.10.3"
 
 [build-dependencies]

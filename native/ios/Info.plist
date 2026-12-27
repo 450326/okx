@@ -6,8 +6,8 @@
   <key>CFBundleDisplayName</key><string>OKX AI Agent</string>
   <key>CFBundleExecutable</key><string>OKXNative</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>2.2.0</string>
-  <key>CFBundleVersion</key><string>10</string>
+  <key>CFBundleShortVersionString</key><string>2.3.0</string>
+  <key>CFBundleVersion</key><string>11</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
   <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
@@ -22,12 +22,16 @@
   <key>NSCameraUsageDescription</key><string>仅在你选择扫码配对时读取主机显示的二维码，不保存或上传相机画面。</string>
   <key>NSLocalNetworkUsageDescription</key><string>通过加密连接访问你在设置中指定的主机或局域网交易服务。</string>
   <key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>Icon60</string></array></dict></dict>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>com.okx.trading.nativeapp.wallet</string>
+    <key>CFBundleURLSchemes</key><array><string>okxaiagent</string></array>
+  </dict></array>
   <key>UIApplicationSceneManifest</key><dict>
     <key>UIApplicationSupportsMultipleScenes</key><false/>
     <key>UISceneConfigurations</key><dict>
       <key>UIWindowSceneSessionRoleApplication</key><array><dict>
         <key>UISceneConfigurationName</key><string>Slint</string>
-        <key>UISceneDelegateClassName</key><string>SlintWindowSceneDelegate</string>
+        <key>UISceneDelegateClassName</key><string>OKXWalletSceneDelegate</string>
       </dict></array>
     </dict>
   </dict>

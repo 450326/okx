@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.okx.trading.nativeapp" android:versionCode="20010" android:versionName="2.2.0">
+    package="com.okx.trading.nativeapp" android:versionCode="20011" android:versionName="2.3.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
@@ -11,13 +11,19 @@
         android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
         <provider android:name=".OKXActivity$UpdateFile" android:exported="false"
             android:authorities="com.okx.trading.nativeapp.updates" android:grantUriPermissions="true"/>
-        <activity android:name=".OKXActivity" android:exported="true"
+        <activity android:name=".OKXActivity" android:exported="true" android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize" android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density|uiMode">
             <meta-data android:name="android.app.lib_name" android:value="okx_native"/>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="okxaiagent" android:host="wallet"/>
             </intent-filter>
         </activity>
     </application>

@@ -1,6 +1,29 @@
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
 
+// Slint 1.19 attaches the window through scene notifications. Accept only live
+// redirects here. Cold launches have no pending encrypted session to resume.
+static NSData *walletResponse;
+@interface OKXWalletSceneDelegate : NSObject <UIWindowSceneDelegate>
+@end
+@implementation OKXWalletSceneDelegate
+- (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)contexts {
+    for (UIOpenURLContext *context in contexts) {
+        NSURL *url = context.URL;
+        if (![url.scheme isEqualToString:@"okxaiagent"] || ![url.host isEqualToString:@"wallet"]) continue;
+        NSData *data = [url.absoluteString dataUsingEncoding:NSUTF8StringEncoding];
+        if (data.length && data.length < 12288) walletResponse = data;
+    }
+}
+@end
+int okx_wallet_take(unsigned char *dst, int max) {
+    NSData *data = walletResponse;
+    walletResponse = nil;
+    if (!data.length || data.length > (NSUInteger)max) return 0;
+    [data getBytes:dst length:data.length];
+    return (int)data.length;
+}
+
 // All UI state and the Rust polling entry points live on the main thread.
 @interface OKXPairScanner : UIViewController <AVCaptureMetadataOutputObjectsDelegate>
 @property(nonatomic,strong) AVCaptureSession *session;

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OKX AI Agent · Solana</title>
+<style nonce="@NONCE@">
+*{box-sizing:border-box}body{margin:0;background:#0d1016;color:#f1f5fa;font:15px/1.6 system-ui;min-height:100vh;display:grid;place-items:center}
+main{width:min(92vw,460px);padding:30px;background:#171c24;border:1px solid #262d38;border-radius:22px}
+b{color:#67f1b5}h1{font-size:25px;margin:14px 0}p{color:#acb9cf;overflow-wrap:anywhere}button{font:inherit;cursor:pointer;background:#67f1b5;color:#0d1016;border:none;border-radius:12px;padding:12px;width:100%;margin:5px 0;font-weight:600}#cancel{background:#262d38;color:#eee}button:disabled{opacity:.5}
+</style>
+<main><b>OKX AI Agent　/　Solana</b><h1 id="title">连接钱包</h1>
+<p id="info"></p><div id="choices"></div><p id="status" role="status">请在当前浏览器启用支持 Solana Wallet Standard 的钱包扩展。</p><button id="cancel">取消</button></main>
+<script nonce="@NONCE@">
+'use strict';
+const owner='@OWNER@', transaction='@TX@', choices=document.querySelector('#choices'), statusBox=document.querySelector('#status'), cancel=document.querySelector('#cancel');
+const wallets=new Set();
+let busy=false, done=false;
+document.querySelector('#info').textContent=owner?'请在钱包核对实际收付、合约和手续费。签名后将提交到主网。钱包地址 '+owner:'仅连接公开地址。此页面不会索要助记词、私钥或密码。';
+if(owner)document.querySelector('#title').textContent='核对并签名';
+async function finish(value){
+  if(done)return;
+  const res=await fetch(location.pathname,{method:'POST',headers:{'X-Wallet-Reply':'1'},body:value,credentials:'omit',redirect:'error'});
+  if(!res.ok)throw Error();
+  done=true;choices.replaceChildren();cancel.hidden=true;
+  statusBox.textContent=value==='cancel'?'已取消，可以关闭本页。':'已交回 OKX AI Agent，请返回应用查看结果。';
+}
+async function useWallet(wallet){
+  if(busy||done)return;
+  busy=true;
+  try{
+    const {accounts}=await wallet.features['standard:connect'].connect();
+    const account=accounts.find(a=>a.chains.includes('solana:mainnet')&&(!owner||a.address===owner));
+    if(!account){statusBox.textContent='请在钱包选择同一 Solana 主网地址。';return;}
+    if(!owner){await finish(account.address);return;}
+    const [out]=await wallet.features['solana:signTransaction'].signTransaction({account,chain:'solana:mainnet',transaction:Uint8Array.from(atob(transaction),c=>c.charCodeAt(0))});
+    await finish(btoa(String.fromCharCode(...out.signedTransaction)));
+  }catch{if(!done)statusBox.textContent='签名取消、钱包不兼容或请求已过期，请返回应用核对。';}
+  finally{busy=false;}
+}
+function register(...items){
+  for(const w of items){
+    if(done||wallets.has(w)||!w.features?.['standard:connect']||!w.features?.['solana:signTransaction'])continue;
+    wallets.add(w);const b=document.createElement('button');b.textContent=w.name;b.onclick=()=>useWallet(w);choices.append(b);
+    statusBox.textContent='请选择钱包，授权只在钱包扩展中完成。';
+  }
+  return ()=>{};
+}
+const api=Object.freeze({register});
+window.addEventListener('wallet-standard:register-wallet',e=>e.detail(api));
+window.dispatchEvent(new CustomEvent('wallet-standard:app-ready',{detail:api}));
+cancel.onclick=()=>finish('cancel').catch(()=>{statusBox.textContent='请求已结束，可以关闭本页。';});
+</script></html>

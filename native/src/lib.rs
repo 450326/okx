@@ -1,6 +1,7 @@
 mod ai;
 pub mod book;
 mod center;
+mod chain;
 mod chart;
 mod desk;
 #[cfg(any(test, all(target_os = "ios", target_abi = "sim")))]

@@ -39,6 +39,15 @@ import java.util.concurrent.atomic.AtomicReference;
 // NativeActivity remains the app entry point. No camera service or external scanner.
 @SuppressWarnings("deprecation")
 public final class OKXActivity extends NativeActivity {
+    private final AtomicReference<String> walletResponse = new AtomicReference<>();
+    @Override protected void onNewIntent(Intent incoming) {
+        super.onNewIntent(incoming);
+        Uri uri = incoming.getData();
+        if (Intent.ACTION_VIEW.equals(incoming.getAction()) && uri != null &&
+                "okxaiagent".equals(uri.getScheme()) && "wallet".equals(uri.getHost()) &&
+                uri.toString().length() < 12288) walletResponse.set(uri.toString());
+    }
+    public String takeWalletResponse() { return walletResponse.getAndSet(null); }
     private static final int PERMISSION = 421;
     private final AtomicReference<byte[]> frame = new AtomicReference<>();
     private Camera camera;

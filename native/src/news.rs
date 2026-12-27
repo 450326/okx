@@ -296,7 +296,7 @@ pub fn open_link(link: &str) -> Result<()> {
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-mod platform {
+pub(crate) mod platform {
     use anyhow::{Context, Result};
     use std::process::Command;
     pub fn open(url: &str) -> Result<()> {
@@ -316,7 +316,7 @@ mod platform {
 }
 
 #[cfg(target_os = "android")]
-mod platform {
+pub(crate) mod platform {
     use anyhow::Result;
     use jni::{
         objects::{JObject, JValue},
@@ -346,7 +346,7 @@ mod platform {
 }
 
 #[cfg(target_os = "ios")]
-mod platform {
+pub(crate) mod platform {
     use anyhow::{ensure, Result};
     extern "C" {
         fn okx_open_external(raw: *const std::os::raw::c_char);

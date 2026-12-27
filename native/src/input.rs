@@ -43,6 +43,7 @@ pub fn setup(ui: &MainWindow) {
         let field = ui.get_pad_target();
         match key.as_str() {
             "done" => match field.as_str() {
+                "chain-amount" => ui.set_chain_amount(value.into()),
                 "quantity" => ui.set_quantity(value.into()),
                 "gear" => ui.set_gear(value.into()),
                 "tp" => ui.set_tp(value.into()),

@@ -678,3 +678,72 @@ API Key（编辑时留空沿用）	API key (leave blank to keep)	API キー（�
 成交时间	Filled at	約定時刻	체결 시간
 更新时间	Updated	更新時刻	수정 시간
 详情	Details	詳細	상세
+链上	Chain	オンチェーン	온체인
+链上记录	History	履歴	내역
+浏览器	Explorer	確認	탐색기
+代币化股票 · xStocks	xStocks · Tokens	xStocks · 株式トークン	xStocks · 주식 토큰
+风险代币	High risk	高リスク	고위험
+Jupiter 已验证	Jupiter verified	Jupiter 認証	Jupiter 인증
+未验证合约	Unverified	未検証	미인증
+流动性	Pool	流動性	유동성
+支付	Pay	支払	결제
+输入支付数量	Enter amount	支払額	지불 수량
+最低到账	Min. received	最低受取	최소 수령
+价格影响	Price impact	価格影響	가격 영향
+网络费与租金	Fee + rent	手数料等	수수료와 임대료
+报价有效期	Valid for	有効時間	유효 시간
+未连接钱包	No wallet	未接続	지갑 미연결
+连接钱包	Connect	ウォレット接続	지갑 연결
+断开钱包	Disconnect	接続解除	연결 해제
+Solana 主网 · 滑点上限 0.5% · 真实资金	Solana mainnet · 0.5% max slippage · Real funds	Solana メインネット・最大スリッページ 0.5%・実資金	Solana 메인넷 · 최대 슬리피지 0.5% · 실제 자금
+xStocks 为代币化资产，不代表直接持股。请确认所在地允许交易。	xStocks are tokens, not direct shares. Check local eligibility.	xStocks は株式自体ではなくトークンです。地域の取引条件を確認してください。	xStocks는 주식 자체가 아닌 토큰입니다. 지역별 거래 자격을 확인하세요.
+请逐位核对合约。未验证代币可能无法卖出。	Check the full mint. Unverified tokens may be impossible to sell.	アドレスを照合してください。未検証トークンは売却できない場合があります。	주소 전체를 확인하세요. 미인증 토큰은 매도하지 못할 수 있습니다.
+取消请求	Cancel request	要求を取消	요청 취소
+等待链上确认	Pending confirmation	承認待ち	확인 대기
+确认并去钱包签名	Review and sign in wallet	ウォレットで確認・署名	지갑에서 확인 및 서명
+获取交易报价	Get swap quote	見積もりを取得	견적 받기
+试算兑换	Preview swap	試算	예상 교환
+签名后会提交交易。请在钱包核对收付和费用，勿输入助记词或私钥。	Signing submits the transaction. Check amounts and fees in your wallet. Never enter a seed or key.	署名後に送信します。金額と手数料を確認し、秘密鍵等は入力しないでください。	서명 후 제출됩니다. 수량과 수수료를 확인하세요. 복구 문구나 개인 키를 입력하지 마세요.
+搜索代币、股票或合约地址	Token, stock or mint	銘柄・アドレスを検索	토큰, 주식 또는 주소
+清除	Clear	クリア	지우기
+搜索	Search	検索	검색
+按发行方合约识别的 xStocks	xStocks matched to issuer mints	発行元のアドレスと一致した xStocks	발행사 주소와 일치한 xStocks
+DEX Screener 付费推广，不代表推荐。	Paid DEX Screener boosts, not recommendations.	DEX Screener の有料広告です。	DEX Screener 유료 광고입니다.
+名称 / 市值	Name / Cap	名称 / 時価総額	이름 / 시총
+价格 (USD)	Price (USD)	価格 (USD)	가격 (USD)
+24h 涨跌	24h %	24時間	24시간
+暂无匹配代币	No matching tokens	該当なし	일치 항목 없음
+本机交易回执	Local receipts	端末の記録	기기 거래 기록
+链上兑换	On-chain swap	オンチェーン交換	온체인 스왑
+选择左侧代币，以 USDC 买入或卖出到 USDC。	Choose a token to swap with USDC.	左の銘柄を選び USDC と交換します。	왼쪽에서 USDC와 교환할 토큰을 선택하세요.
+暂无链上记录	No swaps yet	取引履歴なし	거래 내역 없음
+点击回执查看区块浏览器。未确认时请勿重复下单。	Tap to view on Solana Explorer. Do not retry a pending trade.	履歴からエクスプローラーを開けます。確認待ちの再注文は避けてください。	기록을 눌러 탐색기를 여세요. 확인 대기 중에는 재주문하지 마세요.
+待核实	Pending	未確認	대기
+链上已确认	Confirmed	確認済み	확인됨
+链上失败	Failed	失敗	실패
+请求过快，请稍后再试	Too fast. Try again shortly.	少し待ってから再試行してください。	잠시 후 재시도하세요.
+正在获取链上行情…	Loading market…	相場を取得中…	시세 로딩 중…
+正在核对链上回执…	Checking status…	確認中…	확인 중…
+请在 Phantom 中确认连接	Approve the connection in Phantom.	Phantom で接続を承認してください。	Phantom에서 연결을 승인하세요.
+请在浏览器中选择钱包	Choose a wallet in your browser.	ブラウザでウォレットを選択してください。	브라우저에서 지갑을 선택하세요.
+余额不足，已重新查询余额	Insufficient balance. Refreshing…	残高不足です。更新中…	잔액 부족. 새로 고치는 중…
+正在试算兑换…	Getting estimate…	試算中…	계산 중…
+正在核对合约与模拟主网交易…	Checking mint and simulating swap…	アドレス照合と取引の事前確認中…	주소 및 거래 사전 검사 중…
+输入已变化或报价已过期，请重新报价	Details changed or quote expired. Get a new quote.	内容変更または期限切れです。再取得してください。	조건 변경 또는 만료. 견적을 다시 받으세요.
+请在钱包核对并签名，签名后将提交交易	Review in wallet. Signing submits the swap.	ウォレットで確認後、署名すると送信します。	지갑에서 확인 후 서명하면 제출됩니다.
+钱包已连接，请重新获取交易报价	Wallet connected. Request a new quote.	接続済み。見積もりを再取得してください。	지갑 연결됨. 새 견적을 받으세요.
+仅供试算，连接钱包后重新报价	Estimate only. Connect for an executable quote.	試算のみ。接続後に再取得してください。	예상 수량입니다. 지갑 연결 후 견적을 받으세요.
+主网预检通过，请核对钱包交易	Preflight passed. Check wallet details.	事前確認済み。ウォレットで確認してください。	사전 검사 통과. 지갑 거래를 확인하세요.
+链上已确认，请查看记录	Confirmed. See history.	取引確認済み。履歴をご覧ください。	확인 완료. 기록을 확인하세요.
+交易链上失败，请查看记录	Swap failed. See history.	取引失敗。履歴をご覧ください。	거래 실패. 기록을 확인하세요.
+结果待核实，请查记录，勿重复下单	Unconfirmed. Check history before retrying.	未確認。再注文前に履歴を確認してください。	미확인. 재주문 전 기록을 확인하세요.
+已签名，正在提交并核对回执	Signed. Submitting and verifying…	署名済み。送信・確認中…	서명 완료. 제출 및 확인 중…
+报价已过期，请重新报价	Quote expired. Request a new quote.	期限切れ。再取得してください。	견적 만료. 다시 요청하세요.
+余额不足，请检查支付代币和 SOL 手续费	Insufficient balance. Check token and SOL fees.	残高不足。支払トークンと SOL を確認してください。	잔액 부족. 토큰과 SOL 수수료를 확인하세요.
+数量过小或小数位数超限	Amount too small or too many decimals.	数量または小数点以下の桁数を確認してください。	수량 또는 소수점 자릿수를 확인하세요.
+请输入有效数量	Enter a valid amount.	有効な数量を入力してください。	올바른 수량을 입력하세요.
+链上服务暂时不可用，请检查网络	Service unavailable. Check network.	ネットワークを確認してください。	네트워크를 확인하세요.
+链上接口限流，请稍后重试	Rate limited. Try again shortly.	通信制限中。後で再試行してください。	잠시 후 재시도하세요.
+暂无兑换路径或合约不可用	No available swap route.	交換経路がありません。	교환 경로 없음.
+链上预检失败，请核对余额、账户租金和滑点	Preflight failed. Check balance, rent and slippage.	事前確認失敗。残高、家賃、スリッページを確認してください。	사전 검사 실패. 잔액, 임대료 및 슬리피지를 확인하세요.
+部分行情暂不可用，可稍后刷新	Partial results. Refresh later.	一部の相場を取得できませんでした。	일부 시세를 불러오지 못했습니다.
