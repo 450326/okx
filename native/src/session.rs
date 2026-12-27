@@ -110,6 +110,9 @@ pub(crate) struct Exposure {
 }
 #[derive(Default)]
 pub struct Account {
+    pub(crate) cash: std::collections::HashMap<String, D>,
+    pub(crate) spot_loaded: bool,
+    pub(crate) history_time: std::collections::HashMap<String, i64>,
     pub(crate) exposure: Vec<Exposure>,
     pub(crate) incomplete: bool,
     pub equity: D,
@@ -119,15 +122,78 @@ pub struct Account {
     pub(crate) stops: std::collections::HashMap<String, (Option<D>, Option<D>)>,
     pub orders: Vec<Item>,
     pub history: Vec<Item>,
+    pub(crate) receipts: std::collections::HashMap<String, String>,
 }
 #[derive(Clone)]
 pub enum Operation {
     Open(Order),
+    /// Manual, fully funded cash trades only. Never interpret a sale as a short.
+    Spot {
+        order: Order,
+        sell: bool,
+    },
     Close(String, Option<D>),
     Cancel(String),
     Margin(String, D),
     Stops(String, Option<D>, Option<D>),
     Sync,
+}
+mod spot;
+fn order_receipt(r: &V, server: bool, instrument: &str, id: &str, summary: &str) -> String {
+    use std::fmt::Write;
+    let mut out = format!(
+        "{instrument}   ·   {}\n{summary}\n\n订单号    {id}\n",
+        if server { "服务器模拟" } else { "OKX" }
+    );
+    for (label, server_key, okx_key) in [
+        ("状态", "status", "state"),
+        ("类型", "orderType", "ordType"),
+        ("方向", "action", "posSide"),
+        ("模式", "marginMode", "tdMode"),
+        ("杠杆", "leverage", "lever"),
+        ("委托价", "price", "px"),
+        ("成交均价", "avgFillPrice", "avgPx"),
+        ("成交数量", "filledQty", "accFillSz"),
+        ("成交金额", "notional", ""),
+        ("手续费", "fee", "fee"),
+        ("费用币种", "", "feeCcy"),
+        ("已实现盈亏", "realizedPnl", "pnl"),
+        ("止盈价", "takeProfitPrice", "tpTriggerPx"),
+        ("止损价", "stopLossPrice", "slTriggerPx"),
+        ("客户订单号", "", "clOrdId"),
+        ("原因", "rejectReason", "cancelSourceReason"),
+        ("提交时间", "createdAt", "cTime"),
+        ("成交时间", "filledAt", "fillTime"),
+        ("更新时间", "updatedAt", "uTime"),
+    ] {
+        let field = if server { server_key } else { okx_key };
+        if field.is_empty() {
+            continue;
+        }
+        let mut value = s(&r[field]);
+        if value.is_empty() {
+            continue;
+        }
+        if label.ends_with("时间") {
+            let time = if server {
+                chrono::DateTime::parse_from_rfc3339(&value)
+                    .ok()
+                    .map(|t| t.with_timezone(&chrono::Local))
+            } else {
+                value
+                    .parse::<i64>()
+                    .ok()
+                    .filter(|t| *t > 0)
+                    .and_then(chrono::DateTime::from_timestamp_millis)
+                    .map(|t| t.with_timezone(&chrono::Local))
+            };
+            if let Some(time) = time {
+                value = time.format("%Y-%m-%d %H:%M:%S").to_string();
+            }
+        }
+        let _ = writeln!(out, "{label}    {value}");
+    }
+    out
 }
 pub fn base(value: &str) -> Result<String> {
     let url = url::Url::parse(value.trim())?;
@@ -325,7 +391,7 @@ impl Session {
             if server {
                 "/account/assets"
             } else {
-                "/api/v5/account/balance?ccy=USDT"
+                "/api/v5/account/balance"
             },
             None,
         )?;
@@ -338,10 +404,9 @@ impl Session {
             a.available = dec(&assets["availableBalance"]);
             a.pnl = dec(&assets["unrealizedPnl"]);
         } else {
-            let coin = assets[0]["details"]
-                .as_array()
-                .and_then(|rows| rows.iter().find(|r| r["ccy"] == "USDT"))
-                .context("未找到 USDT 余额")?;
+            let rows = assets[0]["details"].as_array().context("余额数据缺失")?;
+            a.load_cash(rows);
+            let coin = rows.iter().find(|r| r["ccy"] == "USDT").unwrap_or(&V::Null);
             a.equity = dec(&coin["eq"]);
             a.available = dec(&coin["availEq"]);
             a.pnl = dec(&coin["upl"]);
@@ -402,13 +467,17 @@ impl Session {
                 } else {
                     s(&r["side"])
                 };
-                let raw = s(&r[if server {
-                    "id"
-                } else if kind == 0 {
-                    "posId"
+                let raw = if server && kind != 0 && !s(&r["orderId"]).is_empty() {
+                    s(&r["orderId"])
                 } else {
-                    "ordId"
-                }]);
+                    s(&r[if server {
+                        "id"
+                    } else if kind == 0 {
+                        "posId"
+                    } else {
+                        "ordId"
+                    }])
+                };
                 let pnl = dec(&r[if server { "unrealizedPnl" } else { "upl" }]);
                 let category = s(&r[if server { "status" } else { "state" }]);
                 let mut item = Item {
@@ -462,10 +531,20 @@ impl Session {
                     }
                     a.orders.push(item)
                 } else {
+                    let detail = order_receipt(r, server, &instrument, &item.id, &item.caption);
+                    item.id = format!("{}|{}", instrument, item.id);
+                    a.history_time
+                        .insert(item.id.clone(), spot::time(r, server));
+                    item.detail.push_str(" · 详情");
+                    a.receipts.insert(item.id.clone(), detail);
                     a.history.push(item);
                 }
             }
         }
+        self.spot_snapshot(&mut a);
+        a.history.sort_by_key(|item| {
+            std::cmp::Reverse(a.history_time.get(&item.id).copied().unwrap_or_default())
+        });
         Ok(a)
     }
     pub fn execute(&self, op: &Operation, client_id: &str, submitted: &mut bool) -> Result<()> {
@@ -495,6 +574,13 @@ impl Session {
                 bail!("自动交易只允许开仓")
             };
             g.check(o)?;
+        }
+        if let Operation::Spot { order, sell } = op {
+            ensure!(
+                guard.is_none() && before_post.is_none(),
+                "现货只支持手动确认"
+            );
+            return self.submit_spot(order, *sell, client_id, submitted);
         }
         if self.mode == 1 {
             let (url, body) = match op {

@@ -2,6 +2,13 @@ package com.okx.trading.nativeapp;
 
 import android.Manifest;
 import android.app.NativeActivity;
+import android.app.Dialog;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.Window;
+import android.view.WindowManager;
+import java.util.concurrent.atomic.AtomicBoolean;
 import android.content.Intent;
 import android.content.ContentProvider;
 import android.content.ContentValues;
@@ -36,20 +43,47 @@ public final class OKXActivity extends NativeActivity {
     private final AtomicReference<byte[]> frame = new AtomicReference<>();
     private Camera camera;
     private FrameLayout overlay;
+    private Dialog scannerWindow;
+    private final AtomicBoolean back = new AtomicBoolean();
     private boolean requested;
     private boolean asking;
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    // NativeActivity uses a separate input queue. Slint's default unhandled
+    // Back finishes the activity on recent Android. Keep navigation in the UI.
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= 33) BackApi33.register(this);
+    }
+    private static final class BackApi33 {
+        static void register(OKXActivity activity) {
+            activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, activity::onBackPressed);
+        }
+    }
+    @Override public void onBackPressed() {
+        if (requested) stop(1);
+        else back.set(true);
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event);
+        if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) onBackPressed();
+        return true;
+    }
+    public boolean takeBack() { return back.getAndSet(false); }
 
     // Called by the native event loop.
     public void openScanner() {
         frame.set(null);
         runOnUiThread(() -> {
+            if (requested) return;
             requested = true;
             if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                 presentScanner();
             } else {
                 asking = true;
-                requestPermissions(new String[]{Manifest.permission.CAMERA}, PERMISSION);
+                try { requestPermissions(new String[]{Manifest.permission.CAMERA}, PERMISSION); }
+                catch (RuntimeException denied) { asking = false; stop(2); }
             }
         });
     }
@@ -126,29 +160,35 @@ public final class OKXActivity extends NativeActivity {
         asking = false;
         if (!requested) return;
         if (results.length == 0 || results[0] != PackageManager.PERMISSION_GRANTED) stop(2);
-        else presentScanner();
+        else getWindow().getDecorView().post(() -> { if (requested) presentScanner(); });
     }
 
     private void presentScanner() {
         if (isFinishing() || isDestroyed()) { stop(1); return; }
         if (overlay != null) return;
+        try { showCameraWindow(); } catch (RuntimeException unavailable) { stop(3); }
+    }
+
+    // NativeActivity takes the main window surface. A separate, accelerated
+    // dialog owns its TextureView and the camera's Back/cancel actions.
+    private void showCameraWindow() {
         overlay = new FrameLayout(this);
         overlay.setBackgroundColor(Color.BLACK);
         TextureView preview = new TextureView(this);
         preview.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             public void onSurfaceTextureAvailable(SurfaceTexture surface, int w, int h) {
-                if (requested && overlay != null) openCamera(preview, surface);
+                if (requested && overlay != null && preview.getParent() == overlay && camera == null) openCamera(preview, surface);
             }
             public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int w, int h) {}
             public void onSurfaceTextureUpdated(SurfaceTexture surface) {}
             public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
-                if (camera != null) stop(1);
+                if (camera != null && preview.getParent() == overlay) stop(1);
                 return true;
             }
         });
         overlay.addView(preview, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         TextView title = new TextView(this);
-        title.setText("将电脑上的配对二维码放入画面");
+        title.setText("将另一台设备的二维码放入画面");
         title.setTextColor(Color.WHITE);
         title.setBackgroundColor(0xB0000000);
         title.setGravity(Gravity.CENTER);
@@ -162,7 +202,14 @@ public final class OKXActivity extends NativeActivity {
         FrameLayout.LayoutParams footer = new FrameLayout.LayoutParams(dp(165), dp(54), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         footer.bottomMargin = dp(48);
         overlay.addView(cancel, footer);
-        addContentView(overlay, new ViewGroup.LayoutParams(-1, -1));
+        scannerWindow = new Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
+        Window window = scannerWindow.getWindow();
+        window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED |
+                        WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        scannerWindow.setContentView(overlay);
+        scannerWindow.setOnCancelListener(d -> { if (d == scannerWindow) stop(1); });
+        scannerWindow.show();
+        window.setLayout(-1, -1);
     }
 
     private void openCamera(TextureView view, SurfaceTexture surface) {
@@ -172,6 +219,11 @@ public final class OKXActivity extends NativeActivity {
             for (; id < Camera.getNumberOfCameras(); id++) {
                 Camera.getCameraInfo(id, info);
                 if (info.facing == Camera.CameraInfo.CAMERA_FACING_BACK) break;
+            }
+            if (id == Camera.getNumberOfCameras()) {
+                if (id == 0) { stop(3); return; }
+                id = 0;
+                Camera.getCameraInfo(id, info);
             }
             camera = Camera.open(id);
             Camera.Parameters p = camera.getParameters();
@@ -184,7 +236,8 @@ public final class OKXActivity extends NativeActivity {
             final int w = best.width, h = best.height;
             p.setPreviewSize(w, h);
             p.setPreviewFormat(ImageFormat.NV21);
-            if (p.getSupportedFocusModes().contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE))
+            if (p.getSupportedFocusModes() != null &&
+                p.getSupportedFocusModes().contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE))
                 p.setFocusMode(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE);
             camera.setParameters(p);
             int degrees = getWindowManager().getDefaultDisplay().getRotation() * 90;
@@ -210,12 +263,13 @@ public final class OKXActivity extends NativeActivity {
             Camera c = camera;
             camera = null;
             try { c.setPreviewCallback(null); c.stopPreview(); } catch (RuntimeException ignored) {}
-            c.release();
+            try { c.release(); } catch (RuntimeException ignored) {}
         }
-        if (overlay != null) {
-            FrameLayout old = overlay;
-            overlay = null;
-            if (old.getParent() instanceof ViewGroup) ((ViewGroup)old.getParent()).removeView(old);
+        overlay = null;
+        if (scannerWindow != null) {
+            Dialog old = scannerWindow;
+            scannerWindow = null;
+            if (old.isShowing()) old.dismiss();
         }
         frame.set(status == 0 ? null : new byte[]{(byte)status});
     }

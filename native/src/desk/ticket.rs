@@ -17,6 +17,7 @@ struct Ticket {
     unit: i32,
     mode: i32,
     rule: Option<ContractRule>,
+    spot_rule: Option<market::SpotRule>,
     // A local spot sale always reduces an existing holding, never opens a short.
     sale: Option<u64>,
 }
@@ -58,7 +59,7 @@ fn down(n: D, step: D) -> D {
 
 impl Ticket {
     fn uses_lots(&self) -> bool {
-        self.mode >= 2 || self.unit == LOTS
+        self.order.kind == Kind::Swap && (self.mode >= 2 || self.unit == LOTS)
     }
 
     fn rule(&self) -> Result<ContractRule> {
@@ -70,6 +71,13 @@ impl Ticket {
     }
 
     fn reserve_price(&self, long: bool) -> D {
+        if self.sale.is_some() {
+            return if self.mode == 1 && self.order.limit.is_none() {
+                (self.mark * D::new(9998, 4)).round_dp(8)
+            } else {
+                self.price()
+            };
+        }
         // A marketable sell limit can fill above its limit. Cover both the
         // reservation at the limit and the immediate fill at the current price.
         let mark = if self.mode == 1 && self.order.limit.is_none() && long {
@@ -86,6 +94,9 @@ impl Ticket {
     }
 
     fn step(&self) -> Result<D> {
+        if let Some(rule) = self.spot_rule {
+            return Ok(rule.step.max(D::new(1, self.precision())));
+        }
         if self.uses_lots() {
             let rule = self.rule()?;
             let step = rule.face.checked_mul(rule.step).context(RANGE)?.normalize();
@@ -114,6 +125,9 @@ impl Ticket {
     }
 
     fn validate_base(&self, base: D) -> Result<()> {
+        if let Some(rule) = self.spot_rule {
+            rule.check(base, self.order.limit)?;
+        }
         if self.uses_lots() {
             let rule = self.rule()?;
             let lots = base.checked_div(rule.face).context(RANGE)?;
@@ -223,7 +237,7 @@ impl Ticket {
     }
 
     fn quantity(&self, base: D) -> Result<D> {
-        if self.mode >= 2 {
+        if self.mode >= 2 && self.order.kind == Kind::Swap {
             Ok(base
                 .checked_div(self.rule()?.face)
                 .context(RANGE)?
@@ -335,11 +349,33 @@ impl Desk {
         ensure!(self.session.as_ref().map_or(0, |s| s.mode) == mode, CHANGED);
         let available = if let Some(session) = &self.session {
             ensure!(session.can_trade(), "账户为只读，无法下单");
-            ensure!(t.source == 0, "联网账户仅支持 OKX 永续合约，请切换市场");
+            ensure!(
+                matches!(t.source, 0 | 1),
+                "联网账户仅支持 OKX 永续或代币化股票现货"
+            );
             ensure!(
                 self.account_at.is_some_and(|t| t.elapsed().as_secs() < 60),
                 "请先刷新并确认账户状态"
             );
+            if t.source == 1 {
+                ensure!(
+                    self.spot_received
+                        .is_some_and(|at| at.elapsed().as_secs() < 1860)
+                        && self.spot_rules.contains_key(t.symbol()),
+                    "联网现货仅支持可交易的 OKX 代币化股票，请刷新分类"
+                );
+                ensure!(self.account.spot_loaded, "无法获取现货余额，请刷新账户");
+                ensure!(
+                    mode != 1 || !ui.get_limit_order(),
+                    "服务器模拟现货仅支持市价"
+                );
+                let selling = ui.get_sell_spot();
+                let coin = if selling { self.coin() } else { "USDT" };
+                return Ok((
+                    self.account.cash.get(coin).copied().unwrap_or_default(),
+                    selling.then_some(0),
+                ));
+            }
             self.account.available.max(D::ZERO)
         } else {
             self.personal.can_write()?;
@@ -415,6 +451,11 @@ impl Desk {
             unit,
             mode,
             rule,
+            spot_rule: if kind == Kind::Spot && mode != 0 {
+                Some(*self.spot_rules.get(t.symbol()).context(CHANGED)?)
+            } else {
+                None
+            },
             sale,
         })
     }
@@ -514,9 +555,17 @@ impl Desk {
     }
 
     pub(super) fn restore_unit(&self, ui: &MainWindow) {
+        if ui.get_mode() == 1 && ui.get_source() == 1 {
+            ui.set_limit_order(false);
+        }
         if ui.get_mode() == 0 {
             if let Some(units) = self.personal.units() {
-                ui.set_order_unit(units.get(ui.get_source() as usize).copied().unwrap_or(COINS));
+                ui.set_order_unit(
+                    units
+                        .get(ui.get_source() as usize)
+                        .copied()
+                        .unwrap_or(COINS),
+                );
                 return;
             }
         }
@@ -633,6 +682,12 @@ impl Desk {
                 "USDT"
             }
         ));
+        if t.order.kind == Kind::Spot && t.mode != 0 {
+            text.push_str("\n代币化股票 · 全额现货，不使用杠杆。");
+            if t.mode == 3 {
+                text.push_str("\n实盘委托将提交至 OKX，成交后无法撤回。");
+            }
+        }
         if t.mode != 0 {
             text.push_str("\n按 0.05% 估算，实际以成交为准。");
         }
@@ -680,7 +735,12 @@ impl Desk {
         let q = t.quote(o.qty, o.long)?;
         t.check_cap(&q, ready.input)?;
         ensure!(q.remaining >= D::ZERO, "可用余额不足");
-        let op = if let Some(id) = ready.sale {
+        let op = if o.kind == Kind::Spot && t.mode != 0 {
+            Operation::Spot {
+                order: o,
+                sell: ready.sale.is_some(),
+            }
+        } else if let Some(id) = ready.sale {
             Operation::Close(id.to_string(), Some(o.qty))
         } else {
             o.qty = ready.submitted_qty;
@@ -697,7 +757,7 @@ pub(super) fn exercise(
     snap: &impl Fn(&str),
     tap: &impl Fn(f32, f32),
 ) {
-    use slint::{ComponentHandle, LogicalSize};
+    use slint::{ComponentHandle, LogicalSize, Model};
     let previous = d.book.clone();
     let original = d.selected.clone();
     let market = original.trim_start_matches("0:").to_owned();
@@ -710,7 +770,7 @@ pub(super) fn exercise(
         },
     );
     d.rules_at = Some(Instant::now());
-    ui.set_language(0);
+    d.action(ui, "language", "0").unwrap();
     ui.set_flash("".into());
     ui.set_gear("10".into());
     d.book.balance = D::from(100);
@@ -743,7 +803,9 @@ pub(super) fn exercise(
         }
     });
     slint::platform::update_timers_and_animations();
+    // Inline news is 60 logical pixels plus the vertical layout gap.
     let offset = 37.
+        + 67.
         + if ui.get_trade_preview_height() > 0. {
             ui.get_trade_preview_height() + 7.
         } else {
@@ -820,8 +882,10 @@ pub(super) fn exercise(
     d.book.positions.clear();
     d.book.balance = D::from(100);
     let mut spot = d.tick().unwrap().clone();
-    spot.key = "1:BTC-USDT".into();
+    spot.key = "1:XAAPL-USDT".into();
+    spot.label = "XAAPL/USDT".into();
     spot.source = 1;
+    d.classes.insert("XAAPL-USDT".into(), true);
     d.selected = spot.key.clone();
     d.ticks.insert(1, vec![spot]);
     d.received.insert(1, Instant::now());
@@ -842,9 +906,24 @@ pub(super) fn exercise(
     d.action(ui, "order", "long").unwrap();
     d.action(ui, "confirm", "").unwrap();
     assert_eq!(d.book.positions[0].order.qty, bought - sold);
+    assert!(ui.get_stock_spot());
+    d.action(ui, "page", "2").unwrap();
+    d.action(ui, "tab", "2").unwrap();
+    let row = ui.get_rows().row_data(0).unwrap();
+    d.action(ui, "select", &row.key).unwrap();
+    let details = ui.get_history_details();
+    assert!(
+        details.contains("卖出") && details.contains("成交金额") && details.contains("平仓净收益")
+    );
+    snap("mobile-spot-receipt");
+    assert_eq!(ui.get_history_details(), details);
+    ui.invoke_navigate_back();
+    assert!(ui.get_history_details().is_empty());
+    d.action(ui, "tab", "0").unwrap();
+    d.action(ui, "page", "1").unwrap();
     ui.set_light(false);
     ui.set_source(0);
-    ui.set_language(3);
+    d.action(ui, "language", "3").unwrap();
     ui.set_flash("".into());
     d.selected = original;
     d.received.remove(&0);
@@ -873,6 +952,7 @@ mod tests {
             available: D::from(100),
             unit,
             mode,
+            spot_rule: None,
             rule: Some(ContractRule {
                 face: D::new(1, 2),
                 step: D::new(25, 2),
@@ -936,7 +1016,7 @@ mod tests {
         for mode in [0, 1, 2, 3] {
             for unit in [COINS, LOTS, VALUE, COST] {
                 let mut t = sample(unit, mode);
-                t.available = D::from(8000);
+                t.available = D::from(10_000);
                 for limit in [None, Some(D::from(47990)), Some(D::from(50990))] {
                     t.order.limit = limit;
                     for percent in [1, 25, 33, 50, 75, 100] {
@@ -962,6 +1042,37 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn tokenized_equity_cash_buy_and_sale_follow_spot_grid() {
+        let mut t = sample(VALUE, 1);
+        t.order.kind = Kind::Spot;
+        t.order.leverage = 1;
+        t.mark = 200.into();
+        t.spot_rule = Some(market::SpotRule {
+            step: D::new(1, 5),
+            minimum: D::new(1, 2),
+            tick: D::new(1, 2),
+        });
+        assert!(!t.uses_lots());
+        let q = t.estimate_input(50.into(), true).unwrap();
+        assert_eq!(q.base, D::new(25, 2));
+        assert_eq!(q.price, D::new(20004, 2));
+        t.available = q.base;
+        t.sale = Some(0);
+        let sell = t.estimate_input(50.into(), true).unwrap();
+        assert_eq!(sell.price, D::new(19996, 2));
+        assert_eq!(sell.remaining, D::ZERO);
+        t.mode = 3;
+        t.unit = COINS;
+        t.order.limit = Some(D::from(190));
+        assert_eq!(
+            t.estimate_input(t.available, true).unwrap().price,
+            D::from(190)
+        );
+        assert!(t.estimate_input(D::new(251001, 6), true).is_err());
+        assert!(t.estimate_input(D::new(26, 2), true).unwrap().remaining < D::ZERO);
     }
 
     #[test]

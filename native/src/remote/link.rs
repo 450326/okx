@@ -66,6 +66,23 @@ fn private(ip: Ipv4Addr) -> bool {
         || ip.is_loopback()
         || (ip.octets()[0] == 100 && (64..128).contains(&ip.octets()[1]))
 }
+/// Only suggest interfaces the private WSS transport itself accepts.
+pub(crate) fn local_addresses(port: u16) -> Vec<SocketAddrV4> {
+    let mut choices = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|interface| match interface.ip() {
+            std::net::IpAddr::V4(ip) if !ip.is_loopback() && private(ip) => {
+                Some(SocketAddrV4::new(ip, port))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    choices.sort_by_key(|a| (a.ip().is_private(), *a.ip()));
+    choices.dedup();
+    choices
+}
+
 pub fn address(s: &str) -> Result<SocketAddrV4> {
     let addr = s
         .trim()

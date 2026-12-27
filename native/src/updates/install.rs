@@ -124,11 +124,11 @@ pub(super) fn apply(path: &Path) -> Result<&'static str> {
     let ctx = ndk_context::android_context();
     let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) }?;
     let mut env = vm.attach_current_thread()?;
-    let activity = unsafe { JObject::from_raw(ctx.context().cast()) };
+    let activity = crate::activity()?;
     let res: jni::errors::Result<i32> = env.with_local_frame(8, |env| {
         let s = env.new_string(path.to_string_lossy())?;
         env.call_method(
-            &activity,
+            activity.as_obj(),
             "installUpdate",
             "(Ljava/lang/String;)I",
             &[JValue::Object(&JObject::from(s))],

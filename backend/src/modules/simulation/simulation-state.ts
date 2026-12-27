@@ -806,11 +806,11 @@ export class SimulationState implements OnModuleInit, OnModuleDestroy {
     return base;
   }
 
-  // 旧账户以 100,000 为初始资金；这里一次性等比例换算到 8,000 基准。
+  // 仅保留历史 100,000 → 8,000 迁移。新账户的默认值不能改变已有账本。
   // 只缩放数量/金额，不改价格、杠杆、订单号和时间，收益率保持不变。
   private rebaseAccount(account: SimAccountState, filePath: string): SimAccountState {
-    const target = round(DEFAULT_ENGINE_CONFIG.initialWallet, 2);
     const current = Number(account.initialCapital) || this.detectInitialCapital(account);
+    const target = current === 100000 ? 8000 : (current > 0 && Number.isFinite(current) ? current : DEFAULT_ENGINE_CONFIG.initialWallet);
 
     if (!Number.isFinite(current) || current <= 0) {
       account.initialCapital = target;

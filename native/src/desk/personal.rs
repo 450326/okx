@@ -53,7 +53,12 @@ impl Preferences {
 }
 impl Personal {
     pub(super) fn updating_blocked(&self) -> bool {
-        self.scanner.is_some() || self.channel.pairing() || self.active.as_ref().is_some_and(|a|a.state.handing_over || a.state.pending())
+        self.scanner.is_some()
+            || self.channel.pairing()
+            || self
+                .active
+                .as_ref()
+                .is_some_and(|a| a.state.handing_over || a.state.pending())
     }
     pub fn active(&self) -> bool {
         self.active.is_some()
@@ -125,7 +130,7 @@ impl Personal {
                 info.note = "交易权已冻结，等待对端确认接收".into();
             }
             if s.pending() && !info.pairing {
-                info.note = "等待电脑发送账本".into();
+                info.note = "等待主机发送账本".into();
             }
         }
         info
@@ -364,22 +369,10 @@ impl Desk {
             if let Some(a) = &self.personal.active {
                 ui.set_personal_addr(a.state.address_field().into());
             }
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            if ui.get_personal_addr().is_empty() {
-                let mut addrs: Vec<_> = if_addrs::get_if_addrs()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter_map(|i| {
-                        let std::net::IpAddr::V4(ip) = i.ip() else {
-                            return None;
-                        };
-                        let addr = SocketAddrV4::new(ip, 8444);
-                        (!ip.is_loopback() && link::address(&addr.to_string()).is_ok())
-                            .then_some(addr)
-                    })
-                    .collect();
-                addrs.sort_by_key(|a| (a.ip().is_private(), *a.ip()));
-                if let Some(a) = addrs.first() {
+            if ui.get_personal_addr().is_empty()
+                && self.personal.active.as_ref().is_none_or(|a| a.state.host())
+            {
+                if let Some(a) = link::local_addresses(8444).first() {
                     ui.set_personal_addr(a.to_string().into());
                 }
             }
@@ -467,12 +460,12 @@ impl Desk {
                     ensure!(!self.personal.exists, "本机已有账号，请先登录");
                     ensure!(
                         !name.is_empty() && pass.chars().count() >= 8,
-                        "请先填写电脑上的账号和密码"
+                        "请先填写主机上的账号和密码"
                     );
                 }
                 self.personal.scanner =
                     Some((Scanner::open()?, Instant::now() + Duration::from_secs(120)));
-                self.personal.channel.reset("请扫描电脑上的账号二维码");
+                self.personal.channel.reset("请扫描主机上的账号二维码");
             }
             "invite" => {
                 let a = self.personal.active.as_ref().context(NEED_LOGIN)?;

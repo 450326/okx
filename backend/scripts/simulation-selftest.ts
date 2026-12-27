@@ -137,14 +137,14 @@ function test(name: string, fn: () => void): void {
 
 console.log('模拟盘账务自测');
 
-test('默认初始账户为 8000 USDT，权益一致', () => {
+test('默认初始账户为 10000 USDT，权益一致', () => {
   const engine = new SimulationEngine(undefined, { slippageRate: 0 });
   const snapshot = engine.snapshot({ [SYMBOL]: market(65000) });
-  approx(snapshot.walletBalance, 8000, 'walletBalance');
-  approx(snapshot.availableBalance, 8000, 'availableBalance');
+  approx(snapshot.walletBalance, 10000, 'walletBalance');
+  approx(snapshot.availableBalance, 10000, 'availableBalance');
   approx(snapshot.positionMargin, 0, 'positionMargin');
   approx(snapshot.orderMargin, 0, 'orderMargin');
-  approx(snapshot.equity, 8000, 'equity');
+  approx(snapshot.equity, 10000, 'equity');
 });
 
 test('自定义初始账户为 100000 USDT，权益一致', () => {

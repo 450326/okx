@@ -247,7 +247,7 @@ fn wss_phone_trades_while_pc_off_and_reconciles_on_restart() -> Result<()> {
         serde_json::to_vec(&synced.state.image)?,
         serde_json::to_vec(&m.state().image)?
     );
-    assert!(synced.state.image.book.free() < D::from(8000));
+    assert!(synced.state.image.book.free() < D::from(10_000));
     assert_eq!(synced.state.image.book.positions.len(), 1);
     assert_eq!(synced.state.image.book.pending.len(), 1);
     assert_eq!(synced.state.image.prefs.language, 1);

@@ -21,19 +21,19 @@ fn long() -> Order {
 fn cash_identity_and_partial_close() {
     let mut b = Book::default();
     b.place(long(), d("100")).unwrap();
-    assert_eq!(b.balance, d("7999.95"));
-    assert_eq!(b.free(), d("7979.95"));
+    assert_eq!(b.balance, d("9999.95"));
+    assert_eq!(b.free(), d("9979.95"));
     b.mark("0:BTC-USDT-SWAP", d("110")).unwrap();
-    assert_eq!(b.equity(), d("8009.95"));
+    assert_eq!(b.equity(), d("10009.95"));
     b.close(1, Some(d("0.4")), d("110"), "test").unwrap();
     assert_eq!(b.positions[0].margin, d("12"));
     assert_eq!(b.positions[0].order.qty, d("0.6"));
     b.close(1, None, d("110"), "test").unwrap();
     assert!(b.positions.is_empty());
-    assert_eq!(b.balance, d("8009.895"));
+    assert_eq!(b.balance, d("10009.895"));
     assert_eq!(
         b.balance,
-        b.history.iter().fold(d("8000"), |sum, v| sum + v.change)
+        b.history.iter().fold(d("10000"), |sum, v| sum + v.change)
     );
 }
 #[test]
@@ -47,7 +47,7 @@ fn limit_freezes_once_and_releases_on_cancel() {
     assert_eq!(b.frozen(), d("19.8495"));
     b.cancel(1).unwrap();
     assert!(b.cancel(1).is_err());
-    assert_eq!(b.free(), d("8000"));
+    assert_eq!(b.free(), d("10000"));
     b.place(o, d("100")).unwrap();
     b.mark("0:BTC-USDT-SWAP", d("99")).unwrap();
     assert!(b.pending.is_empty());
@@ -112,7 +112,7 @@ fn isolated_liquidation_protects_remaining_cash() {
     b.place(long(), d("100")).unwrap();
     b.mark("0:BTC-USDT-SWAP", d("1")).unwrap();
     assert!(b.positions.is_empty());
-    assert_eq!(b.free(), d("7979.95"));
+    assert_eq!(b.free(), d("9979.95"));
 }
 #[test]
 fn spot_and_event_orders_use_full_cost() {
@@ -178,7 +178,7 @@ fn storage_reopens_snapshot_and_blocks_duplicate_intents() {
     for root in [&dir, &restored] {
         let store = Store::open(root).unwrap();
         let b = store.get::<Book>("book").unwrap().unwrap();
-        assert_eq!(b.balance, d("7999.95"));
+        assert_eq!(b.balance, d("9999.95"));
         assert_eq!(b.positions.len(), 1);
     }
     fs::remove_dir_all(dir).unwrap();

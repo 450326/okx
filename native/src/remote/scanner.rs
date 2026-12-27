@@ -64,23 +64,37 @@ mod platform {
 #[cfg(target_os = "android")]
 mod platform {
     use super::*;
-    use jni::{
-        objects::{JByteArray, JObject},
-        JavaVM,
-    };
+    use jni::{objects::JByteArray, JavaVM};
 
+    pub(super) fn back() -> bool {
+        call("takeBack").is_ok_and(|v| !v.is_empty())
+    }
     fn call(method: &str) -> Result<Vec<u8>> {
         let ctx = ndk_context::android_context();
         // NativeActivity owns these handles for the lifetime of the Slint loop.
         let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) }?;
         let mut env = vm.attach_current_thread()?;
-        let activity = unsafe { JObject::from_raw(ctx.context().cast()) };
+        let activity = crate::activity()?;
         let result: jni::errors::Result<Vec<u8>> = env.with_local_frame(8, |env| {
+            if method == "takeBack" {
+                return Ok(
+                    if env
+                        .call_method(activity.as_obj(), method, "()Z", &[])?
+                        .z()?
+                    {
+                        vec![1]
+                    } else {
+                        vec![]
+                    },
+                );
+            }
             if method != "readScanner" {
-                env.call_method(&activity, method, "()V", &[])?;
+                env.call_method(activity.as_obj(), method, "()V", &[])?;
                 return Ok(vec![]);
             }
-            let data = env.call_method(&activity, method, "()[B", &[])?.l()?;
+            let data = env
+                .call_method(activity.as_obj(), method, "()[B", &[])?
+                .l()?;
             if data.is_null() {
                 return Ok(vec![]);
             }
@@ -135,4 +149,9 @@ mod platform {
         Ok(None)
     }
     pub fn close() {}
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn take_back() -> bool {
+    platform::back()
 }

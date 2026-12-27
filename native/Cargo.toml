@@ -1,6 +1,6 @@
 [package]
 name = "okx-native"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2021"
 publish = false
 
@@ -13,6 +13,7 @@ name = "okx-native"
 path = "src/main.rs"
 
 [dependencies]
+if-addrs = "0.13"
 spake2 = "0.4.0"
 qrcode = { version = "0.15", default-features = false }
 ring = "0.17"
@@ -47,7 +48,6 @@ slint = { version = "=1.19.1", default-features = false, features = ["backend-an
 slint = { version = "=1.19.1", default-features = false, features = ["backend-winit", "renderer-skia"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-if-addrs = "0.13"
 slint = { version = "=1.19.1", default-features = false, features = ["backend-winit", "renderer-software", "software-renderer-systemfonts"] }
 
 [dev-dependencies]

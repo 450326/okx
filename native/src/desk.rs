@@ -1,4 +1,5 @@
 mod assistant;
+mod history;
 mod personal;
 mod remote_control;
 mod ticket;
@@ -70,6 +71,7 @@ fn turnover(n: f64) -> String {
 enum Update {
     Prices(usize, Result<Vec<Tick>>),
     Classes(Result<market::ContractCatalog>),
+    SpotClasses(Result<market::SpotCatalog>),
     Curve(u64, Result<Vec<(i64, D)>>),
     Candles(String, i32, Result<Vec<Bar>>),
     Depth(String, Result<Vec<Level>>),
@@ -121,6 +123,9 @@ pub struct Desk {
     rules_at: Option<Instant>,
     classes: HashMap<String, bool>,
     classes_at: Instant,
+    spot_at: Instant,
+    spot_rules: HashMap<String, market::SpotRule>,
+    spot_received: Option<Instant>,
     sample_at: Instant,
     remote_samples: Vec<(i64, D)>,
     curve_request: u64,
@@ -210,6 +215,9 @@ impl Desk {
             contract_rules: HashMap::new(),
             rules_at: None,
             classes_at: time,
+            spot_at: time,
+            spot_rules: HashMap::new(),
+            spot_received: None,
             sample_at: time,
             remote_samples: Vec::new(),
             curve_request: 0,
@@ -318,6 +326,9 @@ impl Desk {
         ui.set_unit_picker(false);
         ui.set_order_unit(i32::from(ui.get_mode() >= 2));
         ui.set_sell_spot(false);
+        if ui.get_source() == 1 && ui.get_mode() == 1 {
+            ui.set_limit_order(false);
+        }
         ui.set_quantity("".into());
         ui.set_tp("".into());
         ui.set_sl("".into());
@@ -376,6 +387,11 @@ impl Desk {
         ));
     }
     fn choose_price(&self, ui: &MainWindow, ratio: f64) -> Result<()> {
+        ensure!(
+            !(ui.get_mode() == 1 && ui.get_source() == 1
+                || ui.get_mode() == 0 && ui.get_sell_spot()),
+            "此现货操作仅支持市价"
+        );
         ensure!(ui.get_page() == 1 && !self.bars.is_empty(), "等待 K 线数据");
         let y = (ratio * 448. - 12.) / 320.;
         if !(0.0..=1.0).contains(&y) {
@@ -518,6 +534,22 @@ impl Desk {
             Update::Curve(tag, result) if tag == self.curve_request && ui.get_mode() == 1 => {
                 self.remote_samples = result?;
             }
+            Update::SpotClasses(result) => match result {
+                Ok(catalog) => {
+                    self.classes.retain(|k, _| !k.ends_with("-USDT"));
+                    self.classes.extend(catalog.classes);
+                    self.spot_rules = catalog.stocks;
+                    self.spot_received = Some(Instant::now());
+                    self.spot_at = Instant::now() + Duration::from_secs(1800);
+                    self.news_cache.retain(|key, _| !key.starts_with("1:"));
+                    if self.selected.starts_with("1:") {
+                        self.news_request = self.news_request.wrapping_add(1);
+                        self.news_loading = false;
+                    }
+                    self.store.set("okx-instrument-classes", &self.classes)?;
+                }
+                Err(_) => self.spot_at = Instant::now() + Duration::from_secs(60),
+            },
             Update::Classes(result) => match result {
                 Ok(classes) => {
                     self.contract_rules = classes.rules;
@@ -527,7 +559,8 @@ impl Desk {
                         .iter()
                         .map(|(k, rule)| (k.clone(), rule.face))
                         .collect();
-                    self.classes = classes.classes;
+                    self.classes.retain(|k, _| !k.ends_with("-USDT-SWAP"));
+                    self.classes.extend(classes.classes);
                     self.classes_at = Instant::now() + Duration::from_secs(3600);
                     self.store.set("okx-instrument-classes", &self.classes)?;
                 }
@@ -682,7 +715,7 @@ impl Desk {
         let presets_changed = self.updater.pump(ui, &self.store, allow_check);
         self.personal_pump(ui);
         let time = Instant::now();
-        if ui.get_news_open() {
+        if ui.get_news_open() || ui.get_page() == 1 {
             self.request_news(ui, false);
         }
         let src = ui.get_source() as usize;
@@ -695,6 +728,13 @@ impl Desk {
             ui.set_flash("".into());
         }
         // The instruments endpoint must never delay prices or order processing.
+        if (src == 1 || (ui.get_page() == 2 && self.session.is_some())) && time >= self.spot_at {
+            self.spot_at = time + Duration::from_secs(60);
+            let tx = self.feed.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(Update::SpotClasses(market::spot_instruments()));
+            });
+        }
         if src == 0 && time >= self.classes_at {
             self.classes_at = time + Duration::from_secs(60);
             let sender = self.feed.clone();
@@ -757,6 +797,7 @@ impl Desk {
             ui.set_editing_stops(false);
             ui.set_need_amount(false);
             self.disconnect(ui);
+            ui.set_history_details("".into());
             ui.set_page(4);
             self.note(ui, "会话已过期，请重新登录");
             dirty = true;
@@ -776,7 +817,11 @@ impl Desk {
                 t.price = price;
                 self.last_ws = Some(time);
                 if self.personal.writer()
-                    && (self.book.positions.iter().any(|p| p.order.market == self.selected)
+                    && (self
+                        .book
+                        .positions
+                        .iter()
+                        .any(|p| p.order.market == self.selected)
                         || self.book.pending.iter().any(|o| o.market == self.selected))
                 {
                     let mut b = self.book.clone();
@@ -830,7 +875,7 @@ impl Desk {
         };
         ui.set_news_title(format!("{} · {}", tick.label, ui.get_words().news).into());
         if !self.news_enabled {
-            ui.set_news_status("新闻 API 已关闭，可在设置中启用".into());
+            ui.set_news_status("新闻已关闭，可在交易页直接启用".into());
             ui.set_news_rows(model(vec![]));
             return;
         }
@@ -844,7 +889,7 @@ impl Desk {
                 if self.news_loading {
                     "正在获取相关新闻…"
                 } else {
-                    "打开当前交易对新闻或点击刷新"
+                    "即将获取相关新闻…"
                 }
                 .into(),
             );
@@ -857,7 +902,10 @@ impl Desk {
                 ui.set_news_rows(model(vec![]));
             }
             Ok(articles) => {
-                let visible = articles.iter().filter(|a| self.updater.show_news(a)).collect::<Vec<_>>();
+                let visible = articles
+                    .iter()
+                    .filter(|a| self.updater.show_news(a))
+                    .collect::<Vec<_>>();
                 ui.set_news_status(
                     format!(
                         "{} · {} 条 · 更新于 {}",
@@ -928,7 +976,10 @@ impl Desk {
             let _ = sender.send(Update::News(tag, key, result));
         });
     }
-    fn news_for_ai(&mut self, tick: &Tick) -> std::result::Result<Vec<crate::news::Article>, String> {
+    fn news_for_ai(
+        &mut self,
+        tick: &Tick,
+    ) -> std::result::Result<Vec<crate::news::Article>, String> {
         if let Some(entry) = self.news_cache.get(&tick.key) {
             if entry.fetched.elapsed() < NEWS_TTL || cfg!(test) {
                 return entry.articles.clone();
@@ -954,7 +1005,9 @@ impl Desk {
             },
         };
         self.news_cache.insert(tick.key.clone(), entry);
-        result.map(|(_, articles)| articles).map_err(|err| err.to_string())
+        result
+            .map(|(_, articles)| articles)
+            .map_err(|err| err.to_string())
     }
     fn status(&self, ui: &MainWindow) {
         let is_live = self.tick().is_some_and(|t| self.fresh(t));
@@ -1015,13 +1068,13 @@ impl Desk {
                 gain: o.long,
             });
         }
-        for r in b.history.iter().rev().take(100) {
+        for (index, r) in b.history.iter().enumerate().rev().take(100) {
             a.history.push(Item {
-                id: r.id.to_string(),
+                id: format!("{index}:{}", r.id),
                 title: self.name(&r.market),
                 caption: r.note.clone(),
                 value: fmt(r.change, 6),
-                detail: time_label(r.time),
+                detail: format!("{} · 详情", time_label(r.time)),
                 gain: r.change >= D::ZERO,
             });
         }
@@ -1102,7 +1155,7 @@ impl Desk {
             if ui.get_mode() == 1 {
                 "服务器模拟账户快照"
             } else {
-                "OKX 账户快照 · 数量单位为张"
+                "OKX 账户快照 · 合约按张，现货按数量"
             }
             .into()
         } else {
@@ -1119,7 +1172,13 @@ impl Desk {
             ui.set_market_group(view.group);
             ui.set_sort_key(view.sort);
             ui.set_ascending(view.ascending);
-            ui.set_no_classes(view.group >= 2 && self.classes.is_empty());
+            ui.set_no_classes(
+                view.group >= 2
+                    && !self
+                        .classes
+                        .keys()
+                        .any(|s| s.ends_with(if src == 1 { "-USDT" } else { "-USDT-SWAP" })),
+            );
             let mut rows = view.rows(
                 self.ticks.get(&src).map(Vec::as_slice).unwrap_or_default(),
                 &self.classes,
@@ -1162,9 +1221,34 @@ impl Desk {
             } else {
                 &a.positions
             };
+            let mut holdings = Vec::new();
+            if page != 3 && ui.get_tab() == 0 && a.spot_loaded {
+                for (base, qty) in &a.cash {
+                    let symbol = format!("{base}-USDT");
+                    if *qty > D::ZERO && self.classes.get(&symbol) == Some(&true) {
+                        holdings.push(Item {
+                            id: format!("spot:{symbol}"),
+                            title: symbol,
+                            caption: "代币化股票 · 现货".into(),
+                            detail: "可卖 · 去交易".into(),
+                            value: qty.to_string(),
+                            gain: true,
+                        });
+                    }
+                }
+                holdings.sort_by(|a, b| a.title.cmp(&b.title));
+            }
             let q = ui.get_account_search().trim().to_lowercase();
             ui.set_rows(model(
                 data.iter()
+                    .chain(&holdings)
+                    .filter(|r| {
+                        page == 3
+                            || ui.get_tab() != 1
+                            || ui.get_mode() < 2
+                            || !r.title.ends_with("-USDT")
+                            || self.spot_rules.contains_key(&r.title)
+                    })
                     .filter(|r| {
                         page != 2
                             || q.is_empty()
@@ -1179,6 +1263,9 @@ impl Desk {
         if page == 1 || page == 0 || ui.get_ai_open() {
             ui.set_selected(self.selected.clone().into());
             let t = self.tick();
+            ui.set_stock_spot(
+                t.is_some_and(|t| t.source == 1 && self.classes.get(t.symbol()) == Some(&true)),
+            );
             ui.set_star(self.stars.contains(&self.selected));
             ui.set_symbol(t.map_or("选择交易对", |t| t.label.as_str()).into());
             ui.set_price(
@@ -1215,7 +1302,29 @@ impl Desk {
             }
             return Ok(());
         }
-        if !(ui.get_page() == 2 || (ui.get_desktop() && ui.get_page() == 1)) || ui.get_tab() == 2 {
+        if ui.get_page() == 3
+            || ui.get_tab() == 2 && (ui.get_page() == 2 || ui.get_page() == 1 && ui.get_desktop())
+        {
+            ui.set_history_details(self.history_detail(key)?.into());
+            return Ok(());
+        }
+        if !(ui.get_page() == 2 || (ui.get_desktop() && ui.get_page() == 1)) {
+            return Ok(());
+        }
+        if let Some(symbol) = key.strip_prefix("spot:") {
+            ensure!(
+                ui.get_tab() == 0
+                    && self.account.spot_loaded
+                    && self.classes.get(symbol) == Some(&true),
+                "请刷新现货持仓"
+            );
+            ui.set_source(1);
+            ui.set_search("".into());
+            self.choose(ui, format!("1:{symbol}"));
+            ui.set_sell_spot(true);
+            ui.set_limit_order(false);
+            ui.set_page(1);
+            self.refresh_at = Instant::now();
             return Ok(());
         }
         self.manage(ui, key, ui.get_tab() == 0)
@@ -1237,6 +1346,12 @@ impl Desk {
         };
         let list = if close { &a.positions } else { &a.orders };
         let item = list.iter().find(|i| i.id == key).context("记录已更新")?;
+        if !close && ui.get_mode() >= 2 && item.title.ends_with("-USDT") {
+            ensure!(
+                self.spot_rules.contains_key(&item.title),
+                "请刷新代币化股票分类"
+            );
+        }
         let title = if close {
             "市价平仓"
         } else {
@@ -1289,6 +1404,15 @@ impl Desk {
         op: Operation,
         protection: Option<crate::session::Protection>,
     ) -> Result<()> {
+        if let Operation::Spot { ref order, .. } = op {
+            ensure!(
+                self.session.is_some()
+                    && protection.is_none()
+                    && order.market == self.selected
+                    && self.current(&order.market)?.source == 1,
+                "请重新确认现货委托"
+            );
+        }
         if let Operation::Open(ref o) = op {
             ensure!(
                 !o.high_leverage || (ui.get_mode() < 2 && ui.get_high_leverage()),
@@ -1305,6 +1429,7 @@ impl Desk {
             if session.mode >= 2 {
                 let symbol = match &op {
                     Operation::Open(o) => Some(o.market.trim_start_matches("0:")),
+                    Operation::Spot { order, .. } => order.market.strip_prefix("1:"),
                     Operation::Close(key, _) => key.split('|').next(),
                     _ => None,
                 };
@@ -1355,6 +1480,7 @@ impl Desk {
                         .market;
                     b.close(id.parse()?, qty, self.current(key)?.price, "平仓")?;
                 }
+                Operation::Spot { .. } => bail!("当前账户已切换"),
                 Operation::Sync => return Ok(()),
             }
             self.persist(b)?;
@@ -1364,6 +1490,12 @@ impl Desk {
         Ok(())
     }
     pub fn action(&mut self, ui: &MainWindow, action: &str, arg: &str) -> Result<()> {
+        if !ui.get_history_details().is_empty() && action != "rc-cut" {
+            if action == "dismiss" {
+                ui.set_history_details("".into());
+            }
+            return Ok(());
+        }
         if action == "estimate" {
             if ui.get_page() == 1 {
                 self.render_ticket(ui);
@@ -1403,11 +1535,16 @@ impl Desk {
         if action.starts_with("ai-") {
             let provider = ui.get_ai_provider();
             self.ai_action(ui, action, arg)?;
-            if provider != ui.get_ai_provider() { self.updater.model_labels(ui); }
+            if provider != ui.get_ai_provider() {
+                self.updater.model_labels(ui);
+            }
             self.render(ui);
             return Ok(());
         }
-        if ui.get_ai_open() && !action.starts_with("news-") && !matches!(action, "dismiss" | "confirm" | "filter") {
+        if ui.get_ai_open()
+            && !action.starts_with("news-")
+            && !matches!(action, "dismiss" | "confirm" | "filter")
+        {
             bail!("请先退出 AI 分析")
         }
         if action.starts_with("update-") {
@@ -1483,7 +1620,7 @@ impl Desk {
             "spot-side" => {
                 ensure!(matches!(ui.get_source(), 1 | 3), "请选择现货");
                 ui.set_sell_spot(arg == "sell");
-                if ui.get_sell_spot() {
+                if ui.get_sell_spot() && ui.get_mode() < 2 {
                     ui.set_limit_order(false);
                 }
                 ui.set_quantity("".into());
@@ -1558,9 +1695,9 @@ impl Desk {
                 ui.set_news_open(true);
                 self.request_news(ui, false);
             }
-            "news-topic" => self.updater.news_filter(ui,arg)?,
+            "news-topic" => self.updater.news_filter(ui, arg)?,
             "news-close" => {
-                self.updater.news_filter(ui,"")?;
+                self.updater.news_filter(ui, "")?;
                 ui.set_news_open(false);
             }
             "news-refresh" => self.request_news(ui, true),
@@ -1568,7 +1705,9 @@ impl Desk {
                 self.news_enabled = !self.news_enabled;
                 self.store.set("news-enabled", &self.news_enabled)?;
                 ui.set_news_enabled(self.news_enabled);
-                if !self.news_enabled {
+                if self.news_enabled {
+                    self.request_news(ui, false);
+                } else {
                     self.news_cache.clear();
                     self.news_loading = false;
                     self.news_request = self.news_request.wrapping_add(1);
@@ -1608,7 +1747,10 @@ impl Desk {
             }
             "filter" => {}
             "market-preset" => {
-                ensure!(ui.get_source() != 4 && ui.get_page() == 0, "无效的行情筛选条件");
+                ensure!(
+                    ui.get_source() != 4 && ui.get_page() == 0,
+                    "无效的行情筛选条件"
+                );
                 self.updater.select(ui, arg.parse()?)?;
             }
             "group" | "sort" | "direction" => {
@@ -1662,7 +1804,7 @@ impl Desk {
                 self.details_at = Instant::now();
                 self.sync_at = Instant::now();
             }
-            "accent" => self.updater.change_accent(ui,&self.store,arg)?,
+            "accent" => self.updater.change_accent(ui, &self.store, arg)?,
             "theme" => {
                 ui.set_light(!ui.get_light());
                 if !self.personal.active() {
@@ -1713,7 +1855,7 @@ impl Desk {
                 self.prompt = Some(Prompt::Reset);
                 ui.set_dialog("重置本地模拟盘".into());
                 ui.set_details(
-                    "将先保存快照，然后清除当前模拟仓位、委托和流水，恢复 8,000 USDT。".into(),
+                    "将先保存快照，然后清除当前模拟仓位、委托和流水，恢复 10,000 USDT。".into(),
                 );
             }
             "select" => self.select(ui, arg)?,
@@ -1968,8 +2110,16 @@ impl Desk {
         }
         if matches!(
             action,
-            "layer" | "param-up" | "param-down" | "defaults" | "chart-preset" | "language"
-                | "currency" | "theme" | "star" | "order-unit"
+            "layer"
+                | "param-up"
+                | "param-down"
+                | "defaults"
+                | "chart-preset"
+                | "language"
+                | "currency"
+                | "theme"
+                | "star"
+                | "order-unit"
         ) {
             self.personal_settings(ui, action)?;
         }
@@ -2163,6 +2313,22 @@ mod ui_tests {
                 .dispatch_event(platform::WindowEvent::PointerReleased { position, button });
             platform::update_timers_and_animations();
         };
+        // Android's native input queue and desktop back buttons send Key.Back.
+        ui.set_show_sort(true);
+        let key_text: SharedString = slint::platform::Key::Back.into();
+        ui.window()
+            .dispatch_event(platform::WindowEvent::KeyPressed {
+                text: key_text.clone(),
+            });
+        ui.window()
+            .dispatch_event(platform::WindowEvent::KeyReleased { text: key_text });
+        assert!(!ui.get_show_sort());
+        ui.set_unit_picker(true);
+        ui.set_pad_target("quantity".into());
+        ui.invoke_navigate_back();
+        assert!(ui.get_unit_picker() && ui.get_pad_target().is_empty());
+        ui.invoke_navigate_back();
+        assert!(!ui.get_unit_picker());
         tap(85., 139.);
         assert!(ui.get_editing_text(), "search should focus");
         tap(190., 557.);
@@ -2227,10 +2393,10 @@ mod ui_tests {
         desk.action(&ui, "group", "0").unwrap();
         let now = crate::book::now();
         desk.book.equity_samples = vec![
-            (now - 90000, D::from(7890)),
-            (now - 3600, D::from(8010)),
-            (now - 1800, D::from(8030)),
-            (now - 900, D::from(7975)),
+            (now - 90000, D::from(9890)),
+            (now - 3600, D::from(10010)),
+            (now - 1800, D::from(10030)),
+            (now - 900, D::from(9975)),
         ];
         desk.action(&ui, "page", "0").unwrap();
         desk.action(&ui, "valuation", "open").unwrap();
@@ -2272,6 +2438,31 @@ mod ui_tests {
         assert!(ui.get_rate_hint().contains("缓存汇率"));
         desk.action(&ui, "currency", "0").unwrap();
         desk.action(&ui, "page", "1").unwrap();
+        desk.process(
+            &ui,
+            Update::News(
+                desk.news_request,
+                desk.selected.clone(),
+                Ok((
+                    "RSS".into(),
+                    vec![crate::news::Article {
+                        source: "行情资讯".into(),
+                        title: "BTC 市场新闻测试".into(),
+                        link: "https://example.org/market".into(),
+                        published: now,
+                        summary: "".into(),
+                    }],
+                )),
+            ),
+        )
+        .unwrap();
+        desk.render(&ui);
+        assert!(!ui.get_news_open());
+        assert_eq!(
+            ui.get_news_rows().row_data(0).unwrap().name,
+            "BTC 市场新闻测试"
+        );
+        snap("mobile-headline");
         desk.bars = (0..55)
             .map(|i| Bar {
                 ts: now - i,
@@ -2300,7 +2491,10 @@ mod ui_tests {
             desk.action(&ui, "chart-preset", &item.key).unwrap();
             assert_eq!(desk.indicators, desk.updater.content.charts[0].settings());
         }
-        assert_eq!(draft, (ui.get_quantity(), ui.get_gear(), desk.book.sequence));
+        assert_eq!(
+            draft,
+            (ui.get_quantity(), ui.get_gear(), desk.book.sequence)
+        );
         ui.set_show_indicators(false);
         desk.action(&ui, "pick", "0.38392857142857145").unwrap();
         assert!(ui.get_limit_order());
@@ -2318,7 +2512,10 @@ mod ui_tests {
         for lang in 0..4 {
             desk.action(&ui, "language", &lang.to_string()).unwrap();
             assert_eq!(ui.get_language(), lang);
-            assert_eq!(ui.get_words().analysis.as_str(), desk.updater.content.copy.analysis[lang as usize]);
+            assert_eq!(
+                ui.get_words().analysis.as_str(),
+                desk.updater.content.copy.analysis[lang as usize]
+            );
             desk.action(&ui, "page", "4").unwrap();
             snap(&format!("lang{lang}"));
             assert_eq!(desk.store.get("language").unwrap(), Some(lang));
@@ -2662,8 +2859,12 @@ mod ui_tests {
         assert_eq!(ui.get_rows().row_count(), desk.book.pending.len());
         desk.action(ui, "tab", "2").unwrap();
         assert_eq!(ui.get_rows().row_count(), desk.book.history.len());
-        desk.action(ui, "select", &id).unwrap();
-        assert!(ui.get_dialog().is_empty());
+        let row = ui.get_rows().row_data(0).unwrap();
+        desk.action(ui, "select", &row.key).unwrap();
+        assert!(ui.get_dialog().is_empty() && ui.get_history_details().contains("变动后余额"));
+        snap("desktop-receipt");
+        ui.invoke_navigate_back();
+        assert!(ui.get_history_details().is_empty());
         desk.action(ui, "tab", "0").unwrap();
         ui.set_account_search("".into());
         for (w, h, depth) in [

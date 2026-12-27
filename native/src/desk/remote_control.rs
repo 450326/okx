@@ -185,7 +185,6 @@ impl Control {
         };
         ui.set_rc_device(self.device.clone().into());
         ui.set_rc_host(!cfg!(any(target_os = "android", target_os = "ios")));
-        ui.set_rc_can_host(!cfg!(any(target_os = "android", target_os = "ios")));
         ui.set_rc_addr(
             d.store
                 .get::<String>("remote-address")?
@@ -374,10 +373,15 @@ impl Control {
                 d.note(ui, "远程已切断");
             }
             "rc-role" => {
-                ensure!(self.link.is_none() && ui.get_rc_can_host(), "请先关闭连接");
+                ensure!(
+                    self.link.is_none() && self.enrollment.is_none(),
+                    "请先关闭连接"
+                );
+                ensure!(matches!(arg, "host" | "client"), "设备角色无效");
+                ui.set_rc_addr("".into());
                 self.clear_pairing(ui);
                 ui.set_rc_host(arg == "host");
-                ui.set_rc_method(if arg == "host" { 0 } else { 1 });
+                ui.set_rc_method(i32::from(arg == "client" && ui.get_desktop()));
                 self.suggest_addresses(ui);
                 ui.set_rc_secret("".into());
                 ui.set_rc_status("未连接".into());
@@ -395,7 +399,6 @@ impl Control {
                 d.store.set("remote-address", &addr.to_string())?;
                 ui.set_rc_addr(addr.to_string().into());
                 let conn = if host {
-                    ensure!(ui.get_rc_can_host(), "手机端仅支持控制已授权的电脑");
                     self.account = d.identity()?;
                     self.mode = ui.get_mode();
                     let allowed = ui.get_rc_allowed().trim().to_string();
@@ -1644,8 +1647,12 @@ pub(super) fn exercise(d: &mut Desk, ui: &MainWindow, snap: &dyn Fn(&str)) {
     d.action(ui, "rc-pair", "cancel").unwrap();
     assert_eq!(ui.get_rc_qr().size().width, 0);
     ui.window().set_size(LogicalSize::new(390., 844.));
+    ui.set_desktop(false);
+    d.action(ui, "rc-role", "host").unwrap();
+    assert!(ui.get_rc_host());
+    snap("phone-host");
     d.action(ui, "rc-role", "client").unwrap();
-    ui.set_rc_can_host(false);
+    assert!(!ui.get_rc_host() && ui.get_rc_method() == 0 && ui.get_rc_addr().is_empty());
     ui.set_rc_addr("100.80.1.2:8443".into());
     ui.set_rc_status("未连接".into());
     d.action(ui, "rc-method", "0").unwrap();

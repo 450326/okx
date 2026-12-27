@@ -65,6 +65,18 @@ fn get(url: &str) -> Result<V> {
     static HTTP: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
     response(HTTP.get_or_init(client).get(url), None)
 }
+pub(crate) fn spot_ask(id: &str) -> Result<D> {
+    let data = get(&format!(
+        "{OKX}/api/v5/market/ticker?instId={}",
+        encoded(id)
+    ))?;
+    let row = &data["data"][0];
+    ensure!(
+        row["instId"] == id && row["instType"] == "SPOT",
+        "现货行情不匹配"
+    );
+    number(&s(&row["askPx"])).context("当前暂无有效卖价")
+}
 pub(crate) fn protection_quote(id: &str, qty: D) -> Result<(D, D)> {
     let param = encoded(id);
     let spec = get(&format!(
@@ -156,6 +168,85 @@ pub struct ContractRule {
     pub step: D,
     pub minimum: D,
 }
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SpotRule {
+    pub step: D,
+    pub minimum: D,
+    pub tick: D,
+}
+impl SpotRule {
+    pub fn check(&self, qty: D, limit: Option<D>) -> Result<()> {
+        ensure!(
+            qty >= self.minimum && (qty % self.step).is_zero(),
+            "现货最少 {}，数量步长 {}",
+            self.minimum,
+            self.step
+        );
+        if let Some(price) = limit {
+            ensure!(
+                price > D::ZERO && (price % self.tick).is_zero(),
+                "现货价格步长 {}",
+                self.tick
+            );
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct SpotCatalog {
+    pub classes: std::collections::HashMap<String, bool>,
+    pub stocks: std::collections::HashMap<String, SpotRule>,
+}
+pub(crate) fn spot_catalog(rows: &[V]) -> SpotCatalog {
+    let mut catalog = SpotCatalog::default();
+    for r in rows {
+        let id = s(&r["instId"]);
+        let base = s(&r["baseCcy"]);
+        let category = s(&r["instCategory"]);
+        if r["instType"] != "SPOT"
+            || r["state"] != "live"
+            || r["quoteCcy"] != "USDT"
+            || id != format!("{base}-USDT")
+            || !matches!(category.as_str(), "1" | "3")
+        {
+            continue;
+        }
+        let stock = category == "3";
+        catalog.classes.insert(id.clone(), stock);
+        // An X prefix alone is not a stock classification (XRP, XLM, ...).
+        if stock
+            && base.starts_with('X')
+            && base.len() > 1
+            && base
+                .bytes()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        {
+            if let (Ok(step), Ok(minimum), Ok(tick)) = (
+                number(&s(&r["lotSz"])),
+                number(&s(&r["minSz"])),
+                number(&s(&r["tickSz"])),
+            ) {
+                catalog.stocks.insert(
+                    id,
+                    SpotRule {
+                        step,
+                        minimum,
+                        tick,
+                    },
+                );
+            }
+        }
+    }
+    catalog
+}
+pub(crate) fn spot_instruments() -> Result<SpotCatalog> {
+    let data = get(&format!("{OKX}/api/v5/public/instruments?instType=SPOT"))?;
+    let catalog = spot_catalog(list(&data["data"])?);
+    ensure!(!catalog.classes.is_empty(), "未获取现货分类");
+    Ok(catalog)
+}
+
 pub struct ContractCatalog {
     pub classes: std::collections::HashMap<String, bool>,
     pub rules: std::collections::HashMap<String, ContractRule>,

@@ -16,7 +16,7 @@ component Help inherits Label {
 
 component SyncHelp inherits VerticalLayout {
     spacing: 10px;
-    Help { caption: "使用同一局域网或 Tailscale 私网。同步时请保持两端应用打开。"; }
+    Help { caption: "支持手机与手机、电脑与手机。两端在局域网或 Tailscale 私网互通，前台运行时同步。"; }
     Help { caption: "同步模拟账本和交易端偏好。交易所密钥、AI 授权和远程控制权限仅保留在本机。"; }
 }
 
@@ -30,7 +30,7 @@ export component PersonalGuide inherits Rectangle {
             Label { caption: "本地账号与同步"; font-weight: 700; font-size: 19px; height: 36px; }
             if !root.info.active: VerticalLayout {
                 spacing: 8px;
-                for item[i] in ["在电脑上创建账号", "生成手机登录码", "扫码登录", "确认登录并交给手机交易"]: HorizontalLayout {
+                for item[i] in ["在本机创建账号", "生成登录二维码", "扫码登录", "确认登录并交给手机交易"]: HorizontalLayout {
                     height: 36px; spacing: 10px;
                     Label { width: 25px; caption: "0" + (i + 1); literal: true; color: Colors.accent; font-weight: 700; }
                     Label { caption: item; wrap: word-wrap; }
@@ -38,7 +38,7 @@ export component PersonalGuide inherits Rectangle {
             }
             if root.info.active: VerticalLayout {
                 spacing: 8px;
-                Label { caption: "电脑私网地址"; color: Colors.dim; }
+                Label { caption: "主机私网地址"; color: Colors.dim; }
                 Label { caption: root.info.address; literal: true; font-weight: 700; }
                 Label { caption: root.info.online ? "已连接" : "未连接"; color: root.info.online ? Colors.plus : Colors.dim; }
             }
@@ -57,6 +57,7 @@ export component PersonalPanel inherits Rectangle {
     in-out property <string> addr;
     in-out property <bool> remember;
     callback act(string);
+    private property <bool> join: !Editing.desktop;
     private property <bool> fresh: !root.info.exists && !root.info.active;
     private property <bool> pending: root.info.active && !root.info.host && root.info.revision == "0";
     private property <bool> can-transfer: root.info.paired && root.info.owner && root.info.online && root.info.ready;
@@ -89,7 +90,7 @@ export component PersonalPanel inherits Rectangle {
                             }
                         }
                         HorizontalLayout {
-                            Label { caption: root.info.online ? "已连接" : root.info.paired ? "未连接" : "未绑定手机"; color: root.info.online ? Colors.plus : Colors.dim; }
+                            Label { caption: root.info.online ? "已连接" : root.info.paired ? "未连接" : "未绑定设备"; color: root.info.online ? Colors.plus : Colors.dim; }
                             Caption { caption: "#" + root.info.revision; literal: true; horizontal-alignment: right; }
                         }
                         HorizontalLayout {
@@ -100,18 +101,23 @@ export component PersonalPanel inherits Rectangle {
                 }
                 if !root.info.pairing && !root.info.active: VerticalLayout {
                     alignment: start; spacing: 9px;
-                    Label { caption: root.info.exists ? "登录本机账号" : Editing.desktop ? "在电脑上创建账号" : "登录电脑上的账号"; font-size: 15px; font-weight: 700; }
-                    Help { caption: root.info.exists ? "此设备可离线登录。联网后自动同步。" : Editing.desktop ? "创建时复制当前模拟账本，保留原数据。手机首次登录时需在此确认。" : "首次登录请填写同一账号和密码，扫描电脑的登录码。本机原有模拟账本会保留。"; }
+                    if root.fresh && !Editing.desktop: HorizontalLayout {
+                        height: 40px; spacing: 6px;
+                        Btn { title: "本机创建"; active: !root.join; hit => { root.join = false; root.pass = ""; } }
+                        Btn { title: "扫码登录"; active: root.join; hit => { root.join = true; root.pass = ""; } }
+                    }
+                    Label { caption: root.info.exists ? "登录本机账号" : !root.join ? "在本机创建账号" : "登录另一台设备的账号"; font-size: 15px; font-weight: 700; }
+                    Help { caption: root.info.exists ? "此设备可离线登录。联网后自动同步。" : !root.join ? "创建时复制当前模拟账本，保留原数据。手机首次登录时需在此确认。" : "首次登录请填写同一账号和密码，扫描主机的登录码。本机原有模拟账本会保留。"; }
                     Field { hint: "本地账号"; value <=> root.name; }
                     Field { hint: "账号密码（至少 8 位）"; secret: true; value <=> root.pass; }
-                    if root.fresh && Editing.desktop: Label { caption: "电脑私网地址"; }
-                    if root.fresh && Editing.desktop: Field { hint: "192.168.1.10:8444"; value <=> root.addr; }
+                    if root.fresh && !root.join: Label { caption: "主机私网地址"; }
+                    if root.fresh && !root.join: Field { hint: "192.168.1.10:8444"; value <=> root.addr; }
                     Btn { height: 40px; title: root.remember ? "记住登录 · 已开启" : "记住登录 · 已关闭"; active: root.remember; hit => { root.remember = !root.remember; } }
                     if root.remember: Help { caption: "启动时自动登录并重连。仅在自己的设备上保存登录凭据。"; }
                     Btn {
                         height: 45px; primary: true;
-                        title: root.info.exists ? "登录" : Editing.desktop ? "创建本地账号" : "扫码登录";
-                        hit => { root.act(root.info.exists ? "login" : Editing.desktop ? "create" : "scan"); }
+                        title: root.info.exists ? "登录" : !root.join ? "创建本地账号" : "扫码登录";
+                        hit => { root.act(root.info.exists ? "login" : !root.join ? "create" : "scan"); }
                     }
                 }
                 if root.info.pairing: VerticalLayout {
@@ -125,12 +131,12 @@ export component PersonalPanel inherits Rectangle {
                 if root.info.active && !root.info.pairing: VerticalLayout {
                     alignment: start; spacing: 9px;
                     if root.info.paired && !root.pending: Help { caption: root.info.owner ? "本机可独立模拟交易。交接后本机转为只读，需对方在线交回交易权。" : "另一台设备负责模拟交易。两端上线后自动同步，交易权由对方主动交回。"; }
-                    if root.pending: Help { caption: "首次同步尚未完成。若电脑仍显示未绑定，请重新扫码。"; }
+                    if root.pending: Help { caption: "首次同步尚未完成。若主机仍显示未绑定，请重新扫码。"; }
                     if root.info.owner || root.pending: Field { hint: "重新输入账号密码"; secret: true; value <=> root.pass; }
-                    if !root.info.paired: Btn { height: 44px; title: "生成手机登录码"; primary: true; hit => { root.act("invite"); } }
+                    if !root.info.paired: Btn { height: 44px; title: "生成登录二维码"; primary: true; hit => { root.act("invite"); } }
                     if root.pending: Btn { height: 40px; title: "重新扫码"; hit => { root.act("scan"); } }
-                    if root.info.owner && root.info.paired: Btn { height: 44px; blocked: !root.can-transfer; title: root.info.host ? "将交易权交给手机" : "将交易权交给电脑"; active: true; hit => { root.act("handover"); } }
-                    Label { caption: "电脑私网地址"; }
+                    if root.info.owner && root.info.paired: Btn { height: 44px; blocked: !root.can-transfer; title: "将交易权交给另一台设备"; active: true; hit => { root.act("handover"); } }
+                    Label { caption: "主机私网地址"; }
                     Field { hint: "192.168.1.10:8444"; value <=> root.addr; }
                     HorizontalLayout {
                         height: 40px; spacing: 6px;

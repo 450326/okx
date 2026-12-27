@@ -57,6 +57,35 @@ component Balance inherits Rectangle {
         }
     }
 }
+component TradeNews inherits Rectangle {
+    in property <string> title;
+    in property <string> symbol;
+    in property <[Row]> news-rows;
+    in property <bool> news-enabled;
+    in property <bool> news-loading;
+    in property <string> news-status;
+    callback open();
+    border-radius: 9px; background: Colors.panel;
+    HorizontalLayout {
+        padding: 8px; spacing: 8px;
+        VerticalLayout {
+            spacing: 2px;
+            HorizontalLayout {
+                height: 16px; spacing: 7px;
+                Label { caption:root.title; literal:true; font-weight:700; color:Colors.accent; font-size:12px; horizontal-stretch:0; }
+                Caption { literal:true; caption:root.news-rows.length>0 ? root.news-rows[0].meta : root.symbol; }
+            }
+            Label {
+                literal:root.news-rows.length>0; font-size:13px; wrap:word-wrap;
+                caption:root.news-rows.length>0 ? root.news-rows[0].name
+                    : !root.news-enabled ? "新闻已关闭" : root.news-loading ? "正在获取相关新闻…" : root.news-status;
+            }
+        }
+        Label { caption:root.news-enabled ? "全部" : "启用"; font-size:12px; color:Colors.accent; width:42px; horizontal-alignment:center; }
+    }
+    TouchArea { mouse-cursor:pointer; clicked=>{Editing.finish();root.open();} }
+}
+
 export component MainWindow inherits Window {
     title: "OKX AI Agent";
     default-font-family: "Trade Sans";
@@ -66,6 +95,7 @@ export component MainWindow inherits Window {
     in-out property <int> order-unit;
     in-out property <bool> unit-picker;
     in-out property <bool> sell-spot;
+    in property <bool> stock-spot;
     private property <int> unit-draft;
     private property <bool> show-stops;
     private property <bool> ticket-pad: root.pad-target=="quantity" || root.pad-target=="gear" || root.pad-target=="limit-price";
@@ -75,8 +105,8 @@ export component MainWindow inherits Window {
     private property <string> ticket-label: root.order-unit==3 ? "成本 USDT" : root.order-unit==2 ? "金额 USDT" : "数量 "+(root.order-unit==1 ? "张" : root.ticket.coin);
     private property <bool> chart-expanded;
     private property <bool> compact-chart: root.page==1 && !root.wide && !root.chart-expanded && !root.show-indicators;
-    out property <length> trade-preview-height: root.compact-chart && root.chart.width>0 && pane.height>=754px
-        ? clamp(pane.height - 768px, 44px, 108px) : 0px;
+    out property <length> trade-preview-height: root.compact-chart && root.chart.width>0 && pane.height>= (root.source==4 ? 754px : 875px)
+        ? clamp(pane.height - (root.source==4 ? 768px : 835px), 44px, 108px) : 0px;
     private property <bool> inline-book: !root.wide && root.page==1 && root.left-col>=331px;
     changed quantity => { root.action("estimate",""); }
     changed gear => { root.action("estimate",""); }
@@ -92,6 +122,32 @@ export component MainWindow inherits Window {
     in property <string> license;
     callback pad-key(string);
     public function finish-edit() { Editing.finish(); }
+    in-out property <string> history-details;
+    public function navigate-back() {
+        if root.pad-target != "" { root.pad-key("cancel"); }
+        else if root.editing-text { Editing.finish(); }
+        else if root.unit-picker { root.unit-picker = false; }
+        else if root.show-license { root.show-license = false; }
+        else if root.show-sort { root.show-sort = false; }
+        else if root.dialog != "" { root.action("dismiss", ""); }
+        else if root.history-details != "" { root.history-details = ""; }
+        else if root.personal-open { root.action("personal", root.personal-info.pairing ? "cancel" : "back"); }
+        else if root.news-open { root.action("news-close", ""); }
+        else if root.valuation-open { root.action("valuation", "close"); }
+        else if root.rc-open {
+            if root.rc-log { root.rc-log = false; }
+            else if root.rc-pairing { root.action("rc-pair", "cancel"); }
+            else { root.action("rc-close", ""); }
+        }
+        else if root.ai-open { root.action("ai-close", ""); }
+        else if root.show-archives { root.action("dismiss", ""); }
+        else if root.page == 4 && root.panel != 0 { root.action("close-center", ""); }
+        else if root.page == 1 && root.show-indicators { root.show-indicators = false; }
+        else if root.page == 1 && root.chart-expanded { root.chart-expanded = false; }
+        else if root.page != 0 { root.action("page", "0"); }
+        else if root.search != "" { root.search = ""; }
+        else { root.action("dismiss", ""); }
+    }
     changed page => { root.unit-picker=false; Editing.finish(); root.pad-target = ""; root.valuation-open = false; root.news-open = false; }
     changed dialog => { Editing.finish(); risk-delay.running = root.risk; if root.risk { risk-delay.restart(); } }
     risk-delay := Timer { interval: 800ms; running: false; triggered => { self.running = false; } }
@@ -207,7 +263,6 @@ export component MainWindow inherits Window {
     in-out property <string> rc-digits;
     in property <[string]> rc-addresses;
     in-out property <bool> rc-host;
-    in-out property <bool> rc-can-host;
     in-out property <bool> rc-active;
     in-out property <bool> rc-online;
     in-out property <bool> rc-armed;
@@ -336,6 +391,20 @@ export component MainWindow inherits Window {
         : root.wide ? clamp(pane.height*0.30,150px,266px) : 193px;
     property <length> modal-width: root.desktop ? 500px : min(430px, root.right-col);
     property <length> modal-x: root.desktop ? (root.width - root.modal-width)/2 : pane.x + root.right-x + (root.right-col - root.modal-width) / 2;
+    forward-focus: navigation;
+    navigation := FocusScope {
+        width: 100%; height: 100%;
+        capture-key-pressed(event) => {
+            if event.text == Key.Back || event.text == Key.Escape {
+                if !event.repeat { root.navigate-back(); }
+                return accept;
+            }
+            return reject;
+        }
+        capture-key-released(event) => {
+            if event.text == Key.Back || event.text == Key.Escape { return accept; }
+            return reject;
+        }
     if root.desktop: DesktopNav {
         x: 0px; y: 0px; width: root.nav-width; height:root.height; page: root.page; online: root.rc-online; has-update:root.update-version!="";
         action(key,arg) => { root.action(key,arg); }
@@ -407,7 +476,7 @@ export component MainWindow inherits Window {
                         }
                         if root.page==0 && root.source!=4: HorizontalLayout {
                             height: 34px; spacing: 3px;
-                            for group[i] in (root.source==0 ? ["全部","主流","加密","股票"] : ["全部","主流"]): Btn {
+                            for group[i] in (root.source<=1 ? ["全部","主流","加密","股票"] : ["全部","主流"]): Btn {
                                 title:group; active:i==root.market-group;bare:true;size:11px;
                                 hit=>{root.action("group",i);}
                             }
@@ -540,6 +609,16 @@ export component MainWindow inherits Window {
                             Label { literal:true; caption: root.symbol; font-size: root.desktop ? 19px : 17px; font-weight: 700; }
                             Label { caption: root.price; font-size: root.desktop ? 23px : 20px; color: root.rising ? Colors.plus : Colors.minus; horizontal-alignment:right; }
                             Btn { width: 35px; title: root.star ? "★" : "☆"; bare:true; size: 20px; active: root.star; hit=>{root.action("star","");} }
+                        }
+                        if root.stock-spot: Label {
+                            height:22px; color:Colors.accent; font-size:12px;
+                            caption: "代币化股票 · 现货 · 全额交易";
+                        }
+                        if root.page==1 && root.source!=4 && !root.desktop: TradeNews {
+                            height:root.wide ? 64px : 60px;
+                            title:root.words.news; symbol:root.symbol; news-rows:root.news-rows;
+                            news-enabled:root.news-enabled; news-loading:root.news-loading; news-status:root.news-status;
+                            open=>{root.action(root.news-enabled ? "news-open" : "news-toggle","");}
                         }
                         HorizontalLayout {
                             height:32px;spacing:5px;
@@ -705,11 +784,16 @@ export component MainWindow inherits Window {
                             Rectangle {horizontal-stretch:1;}
                             Btn {width:84px; height:30px; title:root.words.news; bare:true; hit=>{root.action("news-open","");}}
                         }
-                        if root.desktop: HorizontalLayout {
+                        if root.desktop && root.source==4: HorizontalLayout {
                             height:36px; spacing:10px;
                             Label {caption:root.symbol;literal:true;font-weight:700;font-size:17px;}
                             Btn {width:86px;title:"行情";bare:true;hit=>{root.action("page","0");}}
-                            Btn {width:84px;title:root.words.news;bare:true;hit=>{root.action("news-open","");}}
+                        }
+                        if root.desktop && root.source!=4: TradeNews {
+                            height:68px;
+                            title:root.words.news; symbol:root.symbol; news-rows:root.news-rows;
+                            news-enabled:root.news-enabled; news-loading:root.news-loading; news-status:root.news-status;
+                            open=>{root.action(root.news-enabled ? "news-open" : "news-toggle","");}
                         }
                         OrderFields {
                             gear <=> root.gear; quantity <=> root.quantity;
@@ -852,7 +936,6 @@ export component MainWindow inherits Window {
                             Btn {width:68px;title:"刷新";hit=>{root.action("news-refresh","");}}
                         }
                         Caption {height:54px;wrap:word-wrap;caption:"免费、无需 API Key。按当前交易对读取 Yahoo Finance RSS，结果为空时回退 Google News RSS。AI 分析与自动交易可读取新闻标题和摘要。";}
-                        Btn {height:36px;title:"查看当前交易对新闻";hit=>{root.action("news-open","");}}
                     }
                     account := VerticalLayout {
                         x: settings.split ? settings.panel-size + settings.settings-gap : 0px;
@@ -1267,23 +1350,24 @@ export component MainWindow inherits Window {
                 vertical-stretch:1;
                 VerticalLayout {
                     spacing:9px;
-                    if !root.rc-active && !root.rc-pairing && root.rc-can-host:HorizontalLayout {
+                    if !root.rc-active && !root.rc-pairing:HorizontalLayout {
                         height:38px;spacing:6px;
-                        Btn {title:"此电脑作为主机";active:root.rc-host;hit=>{root.action("rc-role","host");}}
-                        Btn {title:"控制其他电脑";active:!root.rc-host;hit=>{root.action("rc-role","client");}}
+                        Btn {title:"本机作为主机";active:root.rc-host;hit=>{root.action("rc-role","host");}}
+                        Btn {title:"控制其他设备";active:!root.rc-host;hit=>{root.action("rc-role","client");}}
                     }
                     if !root.rc-active && !root.rc-pairing:VerticalLayout {
                         vertical-stretch:0; alignment:start; spacing:10px;
                         HorizontalLayout {
                             height:40px; spacing:5px;
-                            if root.rc-host || !root.rc-can-host: Btn { title:"二维码"; active:root.rc-method==0; hit=>{root.action("rc-method","0");} }
+                            if root.rc-host || !root.desktop: Btn { title:"二维码"; active:root.rc-method==0; hit=>{root.action("rc-method","0");} }
                             Btn { title:"数字码"; active:root.rc-method==1; hit=>{root.action("rc-method","1");} }
                             Btn { title:"手动配对"; active:root.rc-method==2; hit=>{root.action("rc-method","2");} }
                         }
                         if !root.rc-host: Label {height:34px;caption:"此设备标识   "+root.rc-device;literal:true;font-size:16px;color:Colors.accent;}
+                        if root.rc-host && !root.desktop: Caption { height:36px; wrap:word-wrap; caption:"手机作为主机时，请保持应用在前台。锁屏或切到后台可能中断连接。"; }
                         if root.rc-host || root.rc-method==2: VerticalLayout {
                             vertical-stretch:0; spacing:6px;
-                            Label {height:24px;caption:"电脑私网地址";font-weight:700;}
+                            Label {height:24px;caption:"主机私网地址";font-weight:700;}
                             if root.rc-host && root.rc-addresses.length>0: HorizontalLayout {
                                 height:34px; spacing:5px;
                                 for address in root.rc-addresses: Btn {
@@ -1291,18 +1375,18 @@ export component MainWindow inherits Window {
                                     hit=>{root.rc-addr=address;}
                                 }
                             }
-                            Field {hint:"电脑私网 IP 和端口，如 100.80.1.2:8443";value<=>root.rc-addr;}
+                            Field {hint:"主机私网 IP 和端口，如 100.80.1.2:8443";value<=>root.rc-addr;}
                         }
                         if root.rc-method==0: VerticalLayout {
                             vertical-stretch:0; spacing:8px;
                             Text {vertical-stretch:0;wrap:word-wrap;color:Colors.dim;font-size:13px;
-                                text:root.rc-host ? "生成后，用手机的「远程控制 → 扫码配对」扫描，核对设备后在电脑上确认。" : "打开电脑的远程控制，生成二维码。扫码会自动识别电脑地址，无需输入长配对码。";}
+                                text:root.rc-host ? "生成后，用手机的「远程控制 → 扫码配对」扫描，核对设备后在主机上确认。" : "打开主机的远程控制，生成二维码。扫码会自动识别主机地址，无需输入长配对码。";}
                             Btn {height:46px;primary:true;title:root.rc-host ? "生成配对二维码" : "扫码配对";hit=>{root.action("rc-pair",root.rc-host ? "qr" : "scan");}}
                         }
                         if root.rc-method==1: VerticalLayout {
                             vertical-stretch:0; spacing:8px;
                             Text {vertical-stretch:0;wrap:word-wrap;color:Colors.dim;font-size:13px;
-                                text:root.rc-host ? "在手机上生成数字码，输入下方并点击等待配对。再让手机连接上方地址。" : "在电脑的「数字码」页面输入手机显示的 8 位数字。两端需在同一局域网或 Tailscale 私网。";}
+                                text:root.rc-host ? "在手机上生成数字码，输入下方并点击等待配对。再让手机连接上方地址。" : "在主机的「数字码」页面输入手机显示的 8 位数字。两端需在同一局域网或 Tailscale 私网。";}
                             if root.rc-host: Field {hint:"手机上的 8 位数字码";value<=>root.rc-digits;secret:true;}
                             Btn {height:46px;primary:true;title:root.rc-host ? "等待手机配对" : "生成数字码";hit=>{root.action("rc-pair",root.rc-host ? "listen" : "digits");}}
                         }
@@ -1313,7 +1397,7 @@ export component MainWindow inherits Window {
                             Btn {title:root.rc-host ? "启动主机并生成配对码" : "连接主机";height:44px;primary:true;hit=>{root.action("rc-start","");}}
                         }
                         Rectangle {height:1px;background:Colors.line;}
-                        Text {vertical-stretch:0;wrap:word-wrap;font-size:12px;color:Colors.dim;text:"同一局域网用电脑的内网 IP，异地用 Tailscale 地址。请勿公开端口或分享配对码。配对后仅允许查询和暂停，交易需另行授权。";}
+                        Text {vertical-stretch:0;wrap:word-wrap;font-size:12px;color:Colors.dim;text:"同一局域网用主机的内网 IP，异地用 Tailscale 地址。请勿公开端口或分享配对码。配对后仅允许查询和暂停，交易需另行授权。";}
                     }
                     if root.rc-pairing: VerticalLayout {
                         vertical-stretch:0; alignment:start; spacing:10px;
@@ -1334,8 +1418,8 @@ export component MainWindow inherits Window {
                                 height:80px; border-radius:12px; background:Colors.card;
                                 Label {caption:root.rc-digits;literal:true;horizontal-alignment:center;font-size:32px;font-weight:700;letter-spacing:4px;color:Colors.accent;}
                             }
-                            Text {vertical-stretch:0;wrap:word-wrap;color:Colors.ink;font-size:13px;text:"电脑输入上方数字并点「等待手机配对」后，填写电脑显示的地址和端口。";}
-                            Field {hint:"电脑私网 IP 和端口，如 100.80.1.2:8443";value<=>root.rc-addr;}
+                            Text {vertical-stretch:0;wrap:word-wrap;color:Colors.ink;font-size:13px;text:"主机输入上方数字并点「等待手机配对」后，填写主机显示的地址和端口。";}
+                            Field {hint:"主机私网 IP 和端口，如 100.80.1.2:8443";value<=>root.rc-addr;}
                             Btn {title:"开始配对";height:44px;primary:true;hit=>{root.action("rc-pair","join");}}
                         }
                         if root.rc-candidate!="":VerticalLayout {
@@ -1444,6 +1528,32 @@ export component MainWindow inherits Window {
                     for range[i] in ["1D","7D","30D","90D","1Y"]: Btn {
                         title:range; active:root.curve-range==i; bare:true;
                         hit=>{root.action("curve",i);}
+                    }
+                }
+            }
+        }
+    }
+    if root.history-details!="": Rectangle {
+        background:#000a;
+        TouchArea { clicked=>{root.history-details="";} }
+        Rectangle {
+            width: min(510px, pane.width); height: min(536px, pane.height - 12px);
+            x: pane.x + (pane.width - self.width)/2; y:pane.y + (pane.height - self.height)/2;
+            border-radius:16px; background:Colors.card;
+            TouchArea {}
+            VerticalLayout {
+                padding:16px; spacing:12px;
+                HorizontalLayout {
+                    height:38px;
+                    Label { caption:"订单详情"; font-size:18px; font-weight:700; }
+                    Btn { title:"返回"; width:68px; active:true; hit=>{root.history-details="";} }
+                }
+                Rectangle { height:1px; background:Colors.line; }
+                ScrollView {
+                    horizontal-scrollbar-policy: always-off;
+                    VerticalLayout {
+                        alignment:start; padding-right:6px;
+                        Text { text:Locale.translate(root.history-details, root.language); wrap:word-wrap; color:Colors.ink; font-size:15px; vertical-alignment:top; }
                     }
                 }
             }
@@ -1694,5 +1804,6 @@ export component MainWindow inherits Window {
                 }
             }
         }
+    }
     }
 }

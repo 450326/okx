@@ -465,7 +465,7 @@ export interface EngineConfig {
 }
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
-  initialWallet: 8000,
+  initialWallet: 10000,
   takerFeeRate: 0.0005,
   makerFeeRate: 0.0002,
   maintenanceMarginRate: 0.005,

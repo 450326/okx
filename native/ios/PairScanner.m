@@ -27,7 +27,7 @@ static OKXPairScanner *active;
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.blackColor;
     UILabel *label = [UILabel new];
-    label.text = @"将电脑上的配对二维码放入画面";
+    label.text = @"将另一台设备的二维码放入画面";
     label.textColor = UIColor.whiteColor;
     label.backgroundColor = [UIColor colorWithWhite:0 alpha:0.65];
     label.textAlignment = NSTextAlignmentCenter;
@@ -102,14 +102,20 @@ void okx_scan_cancel(void) {
 void okx_scan_begin(void) {
     okx_scan_cancel();
     active = [OKXPairScanner new];
-    active.modalPresentationStyle = UIModalPresentationFullScreen;
+    // Keep the Slint presenter attached while the scanner is open.
+    active.modalPresentationStyle = UIModalPresentationOverFullScreen;
     UIViewController *root = nil;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class] || scene.activationState != UISceneActivationStateForegroundActive) continue;
-        for (UIWindow *window in ((UIWindowScene *)scene).windows)
-            if (window.isKeyWindow) root = window.rootViewController;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (window.hidden || !window.rootViewController || window.windowLevel != UIWindowLevelNormal) continue;
+            if (!root || window.isKeyWindow) root = window.rootViewController;
+            if (window.isKeyWindow) break;
+        }
+        if (root) break;
     }
-    if (!root || root.presentedViewController) { [active finish:3]; return; }
+    while (root.presentedViewController) root = root.presentedViewController;
+    if (!root.viewIfLoaded.window || root.isBeingDismissed) { [active finish:3]; return; }
     OKXPairScanner *scanner = active;
     [root presentViewController:scanner animated:NO completion:^{
         if (scanner != active || scanner.finished) return;

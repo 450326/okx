@@ -8,7 +8,7 @@ use crate::remote::{
 use zeroize::Zeroizing;
 
 const INVITE: &str = "OKX-S1|";
-const EXPIRED: &str = "登录码已失效，请在电脑上重新生成";
+const EXPIRED: &str = "登录码已失效，请在主机上重新生成";
 const BAD: &str = "同步消息无效";
 const TTL: Duration = Duration::from_secs(120);
 
@@ -171,7 +171,7 @@ impl Channel {
             let access = a.state.access.as_ref().context(BAD)?;
             ensure!(
                 a.state.pending() && a.name() == name && invite.pin == access.pin,
-                "请扫描原电脑的登录码"
+                "请扫描原主机的登录码"
             );
             access.clone()
         } else {
@@ -191,7 +191,7 @@ impl Channel {
             remember,
         });
         self.expires = Some(Instant::now() + TTL);
-        self.status = "正在登录电脑上的本地账号".into();
+        self.status = "正在登录主机上的本地账号".into();
         Ok(())
     }
 
@@ -279,7 +279,7 @@ impl Channel {
                                 key: access.key,
                             },
                         )?;
-                        self.status = "请在电脑核对手机标识并确认登录".into();
+                        self.status = "请在主机核对手机标识并确认登录".into();
                     } else {
                         self.status = "已连接，等待对账".into();
                     }
@@ -295,7 +295,7 @@ impl Channel {
                     self.last_send = None;
                     if let Some(kind) = &self.pair {
                         match kind {
-                            Pair::Finishing => self.reset("等待电脑发送账本"),
+                            Pair::Finishing => self.reset("等待主机发送账本"),
                             _ => bail!("登录未完成，请检查私网地址、账号和密码后重新扫码"),
                         }
                         break;
@@ -379,11 +379,11 @@ impl Channel {
                                 !*remember || active.as_ref().context(BAD)?.remember(store).is_ok();
                             self.pair = Some(Pair::Finishing);
                             if send(peer, Message::Ready).is_err() {
-                                self.reset("请等待重连或在电脑重新生成登录码");
+                                self.reset("请等待重连或在主机重新生成登录码");
                             } else if !remembered {
                                 self.status = "登录凭据未保存，下次请手动登录".into();
                             } else {
-                                self.status = "等待电脑发送账本".into();
+                                self.status = "等待主机发送账本".into();
                             }
                             return Ok(true);
                         }

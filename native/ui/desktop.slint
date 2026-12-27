@@ -103,9 +103,9 @@ export component AccountGrid inherits Rectangle {
                 changed current => { self.content-y = 0px; }
                 for row in root.rows: Rectangle {
                     height: root.tight ? 47px : root.dock ? 37px : 46px;
-                    background: hit.has-hover && !root.history ? Colors.line : transparent;
+                    background: hit.has-hover ? Colors.line : transparent;
                     hit := TouchArea {
-                        enabled: !root.history; mouse-cursor: pointer;
+                        mouse-cursor: pointer;
                         clicked => { Editing.finish(); root.action("select",row.key); }
                     }
                     HorizontalLayout {

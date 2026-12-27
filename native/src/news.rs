@@ -18,6 +18,11 @@ pub fn query_symbol(tick: &crate::market::Tick, stock: bool) -> Option<String> {
         return None;
     }
     let base = tick.label.split('/').next()?.trim().to_ascii_uppercase();
+    let base = if stock && tick.source == 1 {
+        base.strip_prefix('X').unwrap_or(&base).to_owned()
+    } else {
+        base
+    };
     if base.is_empty() {
         return None;
     }
@@ -202,7 +207,10 @@ fn parse_feed(xml: &str, fallback_source: &str, clean_google_title: bool) -> Vec
             .and_then(|s| chrono::DateTime::parse_from_rfc2822(s.trim()).ok())
             .map(|d| d.timestamp())
             .unwrap_or_default();
-        if out.iter().any(|a: &Article| a.title == title || a.link == link) {
+        if out
+            .iter()
+            .any(|a: &Article| a.title == title || a.link == link)
+        {
             continue;
         }
         out.push(Article {
@@ -236,7 +244,10 @@ pub fn fetch(tick: &crate::market::Tick, stock: bool) -> Result<(String, Vec<Art
             yahoo_ok = true;
             let articles = parse_feed(&xml, "Yahoo Finance", false);
             if !articles.is_empty() {
-                return Ok(("Yahoo Finance RSS".into(), articles.into_iter().take(8).collect()));
+                return Ok((
+                    "Yahoo Finance RSS".into(),
+                    articles.into_iter().take(8).collect(),
+                ));
             }
         }
         Err(e) => last_error = Some(e),
@@ -257,7 +268,10 @@ pub fn fetch(tick: &crate::market::Tick, stock: bool) -> Result<(String, Vec<Art
             google_ok = true;
             let articles = parse_feed(&xml, "Google News", true);
             if !articles.is_empty() {
-                return Ok(("Google News RSS".into(), articles.into_iter().take(8).collect()));
+                return Ok((
+                    "Google News RSS".into(),
+                    articles.into_iter().take(8).collect(),
+                ));
             }
         }
         Err(e) if last_error.is_none() => last_error = Some(e),
@@ -312,11 +326,11 @@ mod platform {
         let ctx = ndk_context::android_context();
         let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) }?;
         let mut env = vm.attach_current_thread()?;
-        let activity = unsafe { JObject::from_raw(ctx.context().cast()) };
+        let activity = crate::activity()?;
         let result: jni::errors::Result<()> = env.with_local_frame(8, |env| {
             let value = env.new_string(url)?;
             env.call_method(
-                &activity,
+                activity.as_obj(),
                 "openExternalNews",
                 "(Ljava/lang/String;)V",
                 &[JValue::Object(&JObject::from(value))],
@@ -372,7 +386,12 @@ mod tests {
         assert_eq!(items[0].title, "Apple Stock: Test");
         assert_eq!(items[0].source, "Barron's");
         assert_eq!(items[0].summary, "Summary");
-        assert!(parse_feed("<rss><channel><item><title>x</title><link>http://bad</link></item></channel></rss>", "x", false).is_empty());
+        assert!(parse_feed(
+            "<rss><channel><item><title>x</title><link>http://bad</link></item></channel></rss>",
+            "x",
+            false
+        )
+        .is_empty());
     }
 
     #[test]
@@ -386,11 +405,34 @@ mod tests {
             units: None,
             source,
         };
-        assert_eq!(query_symbol(&tick("BTC/USDT", 0), false).as_deref(), Some("BTC-USD"));
-        assert_eq!(query_symbol(&tick("AAPL/USDT", 0), true).as_deref(), Some("AAPL"));
-        assert_eq!(query_symbol(&tick("XIAOMI/USDT", 0), true).as_deref(), Some("1810.HK"));
-        assert_eq!(query_symbol(&tick("XAG/USDT", 0), true).as_deref(), Some("SI=F"));
-        assert_eq!(query_symbol(&tick("BTC/USD", 3), false).as_deref(), Some("BTC-USD"));
+        assert_eq!(
+            query_symbol(&tick("XAAPL/USDT", 1), true).as_deref(),
+            Some("AAPL")
+        );
+        assert_eq!(
+            query_symbol(&tick("XRP/USDT", 1), false).as_deref(),
+            Some("XRP-USD")
+        );
+        assert_eq!(
+            query_symbol(&tick("BTC/USDT", 0), false).as_deref(),
+            Some("BTC-USD")
+        );
+        assert_eq!(
+            query_symbol(&tick("AAPL/USDT", 0), true).as_deref(),
+            Some("AAPL")
+        );
+        assert_eq!(
+            query_symbol(&tick("XIAOMI/USDT", 0), true).as_deref(),
+            Some("1810.HK")
+        );
+        assert_eq!(
+            query_symbol(&tick("XAG/USDT", 0), true).as_deref(),
+            Some("SI=F")
+        );
+        assert_eq!(
+            query_symbol(&tick("BTC/USD", 3), false).as_deref(),
+            Some("BTC-USD")
+        );
         assert_eq!(query_symbol(&tick("Yes · event?", 4), false), None);
     }
 }

@@ -125,6 +125,14 @@ impl Position {
     }
 }
 #[derive(Clone, Serialize, Deserialize, Debug)]
+pub struct Receipt {
+    pub order: Order,
+    pub price: Option<D>,
+    pub entry: Option<D>,
+    pub fee: D,
+    pub margin: D,
+}
+#[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Record {
     pub time: i64,
     pub id: u64,
@@ -132,6 +140,8 @@ pub struct Record {
     pub note: String,
     pub change: D,
     pub balance: D,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt: Option<Receipt>,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -149,7 +159,7 @@ pub struct Book {
 impl Default for Book {
     fn default() -> Self {
         Self {
-            balance: D::from(8000),
+            balance: D::from(10_000),
             fees: D::ZERO,
             realized: D::ZERO,
             positions: vec![],
@@ -221,6 +231,20 @@ impl Book {
         });
     }
     fn record(&mut self, o: &Order, note: String, delta: D) {
+        self.record_event(
+            Receipt {
+                order: o.clone(),
+                price: None,
+                entry: None,
+                fee: D::ZERO,
+                margin: D::ZERO,
+            },
+            note,
+            delta,
+        );
+    }
+    fn record_event(&mut self, receipt: Receipt, note: String, delta: D) {
+        let o = &receipt.order;
         self.balance += delta;
         self.history.push(Record {
             time: now(),
@@ -229,6 +253,7 @@ impl Book {
             note,
             change: delta,
             balance: self.balance,
+            receipt: Some(receipt),
         });
     }
     // Called on a candidate copy; only commit after the SQLite write succeeds.
@@ -310,8 +335,14 @@ impl Book {
             });
         }
         self.fees += fee;
-        self.record(
-            o,
+        self.record_event(
+            Receipt {
+                order: o.clone(),
+                price: Some(price),
+                entry: None,
+                fee,
+                margin,
+            },
             format!(
                 "{} {} @ {}",
                 if o.long { "买入" } else { "开空" },
@@ -398,7 +429,20 @@ impl Book {
         }
         self.realized += net + fee;
         self.fees += fee;
-        self.record(&p.order, format!("{} {} @ {}", reason, size, price), net);
+        // Preserve the actual slice closed and its own market price, not the
+        // original position's (possibly much older) limit instruction.
+        p.order.limit = None;
+        self.record_event(
+            Receipt {
+                order: p.order,
+                price: Some(price),
+                entry: Some(p.entry),
+                fee,
+                margin: released,
+            },
+            format!("{} {} @ {}", reason, size, price),
+            net,
+        );
         Ok(())
     }
     pub fn mark(&mut self, market: &str, price: D) -> Result<()> {

@@ -126,7 +126,7 @@ export component OrderFields inherits VerticalLayout {
     HorizontalLayout {
         height:34px;spacing:4px;
         Btn {title:root.sell ? "市价卖出" : "市价委托";active:!root.limit-order;hit=>{root.limit-order=false;}}
-        if !root.sell: Btn {title:"限价委托";active:root.limit-order;hit=>{root.limit-order=true;}}
+        if (!root.sell || root.mode>=2) && !(root.spot && root.mode==1): Btn {title:"限价委托";active:root.limit-order;hit=>{root.limit-order=true;}}
     }
     if root.limit-order: Field {value <=> root.limit-price;hint:"委托价格 (USDT)";pad:"limit-price";}
     HorizontalLayout {

@@ -17,21 +17,8 @@ pub(super) enum Enrollment {
 
 impl Control {
     pub(super) fn suggest_addresses(&self, ui: &MainWindow) {
-        #[cfg(not(any(target_os = "ios", target_os = "android")))]
         if self.link.is_none() && ui.get_rc_host() {
-            let mut choices = if_addrs::get_if_addrs()
-                .unwrap_or_default()
-                .into_iter()
-                .filter_map(|i| {
-                    let std::net::IpAddr::V4(ip) = i.ip() else {
-                        return None;
-                    };
-                    let addr = SocketAddrV4::new(ip, 8443);
-                    (!ip.is_loopback() && link::address(&addr.to_string()).is_ok()).then_some(addr)
-                })
-                .collect::<Vec<_>>();
-            choices.sort_by_key(|a| (a.ip().is_private(), *a.ip()));
-            choices.dedup();
+            let choices = link::local_addresses(8443);
             if ui.get_rc_addr().is_empty() {
                 if let Some(a) = choices.first() {
                     ui.set_rc_addr(a.to_string().into());
@@ -45,8 +32,6 @@ impl Control {
                     .collect(),
             ));
         }
-        #[cfg(any(target_os = "ios", target_os = "android"))]
-        let _ = ui;
     }
     pub(super) fn clear_pairing(&mut self, ui: &MainWindow) {
         self.enrollment = None;
@@ -75,7 +60,7 @@ impl Control {
         ui.set_rc_addr(addr.to_string().into());
         ui.set_rc_digits("".into());
         ui.set_rc_waiting(true);
-        ui.set_rc_status("正在请求配对，请在电脑核对设备标识并确认".into());
+        ui.set_rc_status("正在请求配对，请在主机核对设备标识并确认".into());
         Ok(())
     }
     pub(super) fn pair_action(&mut self, d: &mut Desk, ui: &MainWindow, arg: &str) -> Result<()> {
@@ -112,13 +97,13 @@ impl Control {
             return self.join(ui, addr, code.clone(), *until);
         }
         ensure!(
-            self.active.is_none() && !d.busy && self.enrollment.is_none(),
+            self.active.is_none() && (!ui.get_rc_host() || !d.busy) && self.enrollment.is_none(),
             "请等待上一次操作完成"
         );
         let deadline = Instant::now() + pair::LIFETIME;
         ui.set_rc_secret("".into());
         match arg {
-            "qr" | "listen" if ui.get_rc_host() && ui.get_rc_can_host() => {
+            "qr" | "listen" if ui.get_rc_host() => {
                 let addr = link::address(&ui.get_rc_addr())?;
                 let id = d.identity()?;
                 let secret = if arg == "qr" {
@@ -158,11 +143,11 @@ impl Control {
                 let s = pair::digits()?;
                 ui.set_rc_digits(s.as_str().into());
                 self.enrollment = Some(Enrollment::Digits(s, deadline));
-                ui.set_rc_status("请把数字码输入电脑，开启配对后再点击下方按钮".into());
+                ui.set_rc_status("请把数字码输入主机，开启配对后再点击下方按钮".into());
             }
-            "scan" if !ui.get_rc_host() && !ui.get_rc_can_host() => {
+            "scan" if !ui.get_rc_host() && !ui.get_desktop() => {
                 self.enrollment = Some(Enrollment::Scan(Scanner::open()?, deadline));
-                ui.set_rc_status("请扫描电脑上的配对二维码".into());
+                ui.set_rc_status("请扫描主机上的配对二维码".into());
             }
             _ => bail!("配对方式无效"),
         }

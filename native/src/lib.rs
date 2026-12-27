@@ -26,12 +26,36 @@ pub fn time_label(t: i64) -> String {
 }
 slint::include_modules!();
 
+// android-activity 0.6 registers the Application (not the Activity) with
+// ndk-context. All UI actions belong to the current android_main invocation.
+#[cfg(target_os = "android")]
+thread_local! {
+    static ACTIVITY: std::cell::RefCell<Option<jni::objects::GlobalRef>> = const { std::cell::RefCell::new(None) };
+}
+#[cfg(target_os = "android")]
+fn activity() -> anyhow::Result<jni::objects::GlobalRef> {
+    ACTIVITY
+        .with_borrow(Clone::clone)
+        .ok_or_else(|| anyhow::anyhow!("当前 Android 页面不可用"))
+}
+#[cfg(target_os = "android")]
+fn bind_activity(app: &slint::android::AndroidApp) -> jni::errors::Result<()> {
+    // app owns the borrowed global handle. Keep a separate reference only for
+    // the lifetime of this event loop, never across activity recreation.
+    let vm = unsafe { jni::JavaVM::from_raw(ndk_context::android_context().vm().cast()) }?;
+    let env = vm.attach_current_thread()?;
+    let borrowed = unsafe { jni::objects::JObject::from_raw(app.activity_as_ptr().cast()) };
+    ACTIVITY.set(Some(env.new_global_ref(&borrowed)?));
+    Ok(())
+}
 #[cfg(target_os = "android")]
 #[no_mangle]
 fn android_main(app: slint::android::AndroidApp) {
     let dir = app.internal_data_path();
+    bind_activity(&app).expect("Android UI activity");
     slint::android::init(app).expect("Android platform");
     run(dir).expect("UI");
+    ACTIVITY.set(None);
 }
 
 pub fn run(dir: Option<std::path::PathBuf>) -> Result<(), slint::PlatformError> {
@@ -96,6 +120,10 @@ pub fn run(dir: Option<std::path::PathBuf>) -> Result<(), slint::PlatformError> 
                 #[cfg(all(target_os = "ios", target_abi = "sim"))]
                 if let Some(probe) = &duo {
                     probe.sample(&w).expect("write Duo test frame");
+                }
+                #[cfg(target_os = "android")]
+                if remote::scanner::take_back() {
+                    w.invoke_navigate_back();
                 }
                 let mut d = state.borrow_mut();
                 if let Err(e) = d.pump(&w) {

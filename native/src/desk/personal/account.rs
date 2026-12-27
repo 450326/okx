@@ -172,7 +172,14 @@ impl Image {
                 && self.book.history.iter().all(|r| market(&r.market)
                     && r.note.len() <= 4096
                     && bounded(r.balance)
-                    && bounded(r.change)),
+                    && bounded(r.change)
+                    && r.receipt.as_ref().is_none_or(|v| v.order.id == r.id
+                        && v.order.market == r.market
+                        && order_valid(&v.order)
+                        && v.price.is_none_or(valid)
+                        && v.entry.is_none_or(valid)
+                        && bounded(v.fee)
+                        && bounded(v.margin))),
             "同步账本校验失败"
         );
         Ok(())

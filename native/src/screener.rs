@@ -17,8 +17,8 @@ impl View {
     pub fn valid(self, source: usize) -> bool {
         (0..=4).contains(&self.sort)
             && match source {
-                0 => (0..=3).contains(&self.group),
-                1..=3 => (0..=1).contains(&self.group),
+                0 | 1 => (0..=3).contains(&self.group),
+                2..=3 => (0..=1).contains(&self.group),
                 _ => self == Self::default(),
             }
     }
@@ -29,7 +29,7 @@ impl View {
                 .label
                 .split_once('/')
                 .is_some_and(|(base, _)| content.majors.iter().any(|s| s == base)),
-            2 | 3 => t.source == 0 && classes.get(t.symbol()) == Some(&(self.group == 3)),
+            2 | 3 => t.source <= 1 && classes.get(t.symbol()) == Some(&(self.group == 3)),
             _ => false,
         }
     }
@@ -63,6 +63,17 @@ impl View {
                     && (query.is_empty()
                         || t.label.to_lowercase().contains(&query)
                         || t.symbol().to_lowercase().contains(&query)
+                        || (t.source == 1
+                            && classes.get(t.symbol()) == Some(&true)
+                            && t.symbol()
+                                .strip_suffix("-USDT")
+                                .and_then(|v| v.strip_prefix('X'))
+                                .is_some_and(|symbol| {
+                                    format!("{symbol}x").to_lowercase() == query
+                                        || content.aliases.get(symbol).is_some_and(|names| {
+                                            names.iter().any(|s| s.to_lowercase().contains(&query))
+                                        })
+                                }))
                         || (t.source != 4
                             && t.label
                                 .split_once('/')
@@ -135,7 +146,8 @@ mod tests {
         assert!(v
             .rows(&ticks, &classes, &stars, true, "btc", &data)
             .is_empty());
-        assert!(!v.valid(1));
+        assert!(v.valid(1));
+        assert!(!v.valid(2));
         assert!(v
             .rows(&ticks, &HashMap::new(), &stars, false, "", &data)
             .is_empty());
@@ -168,5 +180,33 @@ mod tests {
         )
         .unwrap();
         assert_eq!(old.units, None);
+    }
+}
+
+#[test]
+fn spot_tokenized_list_uses_exchange_metadata_and_supports_on_chain_names() {
+    let data = serde_json::json!([
+        {"instId":"XAAPL-USDT","baseCcy":"XAAPL","quoteCcy":"USDT","state":"live","instType":"SPOT","instCategory":"3"},
+        {"instId":"XRP-USDT","baseCcy":"XRP","quoteCcy":"USDT","state":"live","instType":"SPOT","instCategory":"1"}
+    ]);
+    let catalog = crate::market::spot_catalog(data.as_array().unwrap());
+    let ticks = ["XAAPL", "XRP", "XUNKNOWN"].map(|name| Tick {
+        key: format!("1:{name}-USDT"),
+        source: 1,
+        label: format!("{name}/USDT"),
+        price: 100.into(),
+        volume: 20.,
+        units: None,
+        change: 0.,
+    });
+    let view = View {
+        group: 3,
+        ..View::default()
+    };
+    for q in ["", "aapl", "AAPLx", "XAAPL"] {
+        let data = Catalog::bundled();
+        let r = view.rows(&ticks, &catalog.classes, &HashSet::new(), false, q, &data);
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].symbol(), "XAAPL-USDT");
     }
 }
