@@ -673,3 +673,7 @@ iPhone Duo 全屏包验证完成
 - native/src/chain/portfolio.rs、networks.rs、networks/balances.rs、desk/addresses.rs、desk/funds.rs 与 desk.rs 为资产页加入实盘、应用、外部和多链观察钱包汇总，支持 23 个主网的地址校验和收款码。按网络与账户去重，模拟资金隔离，缺失余额与缺价标为部分估值。Zcash 屏蔽及统一地址只收款，门罗桌面端可选本机只读查询，均不向公共节点发送隐私地址。
 - native/ui/app.slint、chain.slint、wallet.slint、messages.tsv、字体子集和 README.md、docs/onchain.md、docs/windows-parity.md 更新入口、多语言、操作说明和限制。核对 320、390、951 和 1366 宽度渲染，Duo 资金明细双栏，移动小屏单栏。
 - node scripts/native-version.cjs check、4 项版本测试、cargo fmt --check、严格 Clippy、85 项离线测试通过。只读联网测试确认 BTC、TRON、TON、ZEC 透明地址、Ethereum 和 BNB 链样例余额，Solana 钱包、行情与未签名构建已通过。无真实账户密钥、真实授权、主网广播或交易所实盘委托。门罗本机钱包接入、其他网络实账和真机切换待验证。
+2026.12.27
+- 客户端 14be1c7 完成 2.4.0 四端验证。Windows 安装包与便携版校验和独立数据目录启动通过。GitHub Actions 52071296302 的 Linux、Android ARM64 / ARMv7、iOS 四项作业成功。两个 APK 的本地签名与 2.3.0 相同，IPA 保留 iOS 15 起的自签方式和钱包回跳。六份安装文件与 SHA256SUMS.txt 已复核并存入 native/output/agent-2.4.0。未创建 Release 或切换客户端更新源。
+- 链上 4 项只读联网测试全部通过，另核对 15 个 EVM 网络的链编号和主币查询、预置稳定币合约及 Litecoin、Dogecoin 样例余额。查询使用公开测试地址，未连接个人钱包或广播交易。门罗本机 RPC 仅验证样例响应和地址匹配。
+- 复核 Pro Max 启动和 Duo 模拟器 7 份开合记录，466×678 外屏、951×669 内屏及半折切换保持同一进程，行情搜索和交易草稿保留。资金与钱包页面完成独立的尺寸渲染，未在真机做钱包授权、到账和开合交易验证。
