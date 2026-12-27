@@ -871,13 +871,16 @@ pub(super) fn exercise(desk: &mut super::Desk, ui: &MainWindow, snap: &impl Fn(&
     ui.set_watch_address("not an address".into());
     desk.action(ui, "watch-save", "").unwrap();
     assert_eq!(ui.get_watch_page(), 3);
-    assert!(desk.addresses.entries.is_empty());
+    assert!(desk.addresses.entries().is_empty());
     snap("network-add");
     let address = "0xde709f2102306220921060314715629080e2fb77";
     ui.set_watch_address(address.into());
     desk.action(ui, "watch-save", "").unwrap();
     assert!(ui.get_watch_page() == 4 && ui.get_watch_can_open());
-    assert_eq!(super::addresses::Panel::init(&desk.store).entries.len(), 1);
+    assert_eq!(
+        super::addresses::Panel::init(&desk.store).entries().len(),
+        1
+    );
     snap("network-receive");
     ui.window().set_size(LogicalSize::new(320., 568.));
     snap("network-receive");
@@ -891,16 +894,138 @@ pub(super) fn exercise(desk: &mut super::Desk, ui: &MainWindow, snap: &impl Fn(&
     desk.action(ui, "watch-choose", "bsc").unwrap();
     ui.set_watch_address(address.into());
     desk.action(ui, "watch-save", "").unwrap();
-    assert_eq!(desk.addresses.entries.len(), 2);
+    assert_eq!(desk.addresses.entries().len(), 2);
     desk.action(ui, "watch-back", "").unwrap();
     snap("network-view");
     for count in [1, 0] {
         desk.action(ui, "watch-view", "0").unwrap();
         desk.action(ui, "watch-remove", "").unwrap();
-        assert_eq!(desk.addresses.entries.len(), count + 1);
+        assert_eq!(desk.addresses.entries().len(), count + 1);
         desk.action(ui, "watch-confirm", "").unwrap();
-        assert_eq!(desk.addresses.entries.len(), count);
+        assert_eq!(desk.addresses.entries().len(), count);
     }
+    assert!(!ui.get_show_test() && !ui.get_home_all());
+    desk.action(ui, "watch-environment", "test").unwrap();
+    assert!(ui.get_watch_test());
+    desk.action(ui, "watch-add", "").unwrap();
+    assert_eq!(
+        ui.get_watch_rows().row_count(),
+        crate::chain::networks::TESTNETS.len()
+    );
+    snap("testnet-list");
+    desk.action(ui, "watch-choose", "eth").unwrap();
+    assert!(ui.get_watch_page() == 2 && !ui.get_watch_note().is_empty());
+    desk.action(ui, "watch-choose", "sepolia").unwrap();
+    ui.set_watch_address(address.into());
+    ui.set_watch_contract("0x0000000000000000000000000000000000001234".into());
+    ui.global::<crate::Editing>()
+        .invoke_number("watch-price".into(), "".into());
+    for k in ["2", ".", "5", "done"] {
+        ui.invoke_pad_key(k.into());
+    }
+    assert_eq!(ui.get_watch_price(), "2.5");
+    snap("testnet-add");
+    desk.action(ui, "watch-save", "").unwrap();
+    assert_eq!(ui.get_watch_page(), 4);
+    assert!(ui.get_watch_can_open() && ui.get_watch_test());
+    snap("testnet-receive");
+    ui.set_watch_price("0".into());
+    desk.action(ui, "watch-set-price", "").unwrap();
+    assert!(!ui.get_watch_note().is_empty());
+    ui.set_watch_price("0.25".into());
+    desk.action(ui, "watch-set-price", "").unwrap();
+    let loaded = super::addresses::Panel::init(&desk.store);
+    assert!(loaded.visible(false).is_empty());
+    assert_eq!(
+        loaded.visible(true)[0].test_price,
+        Some(super::D::new(25, 2))
+    );
+    desk.action(ui, "watch-back", "").unwrap();
+    desk.action(ui, "watch-back", "").unwrap();
+    desk.action(ui, "funds-back", "").unwrap();
+    let available = ui.get_available();
+    let equity = desk.book.equity();
+    desk.action(ui, "page", "4").unwrap();
+    desk.action(ui, "show-test", "").unwrap();
+    desk.action(ui, "home-all", "").unwrap();
+    assert_eq!(
+        desk.store.get::<bool>("home-all-assets").unwrap(),
+        Some(true)
+    );
+    assert_eq!(
+        desk.store.get::<bool>("show-test-balances").unwrap(),
+        Some(true)
+    );
+    for (w, h) in [
+        (320., 568.),
+        (390., 844.),
+        (466., 678.),
+        (951., 669.),
+        (1366., 768.),
+    ] {
+        ui.set_desktop(w > 1000.);
+        ui.set_light(w < 900.);
+        ui.window().set_size(LogicalSize::new(w, h));
+        snap("asset-settings");
+    }
+    desk.action(ui, "page", "0").unwrap();
+    desk.funds.test_example(ui);
+    desk.render(ui);
+    assert_eq!(ui.get_test_total(), "120.00");
+    assert_eq!(ui.get_funds_total(), "280.00");
+    assert_eq!(
+        ui.get_home_total().as_str(),
+        format!("{:.2}", equity + super::D::from(400))
+    );
+    assert_eq!(ui.get_available(), available);
+    assert_eq!(desk.book.equity(), equity);
+    for (w, h) in [
+        (320., 568.),
+        (390., 844.),
+        (466., 678.),
+        (951., 669.),
+        (1366., 768.),
+    ] {
+        ui.set_desktop(w > 1000.);
+        ui.set_light(w < 900.);
+        ui.window().set_size(LogicalSize::new(w, h));
+        snap("assets-home");
+        desk.action(ui, "funds-open", "").unwrap();
+        snap("assets-full");
+        desk.action(ui, "funds-back", "").unwrap();
+    }
+    desk.action(ui, "page", "4").unwrap();
+    desk.action(ui, "home-all", "").unwrap();
+    desk.action(ui, "page", "0").unwrap();
+    assert!(!ui.get_home_all() && ui.get_show_test());
+    assert_eq!(ui.get_test_total(), "120.00");
+    assert_eq!(ui.get_available(), available);
+    desk.action(ui, "page", "4").unwrap();
+    desk.action(ui, "home-all", "").unwrap();
+    desk.action(ui, "show-test", "").unwrap();
+    assert_eq!(ui.get_test_total(), "—");
+    assert!(ui.get_funds_rows().row_count() == 0);
+    assert_eq!(desk.addresses.visible(true).len(), 1);
+    desk.action(ui, "page", "0").unwrap();
+    assert!(ui.get_home_all() && !ui.get_show_test());
+    desk.funds.example(ui);
+    desk.render(ui);
+    assert_eq!(
+        ui.get_home_total().as_str(),
+        format!("{:.2}", equity + super::D::new(16045, 2))
+    );
+    assert_eq!(ui.get_available(), available);
+    desk.action(ui, "page", "4").unwrap();
+    desk.action(ui, "home-all", "").unwrap();
+    desk.action(ui, "page", "3").unwrap();
+    desk.action(ui, "funds-open", "").unwrap();
+    desk.action(ui, "watch-open", "").unwrap();
+    assert!(!ui.get_watch_test() && ui.get_watch_rows().row_count() == 0);
+    desk.action(ui, "watch-environment", "test").unwrap();
+    desk.action(ui, "watch-view", "0").unwrap();
+    desk.action(ui, "watch-remove", "").unwrap();
+    desk.action(ui, "watch-confirm", "").unwrap();
+    assert!(desk.addresses.visible(true).is_empty());
     desk.action(ui, "watch-back", "").unwrap();
     assert_eq!(ui.get_watch_page(), 0);
     ui.set_desktop(true);

@@ -1,32 +1,41 @@
 use super::{model, MainWindow, Row, Store};
-use crate::chain::networks::{network_by_id, Entry, Network, NETWORKS};
+use crate::chain::networks::{network_by_id, Entry, Network, NETWORKS, TESTNETS};
 use anyhow::{bail, ensure, Context, Result};
 
 const KEY: &str = "watch-addresses-v1";
+const TEST_KEY: &str = "watch-test-addresses-v1";
 const LIMIT: usize = 32;
 
 #[derive(Default)]
-pub(super) struct Panel {
-    pub(super) entries: Vec<Entry>,
+struct Book {
+    entries: Vec<Entry>,
     blocked: bool,
     previous: Option<String>,
+}
+#[derive(Default)]
+pub(super) struct Panel {
+    main: Book,
+    tests: Book,
+    testing: bool,
+    lookup: super::chain::Job<crate::chain::portfolio::Summary>,
     choice: Option<&'static Network>,
     selected: Option<usize>,
 }
-impl Panel {
-    pub(super) fn init(store: &Store) -> Self {
-        Self::load(store).unwrap_or_else(|_| Self {
+impl Book {
+    fn init(store: &Store, key: &str) -> Self {
+        Self::load(store, key).unwrap_or_else(|_| Self {
             blocked: true,
             ..Default::default()
         })
     }
-    fn load(store: &Store) -> Result<Self> {
-        let data = store.get::<Vec<Entry>>(KEY)?;
+    fn load(store: &Store, key: &str) -> Result<Self> {
+        let data = store.get::<Vec<Entry>>(key)?;
         let previous = data.as_ref().map(serde_json::to_string).transpose()?;
         let entries = data.unwrap_or_default();
         ensure!(entries.len() <= LIMIT, "地址过多");
         for (i, entry) in entries.iter().enumerate() {
             entry.check()?;
+            ensure!(entry.is_test() == (key == TEST_KEY), "请确认网络");
             ensure!(!entries[..i].iter().any(|a| a.same(entry)), "地址重复");
         }
         Ok(Self {
@@ -35,17 +44,72 @@ impl Panel {
             ..Default::default()
         })
     }
-    fn save(&mut self, store: &Store, entries: Vec<Entry>) -> Result<()> {
+    fn save(&mut self, store: &Store, key: &str, entries: Vec<Entry>) -> Result<()> {
         ensure!(!self.blocked, "地址列表无法读取，请保留本机数据");
         let next = serde_json::to_string(&entries)?;
         store
-            .compare_set(KEY, self.previous.as_deref(), &next)
+            .compare_set(key, self.previous.as_deref(), &next)
             .context("地址列表已变化，请重新打开")?;
         self.entries = entries;
         self.previous = Some(next);
         Ok(())
     }
+}
+impl Panel {
+    pub(super) fn init(store: &Store) -> Self {
+        Self {
+            main: Book::init(store, KEY),
+            tests: Book::init(store, TEST_KEY),
+            ..Default::default()
+        }
+    }
+    fn current(&self) -> &Book {
+        if self.testing {
+            &self.tests
+        } else {
+            &self.main
+        }
+    }
+    pub(super) fn entries(&self) -> &[Entry] {
+        &self.current().entries
+    }
+    pub(super) fn visible(&self, show_test: bool) -> Vec<Entry> {
+        let mut entries = self.main.entries.clone();
+        if show_test {
+            entries.extend_from_slice(&self.tests.entries)
+        }
+        entries
+    }
+    fn save(&mut self, store: &Store, entries: Vec<Entry>) -> Result<()> {
+        ensure!(
+            entries.iter().all(|e| e.is_test() == self.testing),
+            "请确认网络"
+        );
+        if self.testing {
+            self.tests.save(store, TEST_KEY, entries)
+        } else {
+            self.main.save(store, KEY, entries)
+        }
+    }
+    pub(super) fn pump(&mut self, ui: &MainWindow) {
+        if let Some(result) = super::chain::poll(&mut self.lookup) {
+            ui.set_watch_busy(false);
+            match result {
+                Ok(s) => {
+                    ui.set_watch_rows(model(super::funds::test_rows(&s)));
+                    if s.partial {
+                        ui.set_watch_note("估值不完整".into());
+                    }
+                }
+                Err(_) => ui.set_watch_note("余额查询失败，请稍后刷新".into()),
+            }
+        }
+    }
     fn page(&mut self, ui: &MainWindow, page: i32) -> Result<()> {
+        self.lookup = None;
+        ui.set_watch_busy(false);
+        ui.set_watch_test(self.testing);
+        ui.set_watch_price("".into());
         ui.set_watch_page(page);
         ui.set_watch_note("".into());
         ui.set_watch_address("".into());
@@ -65,7 +129,7 @@ impl Panel {
                 self.selected = None;
                 self.choice = None;
                 let rows = self
-                    .entries
+                    .entries()
                     .iter()
                     .enumerate()
                     .filter_map(|(i, e)| {
@@ -85,13 +149,13 @@ impl Panel {
                     })
                     .collect();
                 ui.set_watch_rows(model(rows));
-                if self.blocked {
+                if self.current().blocked {
                     ui.set_watch_note("地址列表无法读取，请保留本机数据".into());
                 }
             }
             2 => {
                 ui.set_watch_rows(model(
-                    NETWORKS
+                    (if self.testing { TESTNETS } else { NETWORKS })
                         .iter()
                         .map(|n| Row {
                             key: n.id.into(),
@@ -103,19 +167,19 @@ impl Panel {
                 ));
             }
             3 => {
-                let network = self.choice.context("请选择主网")?;
+                let network = self.choice.context("请确认网络")?;
                 ui.set_watch_name(network.label.into());
                 ui.set_watch_evm(network.evm());
-                ui.set_watch_private(network.id == "xmr");
+                ui.set_watch_private(network.unit == "XMR");
                 ui.set_watch_rpc_available(
-                    network.id == "xmr" && !cfg!(any(target_os = "android", target_os = "ios")),
+                    network.unit == "XMR" && !cfg!(any(target_os = "android", target_os = "ios")),
                 );
                 ui.set_watch_net(network.id.into());
             }
             4 | 5 => {
                 let entry = self
                     .selected
-                    .and_then(|i| self.entries.get(i))
+                    .and_then(|i| self.entries().get(i))
                     .context("请选择地址")?;
                 let network = network_by_id(&entry.net)?;
                 ui.set_watch_name(network.label.into());
@@ -123,9 +187,16 @@ impl Panel {
                 ui.set_watch_private(entry.private());
                 ui.set_watch_address(entry.address.as_str().into());
                 ui.set_watch_contract(entry.contract.as_str().into());
-                ui.set_watch_rpc(entry.local_rpc);
+                ui.set_watch_rpc(entry.local_rpc && entry.queryable());
+                ui.set_watch_price(
+                    entry
+                        .test_price
+                        .map(|p| p.normalize().to_string())
+                        .unwrap_or_default()
+                        .into(),
+                );
                 ui.set_watch_can_open(entry.wallet_link().is_some());
-                ui.set_watch_qr(crate::remote::link::pair::qr(&entry.address)?);
+                ui.set_watch_qr(crate::remote::link::pair::qr(&entry.receive_payload()?)?);
             }
             _ => bail!("请重新打开"),
         }
@@ -143,42 +214,81 @@ impl Panel {
                 *self = Self::init(store);
                 self.page(ui, 1)
             }
+            (1 | 2, "environment") => {
+                ensure!(matches!(arg, "main" | "test"), "请确认网络");
+                self.testing = arg == "test";
+                self.choice = None;
+                self.selected = None;
+                self.page(ui, page)
+            }
             (1, "add") => {
-                ensure!(self.entries.len() < LIMIT, "最多保存 32 个地址");
+                ensure!(self.entries().len() < LIMIT, "最多保存 32 个地址");
                 self.page(ui, 2)
             }
             (2, "choose") => {
-                self.choice = Some(network_by_id(arg)?);
+                let network = network_by_id(arg)?;
+                ensure!(network.test == self.testing, "请确认网络");
+                self.choice = Some(network);
                 self.page(ui, 3)
             }
             (3, "save") => {
-                let network = self.choice.context("请选择主网")?;
-                let e = network.validate(
+                let network = self.choice.context("请确认网络")?;
+                let mut e = network.validate(
                     &ui.get_watch_address(),
                     &ui.get_watch_contract(),
                     ui.get_watch_rpc() && ui.get_watch_rpc_available(),
                 )?;
+                if !e.contract.is_empty() {
+                    e.set_test_price(parse_price(ui)?)?;
+                }
                 ensure!(
-                    !self.entries.iter().any(|a| a.same(&e)),
+                    !self.entries().iter().any(|a| a.same(&e)),
                     "同一网络的地址已添加"
                 );
-                ensure!(self.entries.len() < LIMIT, "最多保存 32 个地址");
-                let mut next = self.entries.clone();
+                ensure!(self.entries().len() < LIMIT, "最多保存 32 个地址");
+                let mut next = self.entries().to_vec();
                 next.push(e);
                 self.save(store, next)?;
-                self.selected = Some(self.entries.len() - 1);
+                self.selected = Some(self.entries().len() - 1);
                 self.page(ui, 4)
             }
             (1, "view") => {
                 let i = arg.parse::<usize>()?;
-                ensure!(i < self.entries.len(), "请选择地址");
+                ensure!(i < self.entries().len(), "请选择地址");
                 self.selected = Some(i);
                 self.page(ui, 4)
+            }
+            (4, "set-price") if self.testing => {
+                let i = self.selected.context("请选择地址")?;
+                let mut next = self.entries().to_vec();
+                let e = next.get_mut(i).context("请选择地址")?;
+                ensure!(!e.contract.is_empty(), "请确认网络");
+                e.set_test_price(parse_price(ui)?)?;
+                self.save(store, next)?;
+                self.page(ui, 4)?;
+                ui.set_watch_note("参考价已保存".into());
+                Ok(())
+            }
+            (4, "lookup") if self.testing && self.lookup.is_none() => {
+                let e = self
+                    .selected
+                    .and_then(|i| self.entries().get(i))
+                    .context("请选择地址")?
+                    .clone();
+                ensure!(e.queryable(), "仅限收款");
+                ui.set_watch_rows(model(vec![]));
+                ui.set_watch_note("".into());
+                ui.set_watch_busy(true);
+                self.lookup = super::chain::job(move || {
+                    use crate::chain::networks;
+                    networks::fetch_test(&e, &networks::prices())
+                });
+                Ok(())
             }
             (4, "open-wallet") => {
                 let link = self
                     .selected
-                    .and_then(|i| self.entries.get(i))
+                    .and_then(|i| self.entries().get(i))
                     .and_then(Entry::wallet_link)
                     .context("请在对应钱包中操作")?;
                 crate::news::open_link(&link)?;
@@ -188,8 +298,8 @@ impl Panel {
             (4, "remove") => self.page(ui, 5),
             (5, "confirm") => {
                 let i = self.selected.context("请选择地址")?;
-                ensure!(i < self.entries.len(), "请选择地址");
-                let mut next = self.entries.clone();
+                ensure!(i < self.entries().len(), "请选择地址");
+                let mut next = self.entries().to_vec();
                 next.remove(i);
                 self.save(store, next)?;
                 self.page(ui, 1)
@@ -206,4 +316,19 @@ impl Panel {
             _ => bail!("请重新打开"),
         }
     }
+}
+
+fn parse_price(ui: &MainWindow) -> Result<Option<super::D>> {
+    let input = ui.get_watch_price();
+    let text = input.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    ensure!(
+        text.len() <= 30 && text.bytes().all(|b| b.is_ascii_digit() || b == b'.'),
+        "请为自定义测试代币填写正数参考价"
+    );
+    Ok(Some(
+        super::D::from_str_exact(text).context("请为自定义测试代币填写正数参考价")?,
+    ))
 }

@@ -44,6 +44,7 @@ pub fn setup(ui: &MainWindow) {
         match key.as_str() {
             "done" => match field.as_str() {
                 "chain-amount" => ui.set_chain_amount(value.into()),
+                "watch-price" => ui.set_watch_price(value.into()),
                 "quantity" => ui.set_quantity(value.into()),
                 "gear" => ui.set_gear(value.into()),
                 "tp" => ui.set_tp(value.into()),

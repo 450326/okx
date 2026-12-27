@@ -3,5 +3,6 @@
   { "version": "2.1.0", "change": "normal", "target": "both" },
   { "version": "2.2.0", "change": "normal", "target": "app" },
   { "version": "2.3.0", "change": "normal", "target": "app" },
-  { "version": "2.4.0", "change": "normal", "target": "app" }
+  { "version": "2.4.0", "change": "normal", "target": "app" },
+  { "version": "2.4.1", "change": "small", "target": "app" }
 ]

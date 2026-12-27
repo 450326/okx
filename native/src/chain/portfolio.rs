@@ -20,6 +20,7 @@ pub struct Holding {
     pub name: String,
     pub quantity: String,
     pub usd: Option<D>,
+    pub unit_price: Option<D>,
     pub id: String,
 }
 
@@ -45,6 +46,7 @@ fn exchange(v: &Value) -> Result<Summary> {
                 name: name.into(),
                 quantity: String::new(),
                 usd: Some(usd),
+                unit_price: None,
                 id: String::new(),
             });
         }
@@ -59,6 +61,58 @@ fn exchange(v: &Value) -> Result<Summary> {
 pub fn okx(session: &Session) -> Result<Summary> {
     ensure!(session.mode == 3, "仅汇总 OKX 实盘");
     exchange(&session.call("/api/v5/asset/asset-valuation?ccy=USD", None)?[0])
+}
+
+pub(super) struct TestWallet {
+    pub balances: BTreeMap<String, D>,
+    pub partial: bool,
+}
+pub(super) fn test_wallet(net: &str, owner: &str) -> Result<TestWallet> {
+    let (url, genesis) = match net {
+        "sol-dev" => (
+            "https://api.devnet.solana.com",
+            "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+        ),
+        "sol-test" => (
+            "https://api.testnet.solana.com",
+            "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY",
+        ),
+        _ => anyhow::bail!("不支持的网络"),
+    };
+    let agent = super::agent();
+    let call = |method: &str, params: Value| -> Result<Value> {
+        ensure!(
+            matches!(
+                method,
+                "getGenesisHash" | "getBalance" | "getTokenAccountsByOwner"
+            ),
+            "仅允许只读查询"
+        );
+        let v = super::read_json(
+            agent.post(url),
+            Some(&json!({"jsonrpc":"2.0","id":1,"method":method,"params":params})),
+        )?;
+        ensure!(
+            v["id"] == 1 && v["error"].is_null() && !v["result"].is_null(),
+            "Solana 查询失败"
+        );
+        Ok(v["result"].clone())
+    };
+    ensure!(
+        call("getGenesisHash", json!([]))? == genesis,
+        "网络编号不匹配"
+    );
+    // An empty key cannot collide with an SPL mint, including wrapped SOL.
+    let wallet = Wallet::load_from(owner, "", call);
+    ensure!(wallet.read, "Solana 查询失败");
+    Ok(TestWallet {
+        partial: wallet.partial,
+        balances: wallet
+            .mints
+            .into_iter()
+            .map(|(k, v)| (k, v.display))
+            .collect(),
+    })
 }
 
 #[derive(Default)]
@@ -111,6 +165,13 @@ impl Wallet {
         Ok(())
     }
     fn load(owner: &str) -> Self {
+        Self::load_from(owner, SOL, rpc)
+    }
+    fn load_from(
+        owner: &str,
+        native_key: &str,
+        rpc: impl Fn(&str, Value) -> Result<Value>,
+    ) -> Self {
         let mut w = Self::default();
         if key(owner).is_err() {
             w.partial = true;
@@ -122,7 +183,7 @@ impl Wallet {
         {
             w.read = true;
             w.mints.insert(
-                SOL.into(),
+                native_key.into(),
                 Units {
                     dp: 9,
                     raw: sol,
@@ -179,6 +240,7 @@ impl Wallet {
                 name: known.unwrap_or_else(|| "未验证代币".into()),
                 quantity: u.display.normalize().to_string(),
                 usd: value,
+                unit_price: price,
                 id: mint,
             });
         }

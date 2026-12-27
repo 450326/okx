@@ -191,6 +191,8 @@ impl Desk {
         ui.set_sources(strings(SOURCES));
         ui.set_times(strings(BARS));
         ui.set_light(store.get("light")?.unwrap_or(false));
+        ui.set_show_test(store.get::<bool>("show-test-balances")?.unwrap_or(false));
+        ui.set_home_all(store.get::<bool>("home-all-assets")?.unwrap_or(false));
         ui.set_host(store.get::<String>("server")?.unwrap_or_default().into());
         ui.set_currency(store.get::<i32>("quote")?.unwrap_or(0).clamp(0, 2));
         let fx = store.get::<(D, i64)>("usd-cny")?.filter(|(rate, ts)| {
@@ -667,7 +669,7 @@ impl Desk {
                     ui,
                     self.chain.owners(),
                     self.session.as_ref(),
-                    &self.addresses.entries,
+                    &self.addresses,
                 );
                 self.note(ui, "已连接账户");
             }
@@ -731,6 +733,7 @@ impl Desk {
     }
     pub fn pump(&mut self, ui: &MainWindow) -> Result<()> {
         self.chain.pump(ui, &self.store);
+        self.addresses.pump(ui);
         if std::mem::take(&mut self.chain.settled) {
             self.funds.invalidate();
         }
@@ -738,8 +741,9 @@ impl Desk {
             ui,
             self.chain.owners(),
             self.session.as_ref(),
-            &self.addresses.entries,
+            &self.addresses,
         );
+        self.render_overview(ui);
         let allow_check = self.prompt.is_none() && !self.personal.updating_blocked();
         let presets_changed = self.updater.pump(ui, &self.store, allow_check);
         self.personal_pump(ui);
@@ -1162,6 +1166,7 @@ impl Desk {
         ui.set_unit(unit.into());
         ui.set_rate_hint(hint.into());
         ui.set_equity(display(a.equity));
+        self.render_overview(ui);
         ui.set_card_free(display(a.available));
         ui.set_available(fmt(a.available, 4).into());
         if page == 1 {
@@ -1640,13 +1645,16 @@ impl Desk {
             bail!("请先完成或取消确认")
         }
         if let Some(op) = action.strip_prefix("watch-") {
-            ensure!(ui.get_funds_open() && ui.get_page() == 3, "请打开资金页");
+            ensure!(
+                ui.get_funds_open() && matches!(ui.get_page(), 0 | 3),
+                "请打开资金页"
+            );
             self.addresses.action(ui, &self.store, op, arg);
             self.funds.pump(
                 ui,
                 self.chain.owners(),
                 self.session.as_ref(),
-                &self.addresses.entries,
+                &self.addresses,
             );
             return Ok(());
         }
@@ -1656,12 +1664,12 @@ impl Desk {
                 ui,
                 self.chain.owners(),
                 self.session.as_ref(),
-                &self.addresses.entries,
+                &self.addresses,
             );
             return Ok(());
         }
         if let Some(op) = action.strip_prefix("funds-") {
-            ensure!(ui.get_page() == 3, "请打开资金页");
+            ensure!(matches!(ui.get_page(), 0 | 3), "请打开资金页");
             match op {
                 "open" => {
                     ui.set_funds_open(true);
@@ -1680,7 +1688,7 @@ impl Desk {
                 ui,
                 self.chain.owners(),
                 self.session.as_ref(),
-                &self.addresses.entries,
+                &self.addresses,
             );
             return Ok(());
         }
@@ -1788,6 +1796,19 @@ impl Desk {
                 }
                 ui.set_quantity("".into());
             }
+            "show-test" | "home-all" => {
+                ensure!(ui.get_page() == 4, "请先打开设置");
+                if action == "show-test" {
+                    let value = !ui.get_show_test();
+                    self.store.set("show-test-balances", &value)?;
+                    ui.set_show_test(value);
+                    self.clear_funds(ui);
+                } else {
+                    let value = !ui.get_home_all();
+                    self.store.set("home-all-assets", &value)?;
+                    ui.set_home_all(value);
+                }
+            }
             "currency" => {
                 let index = arg.parse::<i32>()?;
                 ensure!((0..=2).contains(&index), "未知操作");
@@ -1845,12 +1866,12 @@ impl Desk {
                     self.close_center(ui);
                 }
                 ui.set_page(arg.parse()?);
-                if ui.get_page() == 3 {
+                if matches!(ui.get_page(), 0 | 3) {
                     self.funds.pump(
                         ui,
                         self.chain.owners(),
                         self.session.as_ref(),
-                        &self.addresses.entries,
+                        &self.addresses,
                     );
                 }
                 ui.set_news_open(false);
@@ -2324,12 +2345,7 @@ impl Desk {
         self.close_center(ui);
         self.clear_remote_curve();
         self.session = None;
-        self.funds = Default::default();
-        ui.set_funds_total("—".into());
-        ui.set_funds_rows(model(vec![]));
-        ui.set_funds_partial(false);
-        ui.set_funds_busy(false);
-        ui.set_funds_stamp("".into());
+        self.clear_funds(ui);
         self.account = Account::default();
         self.account_at = None;
         Self::clear_order(ui);

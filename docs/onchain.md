@@ -13,15 +13,15 @@
 
 ## 资金汇总
 
-打开「资产」，点「实盘与钱包合计 · USD」旁的「明细」。手机单栏滚动查看，宽屏左侧显示合计与钱包操作，右侧显示来源和各项余额。进入资产页后自动读取，停留时约每分钟刷新，也可手动刷新。
+打开「资产」，点「实盘与钱包合计 · USD」旁的「明细」。手机单栏滚动查看，宽屏左侧显示合计与钱包操作，右侧显示来源和各项余额。进入资产页后自动读取，停留时约每分钟刷新，也可手动刷新。开启首页汇总后，行情首页也会刷新。
 
-- **OKX 实盘** 读取当前连接账户的 [OKX 全账户估值](https://www.okx.com/docs-v5/en/#funding-account-rest-api-get-asset-valuation)。只计入一次美元总额。下方的资金、交易、赚币等账户是该总额的组成项，资产页原交易余额不再相加。未连接实盘时，模拟资产仍单独展示。
+- **OKX 实盘** 读取当前连接账户的 [OKX 全账户估值](https://www.okx.com/docs-v5/en/#funding-account-rest-api-get-asset-valuation)。只计入一次美元总额。下方的资金、交易、赚币等账户是该总额的组成项，资产页原交易余额不再相加。模拟资金不会计入「实盘与钱包合计」。
 - **外部钱包和应用钱包** 以 Solana 公开地址去重。同一地址可同时出现在两行，合计只包含一份。通过 [Solana RPC](https://solana.com/docs/rpc/http/gettokenaccountsbyowner) 读取原生 SOL、SPL 和 Token-2022 账户，同一合约的余额合并。节点会收到公开地址，Jupiter 会收到待估价的代币合约。
 - **部分估值** 表示有余额或价格未取得。无法估价的余额尽量显示数量，美元栏用「—」。SOL、USDC 和可核验的代币按获取的美元价估值，每次最多查询 200 种合约。未连接、无法读取、查到零余额分别显示。汇总仅供查看，不转移资产，不提高任何账户的可下单额度。
 
 ## 多链钱包
 
-在「资产 → 明细 → 多链钱包 · 添加地址与收款」选择「添加观察地址」，先选主网，再填入自己钱包的收款地址。地址保存在本机，最多 32 条。点地址可查看和复制收款地址、显示二维码或从本机移除。转入前在原钱包逐位核对地址和网络，二维码只含地址。系统无法证明地址的所有权。**不要输入私钥、助记词或查看密钥。**
+在「资产 → 明细 → 多链钱包 · 添加地址与收款」选择主网或测试网，点「添加观察地址」，选择网络，填入自己钱包的收款地址。两套地址簿保存在本机，分别最多 32 条。点地址可查看和复制收款地址、显示二维码或从本机移除。转入前在原钱包逐位核对地址和网络，主网二维码只含地址。系统无法证明地址的所有权。**不要输入私钥、助记词或查看密钥。**
 
 | 主网 | 余额及操作 |
 | --- | --- |
@@ -34,11 +34,33 @@
 | Zcash | t1 和 t3 透明地址可查余额。zs1 屏蔽地址和 u1 统一地址仅生成收款码，不查询、不计入估值 |
 | Monero | 默认只显示收款码。Windows 与 Linux 可选本机钱包只读查询，手机不发送地址查询余额 |
 
-**钱包权限** 观察地址不持有签名权限。可用时「打开 Trust Wallet」仅跳到对应币种，由用户在外部钱包核对账户和执行操作。不会把观察地址、付款金额或密钥放进跳转链接。未装钱包时系统可能打开网页。当前应用内签名和兑换仅支持 Solana 主网，未提供其他网络的应用内签名、跨链桥、代客保管和自动划转。
+**钱包权限** 观察地址不持有签名权限。可用时「打开 Trust Wallet」仅跳到对应币种，由用户在外部钱包核对账户和执行操作。此主网入口不会把观察地址、付款金额或密钥放进跳转链接。未装钱包时系统可能打开网页。当前应用内签名和兑换仅支持 Solana 主网，未提供其他网络的应用内签名、跨链桥、代客保管和自动划转。
 
 **隐私和估值** 添加地址会向对应网络服务发送公开地址。节点包括 PublicNode、Base、BNB Chain、[TronGrid](https://developers.tron.network/reference/get-account-info-by-address)、[Blockstream](https://github.com/Blockstream/esplora/blob/master/API.md)、BlockCypher、[TonAPI](https://docs.tonapi.io/tonapi/rest-api/accounts)、Tatum Zebra 和 Solana。非 Solana 参考价来自 CoinGecko 和 Kraken，价格请求使用固定币种列表，不包含地址。查询失败或没有可信价格时将缺项标为「—」，不按零余额处理。只统计已支持的资产，NFT、质押、未收录代币及跨协议头寸可能未计入。
 
 **门罗本机查询** 启用后只对本机 127.0.0.1 端口 18083 发起 [Monero 钱包 RPC](https://docs.getmonero.org/rpc-library/wallet-rpc/) 的 get_balance，读取账户 0 中与录入地址吻合的分地址余额。没有连接本机钱包、认证失败或未匹配时，余额不会计入。请保持钱包访问控制，不要为接入本应用关闭认证或对外开放端口。仅查看钱包缺少花费信息时余额可能不完整，详见 [Monero 官方说明](https://www.getmonero.org/resources/user-guides/view_only.html)。
+
+## 测试网钱包
+
+2.4.1 起在 **设置 → 权益显示** 下方提供两个独立的本机开关，默认关闭。关闭不会删除地址。
+
+- **首页汇总全部资产** 用「全部资产」展示本地模拟权益、已连接的服务器模拟或 OKX 模拟权益、当前 OKX 实盘全账户估值及主网钱包估值。只读取已连接的远端账户。实盘全账户已含交易权益，同一 Solana 钱包通过多个入口添加只算一次。账户权益按 1 USDT ≈ 1 USD 折算，首页跟随权益显示单位，分项列出 USD。缺价或节点失败会提示部分估值。
+- **显示测试币余额** 在首页和资产页显示测试网参考值，点「明细」核对每个网络、地址、币种、数量、美元参考单价和金额。单独开启只显示测试网分项。两个开关同时开启时，「全部资产」加上测试网参考值。关闭后可在测试网地址的收款页单独点「查询余额与参考价」。
+- **计算范围** 全部资产是跨账户的展示值。主网、测试网和本地账本保持隔离。交易可用余额、浮盈、权益曲线、自动策略及下单限额仍取自原交易账户。测试币没有可按主网价格兑现的保证，参见 [Ethereum 测试网说明](https://ethereum.org/developers/docs/networks/)。
+
+| 网络 | 支持范围 |
+| --- | --- |
+| Ethereum Sepolia、Hoodi、BNB Smart Chain Testnet、opBNB Testnet、Arbitrum / Base / OP / Linea Sepolia、Polygon Amoy、Avalanche Fuji | 先核对链编号，再查主币和已收录的测试 USDC。可选填一个自定义 ERC-20 合约 |
+| [TRON Nile、Shasta](https://developers.tron.network/docs/connect-to-the-tron-network) | TRX 和可选 TRC-20 合约。未激活账户可能暂时查不到 |
+| [Solana Devnet、Testnet](https://solana.com/developers/docs/references/clusters) | 先核对创世区块标识，再查 SOL、SPL 和 Token-2022。可填写一个代币的 mint 以指定参考单价 |
+| Bitcoin Testnet4、Signet | 查已确认余额。两者可使用相同地址格式，按选择的网络分开查询 |
+| [TON Testnet](https://docs.ton.org/foundations/addresses/formats) | 只接受含测试标记的友好地址，查 TON |
+| [Zcash Testnet](https://docs.tatum.io/oa/changelog/zcash-zebrad-rpc-support-added) | 透明地址查余额，屏蔽地址与统一地址仅收款 |
+| Monero Testnet、Stagenet | 校验地址、收款码和复制地址。桌面可选用本机门罗钱包查询匹配的测试地址，移动端仅收款，不向公共节点发送地址 |
+
+测试主币按对应主网美元价估算。测试 USDC 仅匹配 [Circle 公布的测试合约](https://developers.circle.com/stablecoins/usdc-contract-addresses)，覆盖七个 EVM 测试网络及 Solana Devnet。自定义代币可在添加时填写正数美元参考单价，或点地址编辑、保存。清空单价后保存即可取消手动估值。单价只用于该地址下指定网络和合约，缺价时保留数量。价格来自 CoinGecko 或 Kraken。测试网公开地址将发送给相应的节点服务，可能包括 PublicNode、dRPC、官方 RPC、TronGrid、Blockstream、mempool.space、TonAPI 和 Tatum。
+
+EVM 测试网收款码采用 [ERC-681](https://eips.ethereum.org/EIPS/eip-681)，含地址和链编号。点 [MetaMask 转入](https://docs.metamask.com/metamask-connect/evm/guides/metamask-exclusive/use-deeplinks/) 会将这两项传入链接，由外部钱包填写数量并确认。未安装钱包或未配置对应链时，可能转到网页或需手动添加网络。其他测试网使用地址二维码和复制地址，需在外部钱包手动选择相同网络。请逐位核对地址和网络。测试网观察功能不创建私钥、不签名、不广播交易。
 
 ## 选择资金来源
 

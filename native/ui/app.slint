@@ -2,7 +2,7 @@ import { PersonalGuide, PersonalPanel, PersonalInfo } from "personal.slint";
 export { PersonalInfo }
 import { ChainPanel, ChainRow, ChainInfo } from "chain.slint";
 export { ChainRow, ChainInfo }
-import { WalletSheet, FundsPanel, FundsCard, WatchPanel } from "wallet.slint";
+import { WalletSheet, FundsPanel, FundsCard, WatchPanel, AssetOverview, AssetToggle } from "wallet.slint";
 import { ScrollView, ListView } from "std-widgets.slint";
 
 import "fonts/TradeSans-Regular.ttf";
@@ -131,6 +131,16 @@ export component MainWindow inherits Window {
     in property <string> license;
     callback pad-key(string);
     public function finish-edit() { Editing.finish(); }
+    in-out property <bool> home-all;
+    in-out property <bool> show-test;
+    in-out property <string> home-total:"—";
+    in-out property <string> home-local;
+    in-out property <string> home-remote;
+    in-out property <string> test-total:"—";
+    in-out property <bool> test-partial;
+    in-out property <bool> watch-test;
+    in-out property <bool> watch-busy;
+    in-out property <string> watch-price;
     in-out property <int> watch-page;
     in-out property <string> watch-note;
     in-out property <string> watch-address;
@@ -533,7 +543,15 @@ export component MainWindow inherits Window {
                                 hit=>{root.show-sort=true;}
                             }
                         }
-                        if !root.desktop && ((root.page==0 && pane.height > 550px) || root.page==3): Balance {
+                        if root.home-all && (root.page==0 || root.page==3): AssetOverview {
+                            total:root.home-total;unit:root.unit;real:root.funds-total;
+                            local-value:root.home-local;remote-value:root.home-remote;
+                            tests:root.show-test ? root.test-total : "";
+                            partial:root.funds-partial || (root.show-test && root.test-partial); busy:root.funds-busy;
+                            compact:pane.height<740px || root.page==3;
+                            open=>{root.action("funds-open","");}
+                        }
+                        if !root.desktop && ((root.page==0 && !root.home-all && pane.height > 550px) || root.page==3): Balance {
                             title:root.page!=3 ? "资产估值" : root.mode==3 ? "交易账户" : "模拟资产";
                             compact:pane.height < 740px; unit:root.unit; equity:root.equity;
                             available:root.card-free; pnl:root.pnl; positive:root.profit;
@@ -578,7 +596,13 @@ export component MainWindow inherits Window {
                             Field {width:min(pane.width*0.45,400px);hint:"搜索交易对、编号或状态";value<=>root.account-search;}
                         }
                         if root.page==2 && !root.desktop: Field {hint:"搜索交易对、编号或状态";value<=>root.account-search;}
-                        if root.page==3: FundsCard {
+                        if !root.home-all && root.show-test && (root.page==0 || root.page==3):HorizontalLayout {
+                            height:32px;spacing:4px;
+                            Caption {caption:"测试网参考值";color:Colors.light ? #8b5405 : #ffd38c;}
+                            Label {caption:root.test-total+" USD";literal:true;horizontal-alignment:right;}
+                            Btn {width:60px;title:"明细";active:true;hit=>{root.action("funds-open","");}}
+                        }
+                        if root.page==3 && !root.home-all: FundsCard {
                             total:root.funds-total;busy:root.funds-busy;partial:root.funds-partial;
                             open=>{root.action("funds-open","");}
                         }
@@ -914,6 +938,16 @@ export component MainWindow inherits Window {
                         }
                         if root.rate-hint!="": Caption {height:22px;caption:root.rate-hint;}
                         if root.currency==2: Caption {height:28px;caption:"ExchangeRate-API · " + Locale.translate("仅供显示，交易仍以 USDT 计价",root.language);wrap:word-wrap;}
+                        AssetToggle {
+                            title:"首页汇总全部资产";checked:root.home-all;
+                            hint:"合计本地模拟、已连接账户与主网钱包。仅影响展示，不改变下单可用额。";
+                            toggle=>{root.action("home-all","");}
+                        }
+                        AssetToggle {
+                            title:"显示测试币余额";checked:root.show-test;
+                            hint:"显示测试网数量和参考价。开启首页汇总时计入全部资产，不计入实盘资金。";
+                            toggle=>{root.action("show-test","");}
+                        }
                         Btn {height:40px;title:"AI 分析与模型配置";active:true;hit=>{root.action("ai-open","1");}}
                         Btn {height:42px;title:"本地账号与同步";active:root.personal-info.active;hit=>{root.action("personal","open");}}
                         Btn {height:40px;title:"远程控制";active:root.rc-active;hit=>{root.action("rc-open","");}}
@@ -1127,7 +1161,7 @@ export component MainWindow inherits Window {
                         color: root.personal-info.owner ? Colors.plus : #df9e39;
                     }
                     Caption { caption: root.status; font-size:12px; }
-                    if pane.width >= 900px: Caption { width: 76px; caption:"资产估值"; horizontal-alignment:right; }
+                    if pane.width >= 900px: Caption { width: 76px; caption:root.page==0 && root.home-all ? "当前账户" : "资产估值"; horizontal-alignment:right; }
                     Label { width: min(180px,pane.width*0.18); caption:root.equity+" "+root.unit; font-weight:700; }
                     Caption { width: 57px; caption:"可用"; horizontal-alignment:right; }
                     Label { width: min(146px,pane.width*0.15); caption:root.card-free; }
@@ -1691,6 +1725,9 @@ export component MainWindow inherits Window {
             gap:root.gap;left-col:root.desktop ? self.width*0.43 : root.left-col;
             height:min(790px,pane.height);y:pane.y+(pane.height - self.height)/2;
             total:root.funds-total;partial:root.funds-partial;busy:root.funds-busy;
+            local-value:root.home-all ? root.home-local : "";remote-value:root.home-all ? root.home-remote : "";
+            overview:root.home-all ? root.home-total : "";unit:root.unit;
+            tests:root.show-test ? root.test-total : "";test-partial:root.test-partial;
             stamp:root.funds-stamp;message:root.funds-message;rows:root.funds-rows;
             connected:root.chain-info.external!="";waiting:root.chain-info.waiting;
             emergency:root.rc-active;
@@ -1736,6 +1773,7 @@ export component MainWindow inherits Window {
         WatchPanel {
             x:root.modal-x;width:root.modal-width;
             height:min(740px,pane.height);y:pane.y+(pane.height - self.height)/2;
+            testing:root.watch-test;price<=>root.watch-price;busy:root.watch-busy;
             page:root.watch-page;note:root.watch-note;network:root.watch-name;net:root.watch-net;
             address<=>root.watch-address;contract<=>root.watch-contract;
             private-addr:root.watch-private;evm:root.watch-evm;can-open:root.watch-can-open;
@@ -1884,7 +1922,7 @@ export component MainWindow inherits Window {
                 padding:12px;spacing:6px;
                 HorizontalLayout {
                     height:36px;
-                    Label {caption:root.pad-target=="quantity" ? root.ticket-label : root.pad-target=="gear" ? "杠杆" : (root.pad-target=="tp" || root.pad-target=="edit-tp") ? "止盈价" : (root.pad-target=="sl" || root.pad-target=="edit-sl") ? "止损价" : root.pad-target=="limit-price" ? "委托价格" : root.pad-target=="amount" ? "数量 / 保证金" : "数量";font-weight:700;}
+                    Label {caption:root.pad-target=="watch-price" ? "参考单价（USD）" : root.pad-target=="quantity" ? root.ticket-label : root.pad-target=="gear" ? "杠杆" : (root.pad-target=="tp" || root.pad-target=="edit-tp") ? "止盈价" : (root.pad-target=="sl" || root.pad-target=="edit-sl") ? "止损价" : root.pad-target=="limit-price" ? "委托价格" : root.pad-target=="amount" ? "数量 / 保证金" : "数量";font-weight:700;}
                     Btn {width:70px;bare:true;title:"取消";hit=>{root.pad-key("cancel");}}
                 }
                 Label {height:42px; caption:root.draft=="" ? "—" : root.draft;horizontal-alignment:right;font-size:23px;}

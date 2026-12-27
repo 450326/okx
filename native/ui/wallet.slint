@@ -1,5 +1,5 @@
 import { ScrollView, ListView } from "std-widgets.slint";
-import { Colors, Btn, Field, Label, Caption, Row } from "controls.slint";
+import { Colors, Btn, Field, Label, Caption, Row, Locale, Editing } from "controls.slint";
 import { ChainInfo } from "chain.slint";
 
 component Hint inherits Caption {
@@ -122,6 +122,78 @@ export component WalletSheet inherits Rectangle {
     }
 }
 
+export component AssetToggle inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> checked;
+    callback toggle();
+    background:Colors.panel; border-radius:11px; height:copy.preferred-height + 20px;
+    accessible-role:checkbox;
+    accessible-label:Locale.translate(root.title,Locale.language);
+    accessible-checked:root.checked;
+    accessible-action-default=>{root.toggle();}
+    copy:=VerticalLayout {
+        x:12px;y:10px;width:parent.width - 74px;height:self.preferred-height;spacing:4px;
+        Label {caption:root.title;font-size:14px;font-weight:600;height:21px;}
+        Hint {caption:root.hint;}
+    }
+    Rectangle {
+        x:parent.width - 55px;y:(parent.height - self.height)/2;width:42px;height:24px;border-radius:12px;
+        background:root.checked ? Colors.accent : Colors.dim;
+        Rectangle {
+            width:18px;height:18px;x:root.checked ? 21px : 3px;y:3px;border-radius:9px;
+            background:root.checked && !Colors.light ? #0c2019 : white;
+        }
+    }
+    TouchArea {mouse-cursor:pointer;clicked=>{Editing.finish();root.toggle();}}
+}
+
+export component AssetOverview inherits Rectangle {
+    in property <string> total;
+    in property <string> unit;
+    in property <string> local-value;
+    in property <string> remote-value;
+    in property <string> real;
+    in property <string> tests;
+    in property <bool> partial;
+    in property <bool> busy;
+    in property <bool> compact;
+    callback open();
+    height:(root.compact ? 85px : 102px) + (root.tests=="" ? 0px : 20px) + (root.real=="—" ? 0px : 20px) + (root.remote-value=="" ? 0px : 20px);
+    border-radius:14px;background:@linear-gradient(120deg,#153531 0%,#172630 65%,#152332 100%);
+    VerticalLayout {
+        padding:root.compact ? 9px : 13px;spacing:3px;
+        HorizontalLayout {
+            Caption {caption:Locale.translate("全部资产",Locale.language)+"  /  "+root.unit;color:#bfdbd6;}
+            if root.busy || root.partial: Caption {caption:root.busy ? "更新中" : "部分估值";color:#ffd38c;horizontal-alignment:right;}
+        }
+        HorizontalLayout {
+            Label {caption:root.total;literal:true;font-weight:700;font-size:root.compact ? 22px : 27px;color:#f2fbff;}
+            Caption {caption:Locale.translate("明细",Locale.language)+"  ›";color:#75edc2;horizontal-alignment:right;width:64px;}
+        }
+        HorizontalLayout {
+            Caption {caption:"本地账户";color:#bfdbd6;}
+            Caption {caption:root.local-value+" USD";literal:true;color:#f2fbff;horizontal-alignment:right;}
+        }
+        if root.remote-value!="":HorizontalLayout {
+            Caption {caption:"已连接账户";color:#bfdbd6;}
+            Caption {caption:root.remote-value+" USD";literal:true;color:#f2fbff;horizontal-alignment:right;}
+        }
+        if root.real!="—":HorizontalLayout {
+            Caption {caption:"实盘与钱包合计";color:#bfdbd6;}
+            Caption {caption:root.real+" USD";literal:true;color:#f2fbff;horizontal-alignment:right;}
+        }
+        if root.tests!="":HorizontalLayout {
+            Caption {caption:"测试网参考值";color:#ffd38c;}
+            Caption {caption:root.tests+" USD";literal:true;color:#ffd38c;horizontal-alignment:right;}
+        }
+    }
+    accessible-role:button;
+    accessible-label:Locale.translate("全部资产",Locale.language)+" "+root.total+" "+root.unit;
+    accessible-action-default=>{root.open();}
+    TouchArea {mouse-cursor:pointer;clicked=>{Editing.finish();root.open();}}
+}
+
 export component FundsCard inherits Rectangle {
     in property <string> total;
     in property <bool> busy;
@@ -160,7 +232,8 @@ component FundsList inherits VerticalLayout {
                     padding:9px;spacing:3px;
                     HorizontalLayout {
                         spacing:4px;height:22px;
-                        Label {caption:row.name;literal:!row.flag && row.key!="" && row.name!="未验证代币";font-weight:row.flag ? 700 : 500;font-size:row.flag ? 15px : 13px;}
+                        if row.key=="test": Caption {caption:"测试网";font-weight:600;color:Colors.light ? #8b5405 : #ffd38c;width:50px;}
+                        Label {caption:row.name;literal:row.key=="test" || (!row.flag && row.key!="" && row.name!="未验证代币");font-weight:row.flag ? 700 : 500;font-size:row.flag ? 15px : 13px;}
                         Label {caption:row.value;literal:true;font-weight:600;horizontal-alignment:right;color:row.up ? Colors.minus : row.flag ? Colors.accent : Colors.ink;}
                     }
                     if row.flag && row.key=="address": Caption {caption:row.meta;literal:true;wrap:char-wrap;}
@@ -179,6 +252,12 @@ export component FundsPanel inherits Rectangle {
     in property <bool> partial;
     in property <bool> busy;
     in property <string> stamp;
+    in property <string> local-value;
+    in property <string> remote-value;
+    in property <string> tests;
+    in property <bool> test-partial;
+    in property <string> overview;
+    in property <string> unit;
     in property <length> left-col;
     in property <length> gap;
     in property <bool> dual;
@@ -204,16 +283,37 @@ export component FundsPanel inherits Rectangle {
             Btn {title:"刷新";width:56px;blocked:root.busy;hit=>{root.act("funds-refresh");}}
         }
         FundsCard {total:root.total;partial:root.partial;busy:root.busy;summary:true;}
+        if root.overview!="": HorizontalLayout {
+            height:21px;
+            Label {caption:"全部资产";font-weight:700;}
+            Label {caption:root.overview+" "+root.unit;literal:true;horizontal-alignment:right;font-weight:700;}
+        }
+        if root.local-value!="": HorizontalLayout {
+            height:16px;
+            Caption {caption:"本地账户";}
+            Caption {caption:root.local-value+" USD";literal:true;horizontal-alignment:right;}
+        }
+        if root.remote-value!="": HorizontalLayout {
+            height:16px;
+            Caption {caption:"已连接账户";}
+            Caption {caption:root.remote-value+" USD";literal:true;horizontal-alignment:right;}
+        }
+        if root.tests!="": HorizontalLayout {
+            height:18px;
+            Caption {caption:"测试网参考值";color:Colors.light ? #8b5405 : #ffd38c;}
+            if root.test-partial && !root.busy:Caption {caption:"部分估值";color:Colors.minus;}
+            Label {caption:root.tests+" USD";literal:true;horizontal-alignment:right;}
+        }
         HorizontalLayout {
             height:18px;
-            Caption {caption:"不含模拟资金";color:Colors.accent;}
+            Caption {caption:root.tests!="" ? "测试币按参考价折算" : "仅汇总已支持的资产";color:Colors.accent;}
             Caption {caption:root.stamp;literal:true;horizontal-alignment:right;}
         }
         if root.partial && !root.busy:Hint {caption:"余额或价格暂不可用的部分未计入合计。";color:Colors.minus;}
         if root.message!="":Hint {caption:root.message;color:Colors.minus;}
         if !root.dual: FundsList {rows:root.rows;vertical-stretch:1;}
         if root.dual:Rectangle {vertical-stretch:1;}
-        if root.height>590px || root.dual: Hint {caption:"仅汇总已支持的资产。外部连接保留至断开或退出。";}
+        if root.height>700px || (root.dual && root.height>530px): Hint {caption:"仅汇总已支持的资产。外部连接保留至断开或退出。";}
         Btn {height:41px;title:"多链钱包 · 添加地址与收款";active:true;hit=>{root.act("watch-open");}}
         HorizontalLayout {
             spacing:8px;height:44px;
@@ -230,7 +330,11 @@ export component WatchPanel inherits Rectangle {
     in property <string> net;
     in-out property <string> address;
     in-out property <string> contract;
+    in property <bool> testing;
+    in property <bool> busy;
+    in-out property <string> price;
     in property <bool> private-addr;
+    private property <bool> token-support:root.evm || root.net=="tron" || root.net=="nile" || root.net=="shasta" || root.net=="sol-dev" || root.net=="sol-test";
     in property <bool> evm;
     in property <bool> can-open;
     in property <bool> rpc-available;
@@ -245,13 +349,20 @@ export component WatchPanel inherits Rectangle {
         HorizontalLayout {
             height:38px;spacing:8px;
             Btn {title:"返回";width:60px;hit=>{root.act("back","");}}
-            Label {caption:["","多链钱包","选择主网","添加地址","收款地址","移除地址"][root.page];font-size:17px;font-weight:700;}
+            Label {caption:["","多链钱包","选择网络","添加地址","收款地址","移除地址"][root.page];font-size:17px;font-weight:700;}
             if root.emergency:Btn {title:"切断";danger:true;width:54px;hit=>{root.act("cut","");}}
         }
         if root.note!="":Hint {caption:root.note;color:Colors.minus;}
-        if root.page==1: Hint {caption:"添加你自己钱包的公开地址，在资金页查看余额。观察地址不能签名，不会获得转账权限。";}
+        if root.page<=2:HorizontalLayout {
+            height:38px;spacing:6px;
+            Btn {title:"主网";active:!root.testing;hit=>{root.act("environment","main");}}
+            Btn {title:"测试网";active:root.testing;hit=>{root.act("environment","test");}}
+        }
+        if root.testing: Hint {caption:"测试网专用。收款前请在外部钱包切换到相同测试网。";color:Colors.light ? #8b5405 : #ffd38c;font-weight:600;}
+        if root.page==1 && !root.testing: Hint {caption:"添加你自己钱包的公开地址，在资金页查看余额。观察地址不能签名，不会获得转账权限。";}
         if root.page==1: Btn {height:43px;title:"添加观察地址";primary:true;hit=>{root.act("add","");}}
-        if root.page==1 && root.rows.length==0: Hint {caption:"支持 BTC、ETH、TRON、BNB、Solana、TON 等主网。隐私地址的余额查看有限制。";}
+        if root.page==1 && !root.testing && root.rows.length==0: Hint {caption:"支持 BTC、ETH、TRON、BNB、Solana、TON 等主网。隐私地址的余额查看有限制。";}
+        if root.page==1 && root.testing:Hint {caption:"可在设置中开启测试币余额显示。测试币参考值不可用于实盘下单。";}
         if root.page==2:Hint {caption:"请与钱包中的收款网络保持一致。同一地址在不同网络的余额分开统计。";}
         if root.page<=2: ListView {
             horizontal-scrollbar-policy:always-off;
@@ -279,15 +390,16 @@ export component WatchPanel inherits Rectangle {
                 Label {caption:root.network;literal:true;font-size:16px; font-weight:700;color:Colors.accent;height:30px;}
                 if root.page==3:VerticalLayout {
                     spacing:11px;
-                    Hint {caption:"只填自己的主网收款地址。切勿输入私钥、助记词或查看密钥。";color:Colors.minus;}
+                    Hint {caption:root.testing ? "只填测试网收款地址，切勿输入私钥或助记词。" : "只填自己的主网收款地址。切勿输入私钥、助记词或查看密钥。";color:Colors.minus;}
                     Field {hint:"公开收款地址";value<=>root.address;multiline:true;}
-                    if root.evm || root.net=="tron": Field {hint:"代币合约地址（选填）";value<=>root.contract;}
-                    if root.evm || root.net=="tron": Hint {caption:"查询主币和已收录的稳定币。可另填一个代币合约，只显示数量。";}
-                    if root.net=="xmr":Hint {caption:"门罗地址仅保存在本机。仅凭地址无法查询余额。";}
-                    if root.net=="zec":Hint {caption:"透明地址可查余额。屏蔽地址与统一地址仅收款，不发送给公共节点。";}
+                    if root.token-support: Field {hint:"代币合约地址（选填）";value<=>root.contract;}
+                    if root.token-support && root.testing && root.contract!="": Field {value<=>root.price;hint:"自定义代币参考单价（USD，选填）";pad:"watch-price";}
+                    if root.token-support: Hint {caption:root.testing ? "主币和已收录的测试 USDC 使用主网参考价。其他代币可填写参考单价。" : "查询主币和已收录的稳定币。可另填一个代币合约，只显示数量。";}
+                    if root.private-addr:Hint {caption:"门罗地址仅保存在本机。仅凭地址无法查询余额。";}
+                    if root.net=="zec" || root.net=="zec-test":Hint {caption:"透明地址可查余额。屏蔽地址与统一地址仅收款，不发送给公共节点。";}
                     if root.rpc-available:Btn {height:42px;active:root.rpc;title:root.rpc ? "已开启本机钱包查询" : "使用本机门罗钱包查询";hit=>{root.rpc=!root.rpc;}}
                     if root.rpc:Hint {caption:"仅读本机 127.0.0.1 端口 18083 的钱包账户 0，需匹配地址。请勿对外开放。";}
-                    if root.net!="xmr":Hint {caption:"地址保存在本机，查询余额时会将公开地址发送给对应网络的服务商。";}
+                    if !root.private-addr:Hint {caption:"地址保存在本机，查询余额时会将公开地址发送给对应网络的服务商。";}
                     Btn {height:45px;title:"保存地址";blocked:root.address=="";primary:true;hit=>{root.act("save","");}}
                 }
                 if root.page==4:VerticalLayout {
@@ -303,8 +415,21 @@ export component WatchPanel inherits Rectangle {
                     if root.contract!="":Hint {caption:root.contract;literal:true;wrap:char-wrap;}
                     Hint {caption:"收款前在原钱包逐位核对地址和网络。添加地址不证明你拥有该钱包。";color:Colors.minus;}
                     if root.private-addr:Hint {caption:root.rpc ? "仅查询本机钱包" : "隐私地址 · 仅收款";}
-                    if root.can-open:Btn {height:42px;title:"打开 Trust Wallet";active:true;hit=>{root.act("open-wallet","");}}
-                    if root.can-open:Hint {caption:"仅打开对应币种，请在外部钱包自行选择账户和确认交易。";}
+                    if root.testing && (!root.private-addr || root.rpc): Btn {height:40px;title:root.busy ? "更新中" : "查询余额与参考价";blocked:root.busy;hit=>{root.act("lookup","");}}
+                    for row in root.rows: VerticalLayout {
+                        spacing:4px;
+                        HorizontalLayout {height:20px;Label {caption:row.name;literal:true;}Label {caption:row.value+" USD";literal:true;horizontal-alignment:right;}}
+                        HorizontalLayout {height:18px;Caption {caption:row.meta;literal:true;}Caption {caption:row.detail;literal:true;horizontal-alignment:right;}}
+                    }
+                    if root.testing && root.contract!="":Hint {caption:"自定义代币参考单价（USD，选填）";}
+                    if root.testing && root.contract!="":HorizontalLayout {
+                        height:44px;spacing:5px;
+                        Field {value<=>root.price;hint:"参考单价（USD）";pad:"watch-price";}
+                        Btn {width:81px;title:"保存单价";hit=>{root.act("set-price","");}}
+                    }
+                    if root.can-open && root.testing:Hint {caption:"将公开收款地址和链编号传给 MetaMask。请在钱包内核对测试网、填写数量并确认。";}
+                    if root.can-open:Btn {height:42px;title:root.testing ? "用 MetaMask 转入测试币" : "打开 Trust Wallet";active:true;hit=>{root.act("open-wallet","");}}
+                    if root.can-open && !root.testing:Hint {caption:"仅打开对应币种，请在外部钱包自行选择账户和确认交易。";}
                     Btn {height:40px;title:"移除地址";danger:true;hit=>{root.act("remove","");}}
                 }
                 if root.page==5:VerticalLayout {

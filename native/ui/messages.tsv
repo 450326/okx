@@ -874,3 +874,38 @@ Solana · 主网	Solana · Mainnet	Solana · メインネット	Solana · 메인
 请选择主网	Select network	ネットワークを選択	메인넷 선택
 请选择地址	Select address	アドレスを選択	주소 선택
 请重新打开	Please reopen	開き直してください	다시 여세요
+首页汇总全部资产	Total assets on home	ホームに総資産を表示	홈에 총자산 표시
+合计本地模拟、已连接账户与主网钱包。仅影响展示，不改变下单可用额。	Includes local demo funds, linked accounts and mainnet wallets. Order limits stay unchanged.	ローカルデモ・接続口座・メインネットの合計。注文可能額は変わりません。	로컬 모의 계좌, 연결 계좌, 메인넷을 합산합니다. 주문 가능 금액은 그대로입니다.
+显示测试币余额	Show test balances	テスト残高を表示	테스트 잔액 표시
+显示测试网数量和参考价。开启首页汇总时计入全部资产，不计入实盘资金。	Show test amounts and reference prices. Included in the home total only, never in live funds.	テスト数量と参考価格を表示し、ホームの合計にのみ反映します。	테스트 수량과 참고 가격을 표시합니다. 홈 합계에만 반영되며 실거래 잔액은 바뀌지 않습니다.
+全部资产	All assets	総資産	총자산
+当前账户	Current account	現在の口座	현재 계좌
+本地账户	Local account	ローカル口座	로컬 계좌
+测试网参考值	Testnet estimate	テスト参考額	테스트 참고액
+测试币按参考价折算	Testnet at ref. prices	テストは参考価格	테스트 참고가 적용
+仅汇总已支持的资产	Supported assets only	対応資産のみ	지원 자산만 합산
+主网	Mainnet	メインネット	메인넷
+测试网	Testnet	テストネット	테스트넷
+选择网络	Select network	ネットワーク選択	네트워크 선택
+测试网专用。收款前请在外部钱包切换到相同测试网。	Testnet only. Switch the external wallet to this test network before receiving.	テスト専用です。受取前に外部ウォレットで同じテストネットを選択してください。	테스트 전용입니다. 받기 전에 외부 지갑에서 동일한 테스트넷으로 전환하세요.
+可在设置中开启测试币余额显示。测试币参考值不可用于实盘下单。	Enable test balances in Settings. Test values cannot fund live orders.	設定でテスト残高を表示できます。実取引には使えません。	설정에서 테스트 잔액을 표시할 수 있습니다. 실거래에는 사용할 수 없습니다.
+只填测试网收款地址，切勿输入私钥或助记词。	Enter a testnet address only. Never enter private keys or seed phrases.	テスト用受取先のみ入力。秘密鍵やシードの入力は禁止です。	테스트넷 수신 주소만 입력하세요. 개인 키나 시드 문구는 입력하지 마세요.
+自定义代币参考单价（USD，选填）	Custom price in USD (optional)	独自トークンの参考単価（USD、任意）	사용자 토큰 참고 단가 (USD, 선택)
+主币和已收录的测试 USDC 使用主网参考价。其他代币可填写参考单价。	Native coins and listed test USDC use mainnet reference prices. Enter a price for other tokens.	基軸通貨と登録済みテスト USDC はメインネット参考価格。他のトークンは手入力できます。	기본 코인과 등록된 테스트 USDC는 메인넷 가격을 참조합니다. 다른 토큰은 직접 입력할 수 있습니다.
+查询余额与参考价	Check balance and price	残高と参考価格を照会	잔액 및 참고가 조회
+参考单价（USD）	Ref. price (USD)	参考単価（USD）	참고 단가 (USD)
+保存单价	Save	単価保存	단가 저장
+将公开收款地址和链编号传给 MetaMask。请在钱包内核对测试网、填写数量并确认。	Shares the public address and chain ID with MetaMask. Check the testnet, enter an amount and confirm in the wallet.	公開アドレスとチェーン ID を MetaMask に渡します。ウォレットでテストネットを確認し、数量を入力して承認してください。	공개 주소와 체인 ID를 MetaMask로 전달합니다. 지갑에서 테스트넷을 확인하고 수량 입력 후 승인하세요.
+用 MetaMask 转入测试币	Receive test coins via MetaMask	MetaMask でテスト入金	MetaMask로 테스트 코인 받기
+仅限收款	Receive only	受取専用	받기 전용
+余额查询失败，请稍后刷新	Balance unavailable. Refresh later.	残高を取得できません。後で再試行してください。	잔액을 불러오지 못했습니다. 다시 시도하세요.
+参考价已保存	Reference price saved	参考価格を保存しました	참고 가격 저장됨
+地址过多	Too many addresses	アドレスが多すぎます	주소가 너무 많습니다
+地址重复	Duplicate address	重複アドレス	중복 주소
+请为自定义测试代币填写正数参考价	Enter a positive price for a custom test token only.	独自のテストトークンのみ正の参考価格を指定してください。	사용자 지정 테스트 토큰에만 양수 가격을 입력하세요.
+请在对应钱包中操作	Use the matching wallet.	対応ウォレットで操作してください。	해당 지갑에서 진행하세요.
+请确认网络	Check the network.	ネットワークを確認してください。	네트워크를 확인하세요.
+地址或校验码不匹配，请确认网络	Invalid address or checksum. Check the network.	アドレスまたはチェックサムが不正です。ネットワークを確認してください。	주소나 체크섬이 잘못되었습니다. 네트워크를 확인하세요.
+该网络不支持添加合约	Custom contracts are unavailable on this network.	このネットワークではコントラクトを追加できません。	이 네트워크에는 계약을 추가할 수 없습니다.
+请先打开设置	Open Settings first.	先に設定を開いてください。	설정을 먼저 여세요.
+实盘与钱包合计	Live and wallets	実口座とウォレット	실계좌 및 지갑

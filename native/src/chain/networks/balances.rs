@@ -11,6 +11,7 @@ const USD: &[(&str, &str)] = &[
     ("DOGE", "dogecoin"),
     ("LTC", "litecoin"),
     ("TRX", "tron"),
+    ("SOL", "solana"),
     ("TON", "the-open-network"),
     ("POL", "polygon-ecosystem-token"),
     ("ZEC", "zcash"),
@@ -46,11 +47,12 @@ pub fn prices() -> Prices {
     if out.len() != USD.len() {
         let url = concat!(
             "https://api.kraken.com/0/public/Ticker?pair=BTCUSD,ETHUSD,USDCUSD,USDTUSD,",
-            "XMRUSD,ZECUSD,TRXUSD,TONUSD,LTCUSD,DOGEUSD,AVAXUSD,POLUSD,BNBUSD"
+            "XMRUSD,ZECUSD,TRXUSD,TONUSD,LTCUSD,DOGEUSD,AVAXUSD,POLUSD,BNBUSD,SOLUSD"
         );
         if let Ok(v) = super::super::get(url) {
             for (symbol, unit) in [
                 ("BNBUSD", "BNB"),
+                ("SOLUSD", "SOL"),
                 ("XXBTZUSD", "BTC"),
                 ("XETHZUSD", "ETH"),
                 ("USDCUSD", "USDC"),
@@ -104,15 +106,19 @@ impl Coins {
         self.rows.push((symbol.into(), contract.into(), amount))
     }
     fn summary(self, prices: &Prices) -> Summary {
+        self.priced(|name, _| prices.get(name).copied())
+    }
+    fn priced(self, price: impl Fn(&str, &str) -> Option<D>) -> Summary {
         let mut s = Summary {
             partial: self.partial,
             ..Default::default()
         };
         for (name, id, n) in self.rows {
+            let unit_price = price(&name, &id);
             let usd = if n.is_zero() {
                 Some(D::ZERO)
             } else {
-                prices.get(&name).and_then(|p| p.checked_mul(n))
+                unit_price.and_then(|p| p.checked_mul(n))
             };
             if let Some(v) = usd.and_then(|p| p.checked_add(s.total.unwrap_or_default())) {
                 s.total = Some(v);
@@ -123,6 +129,7 @@ impl Coins {
                 name,
                 id,
                 quantity: n.normalize().to_string(),
+                unit_price,
                 usd,
             });
         }
@@ -134,6 +141,14 @@ impl Coins {
 }
 fn evm_tokens(net: &str) -> &'static [(&'static str, &'static str, u32)] {
     match net {
+        // Circle's test deployments, scoped to their chain. No token discovery by ticker.
+        "sepolia" => &[("USDC", "0x1c7d4b196cb0c7b01d743fbc6116a902379c7238", 6)],
+        "arb-sepolia" => &[("USDC", "0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d", 6)],
+        "linea-sepolia" => &[("USDC", "0xfece4462d57bd51a6a552365a011b95f0e16d9b7", 6)],
+        "base-sepolia" => &[("USDC", "0x036cbd53842c5426634e7929541ec2318f3dcf7e", 6)],
+        "op-sepolia" => &[("USDC", "0x5fd84259d66cd46123540766be93dfe6d43130d7", 6)],
+        "fuji" => &[("USDC", "0x5425890298aed601595a70ab815c96711a31bc65", 6)],
+        "amoy" => &[("USDC", "0x41e94eb019c0762f9bfcf9fb1e58725bfb0e7582", 6)],
         "eth" => &[
             ("USDT", "0xdac17f958d2ee523a2206206994597c13d831ec7", 6),
             ("USDC", "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", 6),
@@ -160,6 +175,13 @@ fn evm(entry: &Entry, network: &Network, chain: u64, host: &str) -> Result<Coins
         1 => Some("https://ethereum.publicnode.com"),
         56 => Some("https://bsc-dataseed.bnbchain.org"),
         8453 => Some("https://base-rpc.publicnode.com"),
+        84532 => Some("https://sepolia.base.org"),
+        11155111 => Some("https://sepolia.drpc.org"),
+        97 => Some("https://bsc-testnet-dataseed.bnbchain.org"),
+        421614 => Some("https://arbitrum-sepolia.drpc.org"),
+        11155420 => Some("https://sepolia.optimism.io"),
+        43113 => Some("https://avalanche-fuji.drpc.org"),
+        80002 => Some("https://rpc-amoy.polygon.technology"),
         _ => None,
     };
     let primary = read_evm(entry, network, chain, &url);
@@ -225,7 +247,15 @@ fn btc(v: &V, address: &str) -> Result<D> {
     ensure!(received >= spent, "余额异常");
     Ok(received - spent)
 }
-fn tron(v: &V, address: &str, custom: &str) -> Result<Coins> {
+fn tron_host(id: &str) -> Result<&'static str> {
+    match id {
+        "tron" => Ok("https://api.trongrid.io"),
+        "nile" => Ok("https://nile.trongrid.io"),
+        "shasta" => Ok("https://api.shasta.trongrid.io"),
+        _ => bail!(INVALID),
+    }
+}
+fn tron(v: &V, address: &str, custom: &str, net: &str) -> Result<Coins> {
     ensure!(v["success"] == true, "TRON 查询失败");
     let rows = v["data"].as_array().context("TRON 查询失败")?;
     let mut assets = Coins::default();
@@ -254,20 +284,24 @@ fn tron(v: &V, address: &str, custom: &str) -> Result<Coins> {
     };
     const USDT: &str = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
     const USDC: &str = "TEkxiTehnzSmSe2XqrBj4w32RUN966rdz8";
-    for (symbol, mint) in [("USDT", USDT), ("USDC", USDC)] {
-        if let Some(v) = tokens.iter().find_map(|entry| entry.get(mint)) {
-            assets.add(symbol, mint, raw(v, 6)?)
+    if net == "tron" {
+        for (symbol, mint) in [("USDT", USDT), ("USDC", USDC)] {
+            if let Some(v) = tokens.iter().find_map(|entry| entry.get(mint)) {
+                assets.add(symbol, mint, raw(v, 6)?)
+            }
         }
     }
-    if !custom.is_empty() && !matches!(custom, USDC | USDT) {
+    if !custom.is_empty() && (net != "tron" || !matches!(custom, USDC | USDT)) {
         let extra = || -> Result<D> {
             let amount = tokens
                 .iter()
                 .find_map(|t| t.get(custom))
                 .context("未查询到合约余额")?;
             let v = read_json(
-                super::super::agent()
-                    .post("https://api.trongrid.io/wallet/triggerconstantcontract"),
+                super::super::agent().post(&format!(
+                    "{}/wallet/triggerconstantcontract",
+                    tron_host(net)?
+                )),
                 Some(&json!({
                     "owner_address":address,"contract_address":custom,"function_selector":"decimals()","visible":true
                 })),
@@ -286,12 +320,20 @@ fn tron(v: &V, address: &str, custom: &str) -> Result<Coins> {
     }
     Ok(assets)
 }
-fn ton_coins(address: &str) -> Result<Coins> {
-    let url = format!("https://tonapi.io/v2/accounts/{address}");
+fn ton_coins(address: &str, test: bool) -> Result<Coins> {
+    let host = if test {
+        "testnet.tonapi.io"
+    } else {
+        "tonapi.io"
+    };
+    let url = format!("https://{host}/v2/accounts/{address}");
     let account = super::super::get(&url)?;
-    ensure!(account["address"] == ton(address)?.1, INVALID);
+    ensure!(account["address"] == ton(address, test)?.1, INVALID);
     let mut c = Coins::default();
     c.add("TON", "", raw(&account["balance"], 9)?);
+    if test {
+        return Ok(c);
+    }
     const JETTON: &str = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
     let result = super::super::agent()
         .get(&format!("{url}/jettons/{JETTON}"))
@@ -299,7 +341,7 @@ fn ton_coins(address: &str) -> Result<Coins> {
     if !matches!(result, Err(ureq::Error::Status(404, _))) {
         let amount = super::super::response(result).and_then(|v| {
             ensure!(
-                v["jetton"]["address"] == ton(JETTON)?.1 && v["jetton"]["decimals"] == 6,
+                v["jetton"]["address"] == ton(JETTON, false)?.1 && v["jetton"]["decimals"] == 6,
                 INVALID
             );
             raw(&v["balance"], 6)
@@ -311,13 +353,22 @@ fn ton_coins(address: &str) -> Result<Coins> {
     }
     Ok(c)
 }
-fn zec(address: &str) -> Result<D> {
-    ensure!(
-        address.starts_with("t1") || address.starts_with("t3"),
-        INVALID
-    );
+fn zec(address: &str, test: bool) -> Result<D> {
+    let url = if test {
+        ensure!(
+            address.starts_with("tm") || address.starts_with("t2"),
+            INVALID
+        );
+        "https://zcash-testnet-zebrad.gateway.tatum.io"
+    } else {
+        ensure!(
+            address.starts_with("t1") || address.starts_with("t3"),
+            INVALID
+        );
+        "https://zcash-mainnet-zebrad.gateway.tatum.io"
+    };
     let v = read_json(
-        super::super::agent().post("https://zcash-mainnet-zebrad.gateway.tatum.io"),
+        super::super::agent().post(url),
         Some(
             &json!({"jsonrpc":"2.0","id":1,"method":"getaddressbalance","params":[{"addresses":[address]}]}),
         ),
@@ -349,27 +400,69 @@ fn monero_local() -> Result<V> {
     );
     Ok(v["result"].clone())
 }
+pub(super) fn known_test_token(net: &str, mint: &str) -> bool {
+    (net == "sol-dev" && mint == "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU")
+        || evm_tokens(net)
+            .iter()
+            .any(|(_, id, _)| id.eq_ignore_ascii_case(mint))
+}
 pub fn fetch(entry: &Entry, prices: &Prices) -> Result<Summary> {
+    ensure!(!entry.is_test(), "请确认网络");
+    Ok(read_coins(entry)?.summary(prices))
+}
+fn test_summary(entry: &Entry, coins: Coins, prices: &Prices) -> Summary {
+    coins.priced(|unit, id| {
+        if id.is_empty() {
+            prices.get(unit).copied()
+        } else if known_test_token(&entry.net, id) {
+            prices.get("USDC").copied()
+        } else if id == entry.contract {
+            entry.test_price
+        } else {
+            None
+        }
+    })
+}
+pub fn fetch_test(entry: &Entry, prices: &Prices) -> Result<Summary> {
+    ensure!(entry.is_test(), "请确认网络");
+    Ok(test_summary(entry, read_coins(entry)?, prices))
+}
+fn read_coins(entry: &Entry) -> Result<Coins> {
     entry.check()?;
     let network = network_by_id(&entry.net)?;
     ensure!(entry.queryable(), "仅限收款");
     let address = &entry.address;
     let mut c = Coins::default();
     let amount = match network.family {
-        Evm(chain, host) => return Ok(evm(entry, network, chain, host)?.summary(prices)),
+        Evm(chain, host) => return evm(entry, network, chain, host),
         Tron => {
-            return Ok(tron(
-                &super::super::get(&format!("https://api.trongrid.io/v1/accounts/{address}"))?,
+            let host = tron_host(&entry.net)?;
+            return tron(
+                &super::super::get(&format!("{host}/v1/accounts/{address}"))?,
                 address,
                 &entry.contract,
-            )?
-            .summary(prices))
+                &entry.net,
+            );
         }
-        Ton => return Ok(ton_coins(address)?.summary(prices)),
-        Bitcoin => btc(
-            &super::super::get(&format!("https://blockstream.info/api/address/{address}"))?,
-            address,
-        )?,
+        Ton => return ton_coins(address, network.test),
+        Bitcoin => {
+            let path = match network.id {
+                "btc" => "",
+                "btc-test4" => "/testnet4",
+                "btc-signet" => "/signet",
+                _ => bail!(INVALID),
+            };
+            let read = |host: &str| {
+                btc(
+                    &super::super::get(&format!("https://{host}{path}/api/address/{address}"))?,
+                    address,
+                )
+            };
+            match read("blockstream.info") {
+                Err(_) if network.test => read("mempool.space")?,
+                result => result?,
+            }
+        }
         Dogecoin | Litecoin => {
             let coin = network.id;
             let v = super::super::get(&format!(
@@ -378,12 +471,27 @@ pub fn fetch(entry: &Entry, prices: &Prices) -> Result<Summary> {
             ensure!(v["address"] == *address, INVALID);
             raw(&v["balance"], 8)?
         }
-        Zcash => zec(address)?,
+        Zcash => zec(address, network.test)?,
         Monero => monero_balance(&monero_local()?, address)?,
+        Solana if network.test => {
+            let wallet = super::super::portfolio::test_wallet(network.id, address)?;
+            c.partial = wallet.partial;
+            for (mint, amount) in wallet.balances {
+                let name = if mint.is_empty() {
+                    "SOL"
+                } else if known_test_token(network.id, &mint) {
+                    "USDC"
+                } else {
+                    "SPL"
+                };
+                c.add(name, &mint, amount);
+            }
+            return Ok(c);
+        }
         Solana => bail!("请合并 Solana 地址后查询"),
     };
     c.add(network.unit, "", amount);
-    Ok(c.summary(prices))
+    Ok(c)
 }
 
 #[cfg(test)]
@@ -393,7 +501,7 @@ mod tests {
     fn do_not_mix_quantities_or_misprice_unknown_contracts() {
         let address = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
         let r = json!({"success":true,"data":[{"address":address,"balance":1500000,"trc20":[{(address):"2345000"},{"USDT":"50000000"}]}]});
-        let c = tron(&r, address, "").unwrap();
+        let c = tron(&r, address, "", "tron").unwrap();
         assert_eq!(c.rows.len(), 2);
         let s = c.summary(&BTreeMap::from([
             ("TRX".into(), D::from(2)),
@@ -414,11 +522,106 @@ mod tests {
         assert!(decimal(u128::MAX, 18).is_err());
         assert!(decimal(100, 30).is_err());
         assert!(hex(&json!("0x")).is_err());
-        for n in NETWORKS {
+        for n in NETWORKS.iter().chain(TESTNETS) {
             for (_, contract, _) in evm_tokens(n.id) {
                 assert!(evm_address(contract).is_ok(), "{contract}");
             }
         }
+    }
+    #[test]
+    fn reference_prices_are_scoped_by_network_and_contract() -> Result<()> {
+        let addr = "0x000000000000000000000000000000000000dEaD";
+        let custom = "0x0000000000000000000000000000000000001234";
+        let mut e = network_by_id("sepolia")?.validate(addr, custom, false)?;
+        ensure!(
+            fetch(&e, &Prices::new()).is_err(),
+            "mainnet accepted a test address"
+        );
+        let mut main = network_by_id("eth")?.validate(addr, custom, false)?;
+        assert!(main.set_test_price(Some(D::ONE)).is_err());
+        assert!(fetch_test(&main, &Prices::new()).is_err());
+        let prices = Prices::from([("ETH".into(), D::from(11)), ("USDC".into(), D::ONE)]);
+        let mut c = Coins::default();
+        c.add("ETH", "", D::from(3));
+        c.add("USDC", evm_tokens("sepolia")[0].1, D::from(2));
+        c.add("ERC-20", custom, D::from(5));
+        c.add("USDC", evm_tokens("eth")[1].1, D::from(999));
+        assert!(e.set_test_price(Some(D::ZERO)).is_err());
+        e.set_test_price(Some(D::new(75, 2)))?;
+        let s = test_summary(&e, c, &prices);
+        assert_eq!(s.total, Some(D::new(3875, 2)));
+        assert_eq!(s.holdings[2].unit_price, Some(D::new(75, 2)));
+        assert!(s.holdings[3].usd.is_none() && s.partial);
+        assert_eq!(tron_host("nile")?, "https://nile.trongrid.io");
+        assert!(tron_host("any").is_err());
+        Ok(())
+    }
+    #[test]
+    #[ignore = "Public test network read-only queries"]
+    fn live_test_networks() {
+        let mut bytes = URL_SAFE_NO_PAD
+            .decode("EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs")
+            .unwrap();
+        bytes[0] |= 0x80;
+        let checksum = crc::Crc::<u16>::new(&crc::CRC_16_XMODEM)
+            .checksum(&bytes[..34])
+            .to_be_bytes();
+        bytes[34..].copy_from_slice(&checksum);
+        let ton = URL_SAFE_NO_PAD.encode(bytes);
+        let btc = bs58::encode([&[111u8][..], &[12u8; 20]].concat())
+            .with_check()
+            .into_string();
+        let sample = bs58::encode([2u8; 32]).into_string();
+        let mut failed = vec![];
+        for group in TESTNETS.chunks(5) {
+            std::thread::scope(|scope| {
+                let mut jobs = Vec::new();
+                for net in group {
+                    let addr = match net.family {
+                        Evm(..) => "0x000000000000000000000000000000000000dead",
+                        Solana => &sample,
+                        Bitcoin => &btc,
+                        Ton => &ton,
+                        Zcash => "tm9iMLAuYMzJ6jtFLcA7rzUmfreGuKvr7Ma",
+                        Tron => "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                        _ => continue,
+                    };
+                    jobs.push((
+                        net.id,
+                        scope.spawn(move || {
+                            let e = net.validate(addr, "", false)?;
+                            // Public gateways can transiently drop connections during a sweep.
+                            // Retry only transport failures, never a rejected network or address.
+                            let mut result = read_coins(&e);
+                            for _ in 0..2 {
+                                if !result.as_ref().is_err_and(|err| {
+                                    err.to_string() == "链上服务暂时不可用，请检查网络"
+                                }) {
+                                    break;
+                                }
+                                println!("{} retry after transport failure", net.id);
+                                std::thread::sleep(Duration::from_secs(2));
+                                result = read_coins(&e);
+                            }
+                            result
+                        }),
+                    ));
+                }
+                for (net, job) in jobs {
+                    match job.join().unwrap() {
+                        Ok(c) if !c.rows.is_empty() => {
+                            println!("{net} ok {} partial={}", c.rows.len(), c.partial)
+                        }
+                        Err(err) => {
+                            println!("{net} unavailable {err}");
+                            failed.push(net);
+                        }
+                        _ => failed.push(net),
+                    }
+                }
+            });
+        }
+        assert!(failed.is_empty(), "unavailable: {failed:?}");
     }
     #[test]
     fn xmr_only_counts_matching_account_and_address() {
@@ -426,6 +629,12 @@ mod tests {
         assert_eq!(monero_balance(&r, "my-address").unwrap(), D::new(21, 1));
         assert!(monero_balance(&r, "other").is_err());
         assert!(monero_balance(&r, "unknown").is_err());
+        let mut xmr = super::super::tests::XMR.parse::<monero::Address>().unwrap();
+        xmr.network = monero::Network::Testnet;
+        let test = xmr.to_string();
+        let r = json!({"per_subaddress":[{"account_index":0,"address":test,"balance":4200000000000i64}]});
+        assert_eq!(monero_balance(&r, &test).unwrap(), D::new(42, 1));
+        assert!(monero_balance(&r, super::super::tests::XMR).is_err());
     }
     #[test]
     #[ignore = "public addresses only. Does not connect to any private wallet"]

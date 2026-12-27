@@ -677,3 +677,13 @@ iPhone Duo 全屏包验证完成
 - 客户端 14be1c7 完成 2.4.0 四端验证。Windows 安装包与便携版校验和独立数据目录启动通过。GitHub Actions 52071296302 的 Linux、Android ARM64 / ARMv7、iOS 四项作业成功。两个 APK 的本地签名与 2.3.0 相同，IPA 保留 iOS 15 起的自签方式和钱包回跳。六份安装文件与 SHA256SUMS.txt 已复核并存入 native/output/agent-2.4.0。未创建 Release 或切换客户端更新源。
 - 链上 4 项只读联网测试全部通过，另核对 15 个 EVM 网络的链编号和主币查询、预置稳定币合约及 Litecoin、Dogecoin 样例余额。查询使用公开测试地址，未连接个人钱包或广播交易。门罗本机 RPC 仅验证样例响应和地址匹配。
 - 复核 Pro Max 启动和 Duo 模拟器 7 份开合记录，466×678 外屏、951×669 内屏及半折切换保持同一进程，行情搜索和交易草稿保留。资金与钱包页面完成独立的尺寸渲染，未在真机做钱包授权、到账和开合交易验证。
+2026.12.27
+- 使用 scripts/native-version.cjs next small app 一次规划 OKX AI Agent 2.4.1（第 13 版），更新原生桌面与移动端版本元数据，保留现有安装包与更新源。
+- native/src/chain/networks.rs 新增独立测试网络目录、地址与网络校验、测试合约参考价字段和带链编号的外部钱包入口。主网地址序列化格式不变，测试币不参与真实下单。已核对公开 EVM 节点的链编号和 Solana Devnet 标识，完整回归待进行。
+2026.12.27
+- native/src/chain/networks、portfolio.rs 和 desk/addresses.rs 接入 20 个测试网络，分开保存地址，EVM 测试收款码绑定链编号，MetaMask 入口由钱包确认。门罗测试网、ZEC 屏蔽和统一地址仅收款。按合约核对 Circle 8 个测试 USDC 地址，主币使用参考价，允许自定义测试合约手填美元单价。
+- native/src/desk.rs、desk/funds.rs、desk/chain.rs、input.rs、ui/app.slint、wallet.slint、messages.tsv、字体子集及文档加入首页全部资产、显示测试币余额两个开关。两者同时开启时把测试参考值加到展示合计，含本地模拟、当前连接账户及主网钱包，不改变真实资金、持仓和下单额度。支持按地址查看数量、单价、金额，移动端数字键盘可填写价格。
+- 版本校验及 4 项版本测试、88 项离线测试通过。已检查 320、390、466、951、1366 宽度的界面快照。初次复测 16 个测试网查到余额，Bitcoin Testnet4 和 Signet 原节点连通性不稳定，增加同网络 Blockstream 查询，继续复测。
+2026.12.27
+- native/src/desk/funds.rs、desk/chain.rs、chain/networks.rs、desk/addresses.rs、ui/wallet.slint 等补齐首页分项、四种开关组合和本机门罗测试网钱包可选只读查询。主网与测试网的门罗地址必须精确匹配本机账户，手机仍仅收款。docs/onchain.md 与 docs/windows-parity.md 同步说明。
+- 最新代码再次通过 cargo fmt --check、严格 Clippy、88 项离线测试、node scripts/native-version.cjs check 和 4 项版本测试。首页样例按 9999 + 280 + 120 得到 10399，交易可用额不变。已复核 320 宽首页、390 宽资金明细、Duo 双栏及收款二维码。公开主网样例、行情、SOL 与 AAPLx 未签名试算分次复测通过，未发送任何实盘交易。部分公共节点间歇性超时，增加只读联网测试的有限重试。

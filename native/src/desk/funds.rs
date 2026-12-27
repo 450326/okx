@@ -48,6 +48,8 @@ pub(super) struct Funds {
     balances: Vec<Summary>,
     multi: Option<Receiver<(usize, Summary)>>,
     snapshots: std::collections::BTreeMap<usize, Summary>,
+    real: Option<D>,
+    test: Option<D>,
 }
 fn query_networks(entries: &[Entry]) -> Option<Receiver<(usize, Summary)>> {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -68,7 +70,12 @@ fn query_networks(entries: &[Entry]) -> Option<Receiver<(usize, Summary)>> {
             for _ in 0..requests.len().min(4) {
                 scope.spawn(|| {
                     while let Some((i, e)) = requests.get(index.fetch_add(1, Ordering::Relaxed)) {
-                        let snapshot = networks::fetch(e, &prices).unwrap_or_else(|_| Summary {
+                        let read = if e.is_test() {
+                            networks::fetch_test
+                        } else {
+                            networks::fetch
+                        };
+                        let snapshot = read(e, &prices).unwrap_or_else(|_| Summary {
                             partial: true,
                             ..Default::default()
                         });
@@ -95,13 +102,75 @@ fn usd(n: Option<D>) -> String {
     }
 }
 
+pub(super) fn test_rows(group: &Summary) -> Vec<Row> {
+    group
+        .holdings
+        .iter()
+        .map(|h| {
+            let unit = h
+                .unit_price
+                .map(|p| format!("≈ $ {}", p.normalize()))
+                .unwrap_or_else(|| "—".into());
+            let id = if h.id.is_empty() {
+                String::new()
+            } else {
+                format!(" · {}", short(&h.id))
+            };
+            Row {
+                key: "test-coin".into(),
+                name: format!("{}{}", h.name, id).into(),
+                meta: unit.into(),
+                value: usd(h.usd).into(),
+                detail: h.quantity.as_str().into(),
+                up: h.usd.is_none(),
+                ..Default::default()
+            }
+        })
+        .collect()
+}
+
 #[derive(Default)]
 struct Display {
     rows: Vec<Row>,
     total: Option<D>,
     partial: bool,
+    test_total: Option<D>,
+    test_partial: bool,
 }
 impl Display {
+    fn add_test(&mut self, title: &str, entry: &Entry, item: Option<&Summary>) {
+        let mut missing = false;
+        if entry.queryable() {
+            missing = item.is_none_or(|s| s.partial || s.total.is_none());
+            if let Some(v) = item.and_then(|s| s.total) {
+                if let Some(sum) = self.test_total.unwrap_or_default().checked_add(v) {
+                    self.test_total = Some(sum)
+                } else {
+                    missing = true;
+                }
+            }
+            self.test_partial |= missing;
+        }
+        self.rows.push(Row {
+            key: "test".into(),
+            name: title.into(),
+            meta: short(&entry.address).into(),
+            value: usd(item.and_then(|s| s.total)).into(),
+            flag: true,
+            up: missing,
+            detail: if !entry.queryable() {
+                "仅收款"
+            } else if missing {
+                "估值不完整"
+            } else {
+                "测试网"
+            }
+            .into(),
+        });
+        if let Some(group) = item {
+            self.rows.extend(test_rows(group));
+        }
+    }
     fn add(&mut self, title: &str, meta: &str, item: Option<&Summary>, expected: bool) {
         let value = item.and_then(|v| v.total);
         let missing = expected && (value.is_none() || item.is_some_and(|v| v.partial));
@@ -191,6 +260,10 @@ impl Funds {
             let Ok(network) = networks::network_by_id(&entry.net) else {
                 continue;
             };
+            if network.test {
+                d.add_test(network.label, entry, self.snapshots.get(&idx));
+                continue;
+            }
             let sol = entry.net == "sol";
             if sol && (entry.address == src.external || entry.address == src.local) {
                 d.add(network.label, "地址相同，已计入", None, false);
@@ -218,6 +291,8 @@ impl Funds {
         self.wallets = None;
         self.multi = None;
         self.snapshots.clear();
+        self.real = None;
+        self.test = None;
         self.updated.clear();
         self.balances.clear();
         self.okx = None;
@@ -232,9 +307,10 @@ impl Funds {
         ui: &MainWindow,
         (external, local, damaged): (&str, String, bool),
         session: Option<&Session>,
-        saved: &[Entry],
+        addresses: &super::addresses::Panel,
     ) {
-        if ui.get_page() != 3 && !ui.get_funds_open() {
+        let on_home = ui.get_page() == 0 && (ui.get_home_all() || ui.get_show_test());
+        if !on_home && ui.get_page() != 3 && !ui.get_funds_open() {
             return;
         }
         let live = session.filter(|s| s.mode == 3 && ui.get_mode() == 3);
@@ -243,7 +319,7 @@ impl Funds {
             external: external.to_owned(),
             local,
             damaged,
-            saved: saved.to_vec(),
+            saved: addresses.visible(ui.get_show_test()),
         };
         let mut dirty = false;
         if self.sources != sources {
@@ -272,7 +348,7 @@ impl Funds {
                 {
                     self.account = job(move || portfolio::okx(&session));
                 }
-                self.multi = query_networks(saved);
+                self.multi = query_networks(&self.sources.saved);
                 let owners = self.sources.owners();
                 if !owners.is_empty() {
                     self.wallets = job(move || Ok(portfolio::wallets(&owners)));
@@ -309,6 +385,35 @@ impl Funds {
         }
     }
     #[cfg(test)]
+    pub(super) fn test_example(&mut self, ui: &MainWindow) {
+        self.balances = vec![
+            Summary {
+                total: Some(D::from(80)),
+                ..Default::default()
+            },
+            Summary {
+                total: Some(D::from(200)),
+                ..Default::default()
+            },
+        ];
+        let index = self.sources.saved.iter().position(Entry::is_test).unwrap();
+        self.snapshots.insert(
+            index,
+            Summary {
+                total: Some(D::from(120)),
+                partial: false,
+                holdings: vec![portfolio::Holding {
+                    name: "ETH".into(),
+                    quantity: "0.04".into(),
+                    unit_price: Some(D::from(3000)),
+                    usd: Some(D::from(120)),
+                    id: String::new(),
+                }],
+            },
+        );
+        self.render(ui);
+    }
+    #[cfg(test)]
     pub(super) fn example(&mut self, ui: &MainWindow) {
         self.balances = vec![
             Summary {
@@ -318,12 +423,14 @@ impl Funds {
                     portfolio::Holding {
                         name: "USDC".into(),
                         quantity: "128.01".into(),
+                        unit_price: Some(D::ONE),
                         usd: Some(D::from(128)),
                         id: crate::chain::USDC.into(),
                     },
                     portfolio::Holding {
                         name: "未验证代币".into(),
                         quantity: "0.014".into(),
+                        unit_price: None,
                         usd: None,
                         id: crate::chain::SOL.into(),
                     },
@@ -337,6 +444,17 @@ impl Funds {
         self.render(ui);
         assert_eq!(ui.get_funds_total(), "160.45");
     }
+    // Display-only totals must never enter Book, Account, order sizing or the P&L curve.
+    fn combined(&self, local: D, other: Option<D>, show_test: bool, rate: D) -> Option<D> {
+        let mut value = local;
+        for n in [other, self.real, if show_test { self.test } else { None }]
+            .into_iter()
+            .flatten()
+        {
+            value = value.checked_add(n)?;
+        }
+        value.checked_mul(rate)
+    }
     fn render(&mut self, ui: &MainWindow) {
         let d = self.display();
         let busy = self.account.is_some() || self.wallets.is_some() || self.multi.is_some();
@@ -345,11 +463,48 @@ impl Funds {
             // Wait a full minute after slow lookups, rather than starting another immediately.
             self.at = Some(Instant::now());
         }
+        self.real = d.total;
+        self.test = d.test_total;
+        ui.set_test_total(usd(d.test_total).into());
+        ui.set_test_partial(d.test_partial);
         ui.set_funds_stamp(self.updated.as_str().into());
         ui.set_funds_total(usd(d.total).into());
         ui.set_funds_partial(d.partial);
         ui.set_funds_busy(busy);
         ui.set_funds_rows(model(d.rows));
+    }
+}
+
+impl super::Desk {
+    pub(super) fn clear_funds(&mut self, ui: &MainWindow) {
+        self.funds = Default::default();
+        ui.set_test_total("—".into());
+        ui.set_test_partial(false);
+        ui.set_funds_total("—".into());
+        ui.set_funds_rows(model(vec![]));
+        ui.set_funds_partial(false);
+        ui.set_funds_busy(false);
+        ui.set_funds_stamp("".into());
+    }
+    pub(super) fn render_overview(&self, ui: &MainWindow) {
+        if !ui.get_home_all() {
+            return;
+        }
+        let local = self.book.equity();
+        // OKX totalBal already includes the live trading account.
+        let other = self
+            .session
+            .as_ref()
+            .filter(|s| matches!(s.mode, 1 | 2))
+            .map(|_| self.account.equity);
+        let rate = if ui.get_currency() == 2 {
+            self.fx.map(|v| v.0).unwrap_or(D::ONE)
+        } else {
+            D::ONE
+        };
+        ui.set_home_local(usd(Some(local)).into());
+        ui.set_home_remote(other.map(|v| usd(Some(v))).unwrap_or_default().into());
+        ui.set_home_total(usd(self.funds.combined(local, other, ui.get_show_test(), rate)).into());
     }
 }
 
@@ -363,6 +518,44 @@ mod tests {
         }
     }
     #[test]
+    fn totals_are_opt_in_and_never_merge_chains_or_double_count_live_equity() {
+        let addr = "0xde709f2102306220921060314715629080e2fb77";
+        let mut f = Funds::default();
+        f.sources.saved = ["eth", "sepolia", "bsc-test"]
+            .map(|net| {
+                networks::network_by_id(net)
+                    .unwrap()
+                    .validate(addr, "", false)
+                    .unwrap()
+            })
+            .to_vec();
+        f.sources.account = Some("live".into());
+        f.okx = Some(summary(800));
+        for (i, v) in [75, 25, 100].into_iter().enumerate() {
+            f.snapshots.insert(i, summary(v));
+        }
+        let d = f.display();
+        assert_eq!(d.total, Some(D::from(875)));
+        assert_eq!(d.test_total, Some(D::from(125)));
+        assert!(!d.partial && !d.test_partial);
+        f.real = d.total;
+        f.test = d.test_total;
+        let local = D::from(10000);
+        assert_eq!(f.combined(local, None, false, D::ONE), Some(D::from(10875)));
+        assert_eq!(f.combined(local, None, true, D::ONE), Some(D::from(11000)));
+        assert_eq!(
+            f.combined(local, Some(D::from(300)), true, D::from(7)),
+            Some(D::from(79100))
+        );
+        assert_eq!(f.combined(D::MAX, None, true, D::ONE), None);
+        f.snapshots.remove(&1);
+        let d = f.display();
+        assert!(d.test_partial && !d.partial && d.test_total == Some(D::from(100)));
+        assert_eq!(d.total, Some(D::from(875)));
+        f.invalidate();
+        assert_eq!(f.combined(local, None, true, D::ONE), Some(local));
+    }
+    #[test]
     fn watched_addresses_merge_only_on_the_same_network() {
         let mut f = Funds::default();
         f.sources.external = "SOL-A".into();
@@ -372,30 +565,35 @@ mod tests {
                 address: "SOL-A".into(),
                 contract: String::new(),
                 local_rpc: false,
+                test_price: None,
             },
             Entry {
                 net: "sol".into(),
                 address: "SOL-B".into(),
                 contract: String::new(),
                 local_rpc: false,
+                test_price: None,
             },
             Entry {
                 net: "eth".into(),
                 address: "same".into(),
                 contract: String::new(),
                 local_rpc: false,
+                test_price: None,
             },
             Entry {
                 net: "bsc".into(),
                 address: "same".into(),
                 contract: String::new(),
                 local_rpc: false,
+                test_price: None,
             },
             Entry {
                 net: "xmr".into(),
                 address: "private".into(),
                 contract: String::new(),
                 local_rpc: false,
+                test_price: None,
             },
         ];
         assert_eq!(f.sources.owners(), ["SOL-A", "SOL-B"]);

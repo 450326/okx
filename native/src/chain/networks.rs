@@ -31,6 +31,7 @@ pub struct Network {
     pub label: &'static str,
     pub unit: &'static str,
     family: Family,
+    pub test: bool,
     // Wallet Core coin id, not the EIP-155 network id.
     coin: Option<u32>,
 }
@@ -47,6 +48,7 @@ const fn network(
         label,
         unit,
         family,
+        test: false,
         coin,
     }
 }
@@ -118,7 +120,94 @@ pub const NETWORKS: &[Network] = &[
     network("bera", "Berachain", "BERA", Evm(80094, "berachain"), None),
 ];
 
-const INVALID: &str = "地址或校验码不匹配，请确认主网";
+const fn testnet(
+    id: &'static str,
+    label: &'static str,
+    unit: &'static str,
+    family: Family,
+) -> Network {
+    Network {
+        test: true,
+        ..network(id, label, unit, family, None)
+    }
+}
+
+// Separate IDs even when a mainnet and its testnets share the same address encoding.
+// Never reuse a mainnet wallet's coin id for a test network.
+pub const TESTNETS: &[Network] = &[
+    testnet(
+        "sepolia",
+        "Ethereum Sepolia",
+        "ETH",
+        Evm(11155111, "ethereum-sepolia"),
+    ),
+    testnet(
+        "bsc-test",
+        "BNB Smart Chain Testnet",
+        "BNB",
+        Evm(97, "bsc-testnet"),
+    ),
+    testnet("nile", "TRON Nile", "TRX", Tron),
+    testnet("shasta", "TRON Shasta", "TRX", Tron),
+    testnet("sol-dev", "Solana Devnet", "SOL", Solana),
+    testnet("sol-test", "Solana Testnet", "SOL", Solana),
+    testnet("btc-test4", "Bitcoin Testnet4", "BTC", Bitcoin),
+    testnet("btc-signet", "Bitcoin Signet", "BTC", Bitcoin),
+    testnet("ton-test", "TON Testnet", "TON", Ton),
+    testnet("zec-test", "Zcash Testnet", "ZEC", Zcash),
+    testnet("xmr-test", "Monero Testnet", "XMR", Monero),
+    testnet("xmr-stage", "Monero Stagenet", "XMR", Monero),
+    testnet(
+        "arb-sepolia",
+        "Arbitrum Sepolia",
+        "ETH",
+        Evm(421614, "arbitrum-sepolia"),
+    ),
+    testnet(
+        "base-sepolia",
+        "Base Sepolia",
+        "ETH",
+        Evm(84532, "base-sepolia"),
+    ),
+    testnet(
+        "op-sepolia",
+        "OP Sepolia",
+        "ETH",
+        Evm(11155420, "optimism-sepolia"),
+    ),
+    testnet(
+        "amoy",
+        "Polygon Amoy",
+        "POL",
+        Evm(80002, "polygon-amoy-bor"),
+    ),
+    testnet(
+        "fuji",
+        "Avalanche Fuji",
+        "AVAX",
+        Evm(43113, "avalanche-fuji-c-chain"),
+    ),
+    testnet(
+        "hoodi",
+        "Ethereum Hoodi",
+        "ETH",
+        Evm(560048, "ethereum-hoodi"),
+    ),
+    testnet(
+        "linea-sepolia",
+        "Linea Sepolia",
+        "ETH",
+        Evm(59141, "linea-sepolia"),
+    ),
+    testnet(
+        "opbnb-test",
+        "opBNB Testnet",
+        "BNB",
+        Evm(5611, "opbnb-testnet"),
+    ),
+];
+
+const INVALID: &str = "地址或校验码不匹配，请确认网络";
 fn evm_address(address: &str) -> Result<String> {
     let digits = address.strip_prefix("0x").context(INVALID)?;
     ensure!(
@@ -161,12 +250,13 @@ fn segwit(addr: &str, hrp: &str) -> Result<String> {
     );
     Ok(addr.to_ascii_lowercase())
 }
-fn ton(address: &str) -> Result<(String, String)> {
+fn ton(address: &str, test: bool) -> Result<(String, String)> {
     let raw = address.replace('+', "-").replace('/', "_");
     let data = URL_SAFE_NO_PAD.decode(raw).ok().context(INVALID)?;
     ensure!(
         data.len() == 36
-            && matches!(data[0], 0x11 | 0x51)
+            && (data[0] & 0x80 != 0) == test
+            && matches!(data[0] & 0x7f, 0x11 | 0x51)
             && matches!(data[1], 0 | 255)
             && data[2..34].iter().any(|b| *b != 0),
         INVALID
@@ -195,6 +285,8 @@ pub struct Entry {
     pub address: String,
     pub contract: String,
     pub local_rpc: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_price: Option<D>,
 }
 impl Network {
     pub fn evm(&self) -> bool {
@@ -211,6 +303,10 @@ impl Network {
         let address = match self.family {
             Evm(..) => evm_address(text)?,
             Tron => base58check(text, &[0x41])?,
+            Bitcoin if self.test && text.to_ascii_lowercase().starts_with("tb1") => {
+                segwit(text, "tb")?
+            }
+            Bitcoin if self.test => base58check(text, &[111, 196])?,
             Bitcoin if text.to_ascii_lowercase().starts_with("bc1") => segwit(text, "bc")?,
             Bitcoin => base58check(text, &[0, 5])?,
             Litecoin if text.to_ascii_lowercase().starts_with("ltc1") => segwit(text, "ltc")?,
@@ -223,14 +319,14 @@ impl Network {
                 );
                 text.to_owned()
             }
-            Ton => ton(text)?.0,
+            Ton => ton(text, self.test)?.0,
             Zcash => {
-                ensure!(
+                let prefixes = if self.test {
+                    ["tm", "t2", "ztestsapling1", "utest1"]
+                } else {
                     ["t1", "t3", "zs1", "u1"]
-                        .iter()
-                        .any(|p| text.starts_with(p)),
-                    INVALID
-                );
+                };
+                ensure!(prefixes.iter().any(|p| text.starts_with(p)), INVALID);
                 let a = zcash_address::ZcashAddress::try_from_encoded(text)
                     .ok()
                     .context(INVALID)?;
@@ -241,7 +337,13 @@ impl Network {
                 ensure!(matches!(text.len(), 95 | 106), INVALID);
                 let a = text.parse::<monero::Address>().ok().context(INVALID)?;
                 ensure!(
-                    a.network == monero::Network::Mainnet && a.to_string() == text,
+                    a.network
+                        == match self.id {
+                            "xmr-test" => monero::Network::Testnet,
+                            "xmr-stage" => monero::Network::Stagenet,
+                            _ => monero::Network::Mainnet,
+                        }
+                        && a.to_string() == text,
                     INVALID
                 );
                 text.to_owned()
@@ -249,6 +351,10 @@ impl Network {
         };
         let contract = if contract.trim().is_empty() {
             String::new()
+        } else if self.test && self.family == Solana {
+            let mint = contract.trim();
+            ensure!(key(mint)? != [0; 32] && mint != super::SOL, INVALID);
+            mint.to_owned()
         } else if self.family == Tron {
             base58check(contract.trim(), &[0x41])?
         } else {
@@ -261,15 +367,37 @@ impl Network {
             address,
             contract,
             local_rpc,
+            test_price: None,
         })
     }
 }
 pub fn network_by_id(id: &str) -> Result<&'static Network> {
-    NETWORKS.iter().find(|n| n.id == id).context("不支持的网络")
+    NETWORKS
+        .iter()
+        .chain(TESTNETS)
+        .find(|n| n.id == id)
+        .context("不支持的网络")
 }
 impl Entry {
+    pub fn is_test(&self) -> bool {
+        network_by_id(&self.net).is_ok_and(|n| n.test)
+    }
+    pub fn set_test_price(&mut self, price: Option<D>) -> Result<()> {
+        if let Some(value) = price {
+            ensure!(
+                self.is_test()
+                    && !self.contract.is_empty()
+                    && value > D::ZERO
+                    && !balances::known_test_token(&self.net, &self.contract),
+                "请为自定义测试代币填写正数参考价"
+            );
+        }
+        self.test_price = price;
+        Ok(())
+    }
     pub fn private(&self) -> bool {
-        self.net == "xmr" || (self.net == "zec" && !self.address.starts_with('t'))
+        matches!(self.net.as_str(), "xmr" | "xmr-stage" | "xmr-test")
+            || (matches!(self.net.as_str(), "zec" | "zec-test") && !self.address.starts_with('t'))
     }
     pub fn queryable(&self) -> bool {
         !self.private() || (self.local_rpc && !cfg!(any(target_os = "android", target_os = "ios")))
@@ -277,31 +405,49 @@ impl Entry {
     pub fn same(&self, other: &Self) -> bool {
         self.net == other.net
             && (self.address == other.address
-                || (self.net == "ton"
-                    && ton(&self.address)
+                || (matches!(self.net.as_str(), "ton" | "ton-test")
+                    && ton(&self.address, self.is_test())
                         .ok()
-                        .zip(ton(&other.address).ok())
+                        .zip(ton(&other.address, self.is_test()).ok())
                         .is_some_and(|(a, b)| a.1 == b.1)))
+    }
+    pub fn receive_payload(&self) -> Result<String> {
+        self.check()?;
+        let net = network_by_id(&self.net)?;
+        if let (true, Evm(chain, _)) = (net.test, net.family) {
+            return Ok(format!("ethereum:{}@{chain}", self.address));
+        }
+        Ok(self.address.clone())
     }
     pub fn wallet_link(&self) -> Option<String> {
         if self.private() {
             return None;
         }
-        let unit = network_by_id(&self.net).ok()?.coin?;
+        let network = network_by_id(&self.net).ok()?;
+        if network.test {
+            let Evm(chain, _) = network.family else {
+                return None;
+            };
+            self.check().ok()?;
+            return Some(format!(
+                "https://link.metamask.io/send/{}@{chain}",
+                self.address
+            ));
+        }
+        let unit = network.coin?;
         Some(format!(
             "https://link.trustwallet.com/open_coin?asset=c{unit}"
         ))
     }
     pub fn check(&self) -> Result<()> {
-        ensure!(
-            network_by_id(&self.net)?.validate(&self.address, &self.contract, self.local_rpc)?
-                == *self,
-            INVALID
-        );
+        let mut canonical =
+            network_by_id(&self.net)?.validate(&self.address, &self.contract, self.local_rpc)?;
+        canonical.set_test_price(self.test_price)?;
+        ensure!(canonical == *self, INVALID);
         Ok(())
     }
 }
-pub use balances::{fetch, prices};
+pub use balances::{fetch, fetch_test, prices};
 
 #[cfg(test)]
 mod tests {
@@ -372,6 +518,82 @@ mod tests {
             .is_err());
         assert!(network_by_id("unknown").is_err());
     }
+    #[test]
+    fn test_addresses_and_external_links_cannot_fall_back_to_mainnet() -> Result<()> {
+        let mut ids = std::collections::BTreeSet::new();
+        for n in NETWORKS.iter().chain(TESTNETS) {
+            assert!(ids.insert(n.id));
+            if n.test {
+                assert!(n.coin.is_none());
+                if let Evm(chain, _) = n.family {
+                    let e = n.validate(EVM, "", false)?;
+                    assert!(!e.same(&network_by_id("eth")?.validate(EVM, "", false)?));
+                    assert_eq!(
+                        e.wallet_link().unwrap(),
+                        format!("https://link.metamask.io/send/{EVM}@{chain}")
+                    );
+                    assert!(NETWORKS
+                        .iter()
+                        .all(|m| !matches!(m.family,Evm(id,_) if id==chain)));
+                    assert_eq!(e.receive_payload()?, format!("ethereum:{EVM}@{chain}"));
+                    let mut bad = e;
+                    bad.address.push_str("?amount=1");
+                    assert!(bad.wallet_link().is_none());
+                }
+            }
+        }
+        let btc = bs58::encode([&[111u8][..], &[12u8; 20]].concat())
+            .with_check()
+            .into_string();
+        let mut ton = URL_SAFE_NO_PAD.decode(TON_ADDR)?;
+        ton[0] |= 0x80;
+        let checksum = crc::Crc::<u16>::new(&crc::CRC_16_XMODEM)
+            .checksum(&ton[..34])
+            .to_be_bytes();
+        ton[34..].copy_from_slice(&checksum);
+        let ton = URL_SAFE_NO_PAD.encode(ton);
+        for (main, test, real, addr) in [
+            (
+                "btc",
+                "btc-test4",
+                "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
+                btc.as_str(),
+            ),
+            ("ton", "ton-test", TON_ADDR, ton.as_str()),
+            (
+                "zec",
+                "zec-test",
+                "t3aPMe94jMKyrgkbH5SSukimvdMFJ59EFhP",
+                "tm9iMLAuYMzJ6jtFLcA7rzUmfreGuKvr7Ma",
+            ),
+        ] {
+            let t = network_by_id(test)?;
+            let e = t.validate(addr, "", false)?;
+            assert!(e.is_test() && e.wallet_link().is_none() && e.queryable());
+            assert!(network_by_id(main)?.validate(addr, "", false).is_err());
+            assert!(t.validate(real, "", false).is_err());
+        }
+        let mut xmr = XMR.parse::<monero::Address>()?;
+        for (id, net) in [
+            ("xmr-stage", monero::Network::Stagenet),
+            ("xmr-test", monero::Network::Testnet),
+        ] {
+            xmr.network = net;
+            let n = network_by_id(id)?;
+            let e = n.validate(&xmr.to_string(), "", false)?;
+            assert!(e.private() && !e.queryable() && e.wallet_link().is_none());
+            assert!(fetch_test(&e, &BTreeMap::new()).is_err());
+            let opted = n.validate(&e.address, "", true)?;
+            assert!(opted.private() && opted.wallet_link().is_none());
+            assert_eq!(
+                opted.queryable(),
+                !cfg!(any(target_os = "android", target_os = "ios"))
+            );
+            assert!(n.validate(XMR, "", false).is_err());
+        }
+        Ok(())
+    }
+
     #[test]
     fn ton_bounce_flag_does_not_duplicate_the_balance() {
         let n = network_by_id("ton").unwrap();
