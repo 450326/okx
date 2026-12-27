@@ -796,3 +796,12 @@ iPhone Duo 全屏包验证完成
 2026.12.28
 - README.md 与 backend/.env.example 补充代理部署、新密码规则、TOTP 迁移和密钥保管、Socket.IO 握手方式以及 PR 测试流程。
 - 最终复验。固定 Rust 1.100.1 编译器由仓库配置选中，cargo fmt --check 通过，库和核心测试通过 92 项、忽略 9 项。Node 24.24.0 下版本校验和 4 项版本测试通过。pnpm 类型检查、静态检查和 98 项后端测试全部通过，包含真实 Caddy 2.11.9 转发、HTTP 和 Socket.IO 回环测试。3 个工作流的 YAML 解析、上传条件及 Linux Caddy 发行包 SHA-512 核验通过。
+2026.12.28
+- PR #25 第三次 iOS 构建已编译真机与模拟器版本并通过 Pro Max 和 Duo 外屏，首次展开到 180° 后遇到 hinge 固定 30 秒切屏超时。native/ios/duo.sh 与 verify-duo.py 将端点角度确认和活动屏、Slint 新帧校验分开，单帧最多等待 240 秒，仍验证同一进程、七帧、侧滑、图表与草稿，截图校验失败不会通过。
+- .github/workflows/native.yml 为 iOS 构建和模拟器测试预留 85 分钟和 60 分钟，不改 SDK 下限、上传条件或发布配置。
+2026.12.28
+- native/ios/test_duo.py 模拟已到 180° 后延迟 44 秒开屏、界面再延迟 4 秒，覆盖外屏不切换、进程及草稿状态异常。Linux CI 增加离线回归，docs/windows-parity.md 补充新验收与临时回传说明。
+2026.12.28
+- 优化 native/ios/smoke.sh，在启动模拟器前只编译一次可见性检查程序，Pro Max 与 Duo 共用。由 simctl bootstatus 确认开机后直接执行安装，省去额外枚举全部模拟器的等待。
+2026.12.28
+- PR #25 本地验证通过。3 项 Duo 离线测试、两组历史七帧回放和模拟采集通过，内屏配错外屏图片会拒绝。2 个 Bash 脚本语法、工作流解析和上传条件、版本校验与 4 项版本测试均通过。Windows 无 Xcode，真实切屏结果由新一轮 macOS CI 验证。
