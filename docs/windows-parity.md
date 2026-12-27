@@ -74,7 +74,7 @@ Windows 本机已验证两端 WSS、拒绝错误身份、传输时效、二次�
 
 ## 验收和证据
 
-从仓库根目录运行 `node scripts/check-windows-parity.mjs`，检查路由和接口清单是否遗漏、重复或拼写不一致。脚本检查清单覆盖，不判定业务完成。进入 `native` 运行 `cargo test --locked --lib --test core` 验证模拟账本和界面交互。涉及网络账户的验证须在有授权的测试环境中进行。
+按上表人工核对路由和接口名称是否遗漏、重复或拼写不一致，清单覆盖不代表业务完成（原 `node scripts/check-windows-parity.mjs` 脚本已随旧版源码清理移除）。进入 `native` 运行 `cargo test --locked --lib --test core` 验证模拟账本和界面交互。涉及网络账户的验证须在有授权的测试环境中进行。
 
 | 平台 | 验收范围 | 当前证据与待办 |
 | --- | --- | --- |
