@@ -663,3 +663,6 @@ iPhone Duo 全屏包验证完成
 2026.12.27
 - 2.3.0 同版修正 native/src/chain.rs、chain/swap.rs、desk/chain.rs、chain.slint、messages.tsv 和 docs/onchain.md。通过 Solana RPC 核对 Mint 程序、精度及 Token-2022 当前显示倍率。余额和报价使用钱包显示单位，卖出先向下换算链上整数。倍率切换窗口、精度不匹配或二次核对失败时停止报价。
 - 复测 63 项库测试、12 项核心测试、2 项公开只读接口测试、4 项版本规则用例及格式、Clippy 均通过。新增测试覆盖拆股前后数量转换、精度不一致及切换窗口。保留 2.3.0 第 11 版，仅重新构建本次安装包。
+2026.12.27
+- 2.3.0 最终客户端 e388543 通过 GitHub Actions 52049552156 的 Linux、Android 两种架构、iOS 构建与测试。Windows 安装包、便携版、Linux、两个 Android 包和自签用 IPA 已在 native/output/agent-2.3.0 汇总并复核 SHA256SUMS.txt。Windows 使用隔离目录启动成功，两个 APK 与 2.2.0 签名一致，IPA 已核对回跳、版本和平台配置。未发布 Release，未改更新源。
+- 复核 iOS Pro Max 启动和 Duo 七帧记录。同一进程在 466×678 外屏、951×669 内屏和半折间完成行情与交易两轮切换，搜索、限价和数量保留。链上页面单独做了多尺寸渲染，浏览器钱包以模拟扩展验证连接、签名、错号和取消。docs/windows-parity.md 保留真机签名、链上页实际开合及资金到账待验证项。
