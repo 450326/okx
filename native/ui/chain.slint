@@ -6,7 +6,7 @@ export struct ChainRow {
     tone:int, up:bool, stock:bool, boost:bool, suspect:bool, verified:bool, liquidity:string,
 }
 export struct ChainInfo {
-    selected:ChainRow, tab:int, history:bool, loading:bool, waiting:bool, sending:bool,
+    selected:ChainRow, ready:bool, tab:int, history:bool, loading:bool, waiting:bool, sending:bool,
     note:string, error:bool, wallet:string, balance:string, sell:bool,
     receive:string, minimum:string, impact:string, fee:string, seconds:int,
     pay-unit:string, listed:string, quoted:string,
@@ -137,7 +137,7 @@ component Swap inherits Rectangle {
             if !root.info.waiting && !root.info.loading: Btn {
                 height:47px; primary:true; danger:root.quoted && root.info.wallet!="";
                 title:root.info.sending ? "等待链上确认" : root.quoted && root.info.wallet!="" ? "确认并去钱包签名" : root.info.wallet!="" ? "获取交易报价" : "试算兑换";
-                blocked:root.token.suspect || root.locked || root.amount=="";
+                blocked:!root.info.ready || root.token.suspect || root.locked || root.amount=="";
                 hit=>{root.act(root.quoted && root.info.wallet!="" ? "sign" : "quote","");}
             }
             Notice {caption:"签名后会提交交易。请在钱包核对收付和费用，勿输入助记词或私钥。";}

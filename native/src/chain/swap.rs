@@ -16,6 +16,67 @@ const SLIPPAGE: u64 = 50;
 const TTL: u64 = 45;
 const FEE: u64 = 19_000; // 1 signature + 1.4M CU at 10,000 micro-lamports/CU.
 
+// SPL Token-2022 scaled UI amounts change at corporate actions. The user enters
+// display units, whereas Solana and the route instruction use unscaled integers.
+fn read_scale(t: &Token, v: &Value, now: i64) -> Result<Decimal> {
+    let data = &v["data"]["parsed"];
+    let info = &data["info"];
+    ensure!(
+        v["owner"] == t.program
+            && data["type"] == "mint"
+            && info["isInitialized"] == true
+            && info["decimals"] == t.decimals,
+        "链上合约或精度不匹配"
+    );
+    let Some(s) = info["extensions"]
+        .as_array()
+        .and_then(|l| l.iter().find(|x| x["extension"] == "scaledUiAmountConfig"))
+        .map(|x| &x["state"])
+    else {
+        ensure!(!t.stock, "无法核对代币换算比例，请刷新");
+        return Ok(Decimal::ONE);
+    };
+    let stamp = s["newMultiplierEffectiveTimestamp"]
+        .as_i64()
+        .context("无法核对代币换算比例，请刷新")?;
+    // Includes the full quote lifetime on the approach to an activation.
+    ensure!(
+        stamp <= 0 || stamp.abs_diff(now) > 900 + TTL,
+        "代币换算比例调整中，请稍后再试"
+    );
+    let field = if stamp <= now {
+        "newMultiplier"
+    } else {
+        "multiplier"
+    };
+    let scale = s[field]
+        .as_str()
+        .and_then(|s| Decimal::from_str_exact(s).ok())
+        .filter(|v| *v > Decimal::ZERO && *v <= Decimal::from(1_000_000))
+        .context("无法核对代币换算比例，请刷新")?;
+    Ok(scale)
+}
+pub fn mint_scale(t: &Token) -> Result<Decimal> {
+    let v = rpc(
+        "getAccountInfo",
+        json!([t.mint,{"encoding":"jsonParsed","commitment":"confirmed"}]),
+    )?;
+    read_scale(t, &v["value"], crate::book::now())
+}
+fn scaled(n: u64, dp: u32, scale: Decimal) -> String {
+    Decimal::from_i128_with_scale(n as i128, dp)
+        .checked_mul(scale)
+        .map(|v| v.trunc_with_scale(dp).normalize().to_string())
+        .unwrap_or_else(|| "—".into())
+}
+pub fn display(t: &Token, n: u64, usdc: bool) -> String {
+    if usdc {
+        return amount(n, 6);
+    }
+    t.scale
+        .map_or_else(|| "—".into(), |s| scaled(n, t.decimals, s))
+}
+
 pub fn units(text: &str, decimals: u32) -> Result<u64> {
     let s = text.trim();
     ensure!(
@@ -45,7 +106,7 @@ pub struct Intent {
     pub input: String,
     pub output: String,
     pub pay: u64,
-    pub receive_dp: u32,
+    pub scale: Decimal,
     pub owner: String,
 }
 impl Intent {
@@ -57,11 +118,22 @@ impl Intent {
         if !owner.is_empty() {
             key(owner)?;
         }
+        let scale = t.scale.context("无法核对代币换算比例，请刷新")?;
+        let display_input = units(text, if sell { t.decimals } else { 6 })?;
+        let pay = if sell {
+            Decimal::from(display_input)
+                .checked_div(scale)
+                .and_then(|n| n.trunc().to_u64())
+                .filter(|n| *n > 0)
+                .context("数量过小或小数位数超限")?
+        } else {
+            display_input
+        };
         Ok(Self {
             input: if sell { t.mint.clone() } else { USDC.into() },
             output: if sell { USDC.into() } else { t.mint.clone() },
-            pay: units(text, if sell { t.decimals } else { 6 })?,
-            receive_dp: if sell { 6 } else { t.decimals },
+            pay,
+            scale,
             owner: owner.to_owned(),
         })
     }
@@ -204,6 +276,7 @@ fn parse(intent: Intent, v: &Value) -> Result<Quote> {
 }
 pub fn quote(t: &Token, intent: Intent) -> Result<Quote> {
     t.check()?;
+    ensure!(mint_scale(t)? == intent.scale, "代币换算比例已变化，请刷新");
     let preview = intent.owner.is_empty();
     let endpoint = if preview { "order" } else { "build" };
     let mut req = agent()
@@ -558,6 +631,28 @@ mod tests {
         let v = json!({"inputMint":intent.input,"outputMint":intent.output,"inAmount":"1000000","outAmount":"500000","otherAmountThreshold":"497500","slippageBps":50,"swapMode":"ExactIn","priceImpactPct":"0.0007",
             "swapInstruction":{"programId":JUP,"data":B64.encode(data),"accounts":accounts},"blockhashWithMetadata":{"blockhash":vec![1u8;32]}});
         (parse(intent, &v).unwrap(), a, v, pair)
+    }
+    #[test]
+    fn token2022_wallet_units_round_toward_zero_and_freeze_at_splits() {
+        let mut t = crate::chain::samples()[2].clone();
+        let mut v = json!({"owner":t.program,"data":{"parsed":{"type":"mint","info":{"isInitialized":true,"decimals":8,"extensions":[
+            {"extension":"scaledUiAmountConfig","state":{"multiplier":"1.25","newMultiplier":"2.5","newMultiplierEffectiveTimestamp":10000}}
+        ]}}}});
+        assert!(read_scale(&t, &v, 9900).is_err());
+        assert!(read_scale(&t, &v, 10100).is_err());
+        t.scale = Some(read_scale(&t, &v, 7000).unwrap());
+        assert_eq!(display(&t, 100_000_000, false), "1.25");
+        assert_eq!(display(&t, 100_000_000, true), "100");
+        assert_eq!(Intent::new(&t, true, "1.25", "").unwrap().pay, 100_000_000);
+        assert_eq!(
+            Intent::new(&t, true, "1.25000001", "").unwrap().pay,
+            100_000_000
+        );
+        t.scale = Some(read_scale(&t, &v, 12000).unwrap());
+        assert_eq!(display(&t, 100_000_000, false), "2.5");
+        assert_eq!(Intent::new(&t, true, "2.5", "").unwrap().pay, 100_000_000);
+        v["data"]["parsed"]["info"]["decimals"] = json!(6);
+        assert!(read_scale(&t, &v, 12000).is_err());
     }
     #[test]
     fn exact_quantities_and_price_guards() {

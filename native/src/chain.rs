@@ -79,6 +79,7 @@ fn get(url: &str) -> Result<Value> {
 #[derive(Clone, Debug)]
 pub struct Token {
     pub mint: String,
+    pub scale: Option<rust_decimal::Decimal>,
     pub symbol: String,
     pub decimals: u32,
     pub price: f64,
@@ -127,6 +128,7 @@ impl Token {
             "Token"
         });
         Some(Self {
+            scale: None,
             icon: t["icon"].as_str().and_then(icon_url),
             program: t["tokenProgram"].as_str()?.to_owned(),
             mint: mint.to_owned(),
@@ -362,14 +364,16 @@ fn thumbnail(client: &ureq::Agent, url: &str) -> Result<Vec<u8>> {
 #[cfg(test)]
 pub fn samples() -> Vec<Token> {
     let token = |symbol: &str, mint: &str, price: f64, pct: f64, dp: u32| {
-        Token::from_json(
+        let mut token = Token::from_json(
             &json!({
                 "id":mint,"symbol":symbol,"decimals":dp,"usdPrice":price,"mcap":53450000.,
                 "tokenProgram":swap::SPL22,"liquidity":1170000.,"stats24h":{"priceChange":pct}
             }),
             symbol == "HELP",
         )
-        .unwrap()
+        .unwrap();
+        token.scale = Some(rust_decimal::Decimal::ONE);
+        token
     };
     let mut out = vec![
         token("SOL", SOL, 59.18, 1.27, 9),
@@ -436,6 +440,9 @@ mod tests {
             .iter()
             .find(|t| t.symbol == "AAPLx")
             .context("AAPLx missing")?;
+        let mut stock_token = t.clone();
+        stock_token.scale = Some(swap::mint_scale(t)?);
+        let t = &stock_token;
         let icon = thumbnail(&agent(), t.icon.as_deref().context("AAPLx icon missing")?)?;
         ensure!(icon.len() == 64 * 64 * 4);
         for sell in [false, true] {

@@ -126,6 +126,7 @@ pub(super) struct Panel {
     wallet: Wallet,
     quote: Option<Quote>,
     load: Job<Load>,
+    scale: Job<rust_decimal::Decimal>,
     balance: Job<u64>,
     available: Option<u64>,
     receipts: Vec<Receipt>,
@@ -148,6 +149,14 @@ impl Panel {
         state.wallet = short(&self.owner).into();
         if let Some(t) = &self.selected {
             state.selected = row(t, &self.icons);
+            state.ready = t.scale.is_some();
+            if self.scale.is_some() {
+                state.note = "正在核对合约与精度…".into();
+            }
+            if !state.ready && self.scale.is_none() && !t.suspect && state.note.is_empty() {
+                state.error = true;
+                state.note = "无法核对代币换算比例，请刷新".into();
+            }
             state.pay_unit = if state.sell {
                 t.symbol.as_str()
             } else {
@@ -158,22 +167,16 @@ impl Panel {
                 .available
                 .map_or_else(
                     || "—".into(),
-                    |n| {
-                        format!(
-                            "{} {}",
-                            swap::amount(n, if state.sell { t.decimals } else { 6 }),
-                            state.pay_unit
-                        )
-                    },
+                    |n| format!("{} {}", swap::display(t, n, !state.sell), state.pay_unit),
                 )
                 .into();
             if let Some(q) = &self.quote {
                 let unit = if state.sell { "USDC" } else { &t.symbol };
                 state.seconds = q.seconds() as i32;
                 state.receive =
-                    format!("{} {unit}", swap::amount(q.receive, q.intent.receive_dp)).into();
+                    format!("{} {unit}", swap::display(t, q.receive, state.sell)).into();
                 state.minimum =
-                    format!("{} {unit}", swap::amount(q.minimum, q.intent.receive_dp)).into();
+                    format!("{} {unit}", swap::display(t, q.minimum, state.sell)).into();
                 state.impact = q
                     .impact
                     .map_or_else(|| "—".to_owned(), |n| format!("{:.3}%", n.abs()))
@@ -216,6 +219,7 @@ impl Panel {
     }
     fn clear_selection(&mut self, ui: &MainWindow) {
         self.invalidate();
+        self.scale = None;
         self.selected = None;
         self.info.sell = false;
         self.balance = None;
@@ -326,6 +330,10 @@ impl Panel {
                     .context("代币行情已变化")?
                     .clone();
                 self.clear_selection(ui);
+                if !cfg!(test) && !t.suspect {
+                    let pending = t.clone();
+                    self.scale = job(move || swap::mint_scale(&pending));
+                }
                 self.selected = Some(t);
                 self.load_balance();
             }
@@ -474,10 +482,13 @@ impl Panel {
                     signature: tx.signature.clone(),
                     time: now(),
                     mint: token.mint.clone(),
-                    paid: format!("{} {pay}", ui.get_chain_amount()),
+                    paid: format!(
+                        "{} {pay}",
+                        swap::display(token, intent.pay, !self.info.sell)
+                    ),
                     minimum: format!(
                         "{} {receive}",
-                        swap::amount(quote.minimum, intent.receive_dp)
+                        swap::display(token, quote.minimum, self.info.sell)
                     ),
                     confirmed: None,
                 };
@@ -542,6 +553,15 @@ impl Panel {
             }
             if changed {
                 self.rows(ui);
+                dirty = true;
+            }
+        }
+        if let Some(scale) = poll(&mut self.scale) {
+            if let Some(t) = &mut self.selected {
+                match scale {
+                    Ok(s) => t.scale = Some(s),
+                    Err(e) => self.note(&e.to_string(), true),
+                }
                 dirty = true;
             }
         }

@@ -9,7 +9,7 @@
 3. 可搜索符号、名称或完整的 Solana Mint 地址。先核对全地址，点「浏览器」查看 Solana Explorer。名称、图片和涨幅都不能证明资产身份。无法加载的图标用字母替代。
 4. 买入填写支付的 USDC 数量，卖出填写持有的代币数量。未连接钱包时可试算。试算只表示当前可查到的报价，不能用于签名。
 
-首批 TradFi 收录 AAPLx、NVDAx、TSLAx、MSFTx、GOOGLx、METAx、AMZNx、SPYx、QQQx、COINx、MSTRx、AMDx、NFLXx、PLTRx、HOODx、AVGOx、INTCx、TSMx、BABAx 和 GLDx。数量按代币计。xStocks 是跟踪标的资产的代币化产品，不代表直接持股或拥有股东投票权。请先阅读[发行方说明与使用限制](https://docs.xstocks.fi/docs/product-legal-overview)。合约变更、发行方暂停交易或查询失败都会阻止已收录产品的报价。
+首批 TradFi 收录 AAPLx、NVDAx、TSLAx、MSFTx、GOOGLx、METAx、AMZNx、SPYx、QQQx、COINx、MSTRx、AMDx、NFLXx、PLTRx、HOODx、AVGOx、INTCx、TSMx、BABAx 和 GLDx。余额和报价按钱包显示单位计算，卖出时向下取整到可提交的链上最小单位。客户端核对链上精度和 [Token-2022 换算比例](https://docs.xstocks.fi/developers/multipliers)，在比例变动前后约 16 分钟内暂停报价。xStocks 是跟踪标的资产的代币化产品，不代表直接持股或拥有股东投票权。请先阅读[发行方说明与使用限制](https://docs.xstocks.fi/docs/product-legal-overview)。合约变更、发行方暂停交易或查询失败都会阻止已收录产品的报价。
 
 ## 用钱包确认
 

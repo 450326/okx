@@ -747,3 +747,8 @@ DEX Screener 付费推广，不代表推荐。	Paid DEX Screener boosts, not rec
 暂无兑换路径或合约不可用	No available swap route.	交換経路がありません。	교환 경로 없음.
 链上预检失败，请核对余额、账户租金和滑点	Preflight failed. Check balance, rent and slippage.	事前確認失敗。残高、家賃、スリッページを確認してください。	사전 검사 실패. 잔액, 임대료 및 슬리피지를 확인하세요.
 部分行情暂不可用，可稍后刷新	Partial results. Refresh later.	一部の相場を取得できませんでした。	일부 시세를 불러오지 못했습니다.
+正在核对合约与精度…	Checking mint and decimals…	アドレスと精度を確認中…	주소와 소수점 확인 중…
+无法核对代币换算比例，请刷新	Cannot verify conversion. Refresh.	換算率を確認できません。更新してください。	환산 비율 확인 실패. 새로 고치세요.
+代币换算比例调整中，请稍后再试	Conversion changing. Try later.	換算率の変更中です。後で再試行してください。	환산 비율 변경 중. 잠시 후 다시 시도하세요.
+代币换算比例已变化，请刷新	Conversion changed. Refresh.	換算率が変わりました。更新してください。	환산 비율 변경됨. 새로 고치세요.
+链上合约或精度不匹配	Mint or decimals mismatch.	アドレスまたは精度が一致しません。	주소 또는 소수점 불일치.
