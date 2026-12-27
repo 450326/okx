@@ -11,11 +11,8 @@ fn parse(source: &'static str) -> Table {
         let Some(key) = cols.next() else {
             continue;
         };
-        let translations = std::array::from_fn(|_| {
-            cols.next()
-                .filter(|value| !value.is_empty())
-                .unwrap_or(key)
-        });
+        let translations =
+            std::array::from_fn(|_| cols.next().filter(|value| !value.is_empty()).unwrap_or(key));
         table.insert(key, translations);
     }
     table

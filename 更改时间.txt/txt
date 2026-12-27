@@ -749,3 +749,12 @@ iPhone Duo 全屏包验证完成
 - 修复 #18：native/src/language.rs 解析 messages.tsv 时缺失或为空的翻译回退到原文，异常行不再触发发布构建 panic = abort；新增异常行回退单元测试。native/build.rs 在构建时校验每行 4 个非空列，格式错误在构建阶段提示。
 - native/src/lib.rs 的 Android 启动路径移除 bind_activity、slint::android::init 与 run 的 expect，初始化失败通过 logcat 记录错误并正常返回退出；native/src/session.rs 与 native/src/ai.rs 的 HMAC 初始化改为返回错误，不再 panic。
 - 本机缺少 cargo、node 工具链，未运行 Rust 构建、测试和版本脚本；静态核对 native/ui/messages.tsv 共 950 行均为 4 列非空，未改动版本号与更新源。
+
+2026.12.28
+- 修复 issue #19：Linux 自动更新改为在窗口退出、数据库关闭并释放单实例锁后再启动新版（native/src/updates/install.rs、native/src/updates.rs、native/src/lib.rs），启动失败时恢复旧可执行文件；解压后先校验 ELF 头，避免无效文件替换程序。
+- 新增桌面端单实例锁 native/src/instance.rs（数据目录 native-v1.lock，File::try_lock），重复启动时聚焦已运行窗口并退出，避免新旧实例同时读写 SQLite 与状态文件。
+- 新增测试：单实例锁互斥与释放、Linux 更新延迟重启及失败回滚。本机无 node、cargo 及 gh 环境，未运行版本脚本、测试与构建。
+2026.12.28
+- 合并 main 解决 PR #23 的变更记录冲突，保留 #13 和 #18 的全部内容。桌面锁文件显式保留原文件，Linux 请求退出失败时回滚可执行文件，单独报告恢复失败。
+2026.12.28
+- PR #23 验证。按 rustfmt 统一 instance.rs 和 language.rs 格式。Windows 上 cargo fmt --check、版本校验和 release 编译通过，Rust 库与核心测试共通过 92 项、忽略 9 项，含桌面锁排他和释放。Linux 专属回滚用例需在 Linux 运行。

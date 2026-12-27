@@ -8,6 +8,8 @@ mod desk;
 mod duo_probe;
 mod indicators;
 mod input;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod instance;
 pub mod language;
 pub mod market;
 pub mod news;
@@ -88,6 +90,23 @@ fn android_main(app: slint::android::AndroidApp) {
 
 pub fn run(dir: Option<std::path::PathBuf>) -> Result<(), slint::PlatformError> {
     use std::{cell::RefCell, rc::Rc};
+    let home = match dir {
+        Some(v) => Ok(v),
+        None => store::data_dir(),
+    };
+    // Desktop can launch twice; mobile systems already run one app process.
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    let (lock, home) = match home {
+        Ok(home) => match instance::acquire(&home) {
+            Ok(Some(lock)) => (Some(lock), Ok(home)),
+            Ok(None) => {
+                instance::focus_existing();
+                return Ok(());
+            }
+            Err(e) => (None, Err(e)),
+        },
+        Err(e) => (None, Err(e)),
+    };
     let ui = MainWindow::new()?;
     ui.set_desktop(cfg!(any(target_os = "windows", target_os = "linux")));
     if ui.get_desktop() {
@@ -98,10 +117,7 @@ pub fn run(dir: Option<std::path::PathBuf>) -> Result<(), slint::PlatformError> 
         .on_translate(|s, id| language::translate(&s, id).into());
     ui.set_license(include_str!("../ui/fonts/OFL.txt").into());
     let setup = || -> anyhow::Result<desk::Desk> {
-        let dir = match dir {
-            Some(v) => v,
-            None => store::data_dir()?,
-        };
+        let dir = home?;
         desk::Desk::new(store::Store::open(&dir)?, &ui)
     };
     let state = match setup() {
@@ -164,5 +180,11 @@ pub fn run(dir: Option<std::path::PathBuf>) -> Result<(), slint::PlatformError> 
             }
         },
     );
-    ui.run()
+    let result = ui.run();
+    drop(timer);
+    drop(ui);
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    drop(lock);
+    updates::relaunch_after_exit();
+    result
 }
