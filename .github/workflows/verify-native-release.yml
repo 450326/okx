@@ -72,13 +72,11 @@ jobs:
       VERSION: ${{ inputs.version }}
       EXPECTED: ${{ needs.verify.outputs[matrix.platform] }}
     steps:
-      - name: Ensure the Linux runner has a virtual display
+      - name: Install the Linux desktop runtime and virtual display
         if: runner.os == 'Linux'
         run: |
-          if ! command -v xvfb-run || ! command -v xauth; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends xvfb xauth
-          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfontconfig1 libxkbcommon-x11-0 libx11-6 xvfb xauth
       - name: Check and download through the 2.1.0 app without installing
         shell: python
         run: |

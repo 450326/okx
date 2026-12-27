@@ -703,3 +703,6 @@ iPhone Duo 全屏包验证完成
 - updates/agent.json 随 930f265 上线。旧客户端的校验代码从公开更新源取得 2.4.1，验证 Windows、Linux、Android 两个架构和 iOS 选包及签名。切换后 Rust 离线测试 88 项和版本规则测试 4 项通过。
 - Windows 2.1.0 实际检测到 2.4.1 并开始下载，本机网络超时。独立 P 盘目录中使用已校验的安装包验证覆盖安装和重启，2.1.0 测试账本原余额 8000 与更新偏好保留，数据库完整性检查通过。
 - .github/workflows/verify-native-release.yml 增加可选的旧客户端自动下载测试。用固定摘要校验 2.1.0 便携包，再核对客户端实际下载结果。docs/native-updates.md 补充操作说明。两个原版归档摘要、任务脚本语法和新版本的预期摘要已在本地核对。
+2026.12.27
+- GitHub Actions 52118697087 再次通过公开文件校验。原版 Windows 2.1.0 自动下载 2.4.1 安装包，8173952 字节，SHA-256 一致。Linux 测试机缺少 libxkbcommon-x11，旧客户端未能启动。
+- .github/workflows/verify-native-release.yml 的 Linux 测试补齐 X11 键盘与字体运行库，README.md 补充 Ubuntu、Debian 的 libxkbcommon-x11-0 依赖。未变更客户端和安装包。
