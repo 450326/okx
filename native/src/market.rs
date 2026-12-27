@@ -196,7 +196,7 @@ impl SpotRule {
 #[derive(Default)]
 pub(crate) struct SpotCatalog {
     pub classes: std::collections::HashMap<String, bool>,
-    pub stocks: std::collections::HashMap<String, SpotRule>,
+    pub cash: std::collections::HashMap<String, SpotRule>,
 }
 pub(crate) fn spot_catalog(rows: &[V]) -> SpotCatalog {
     let mut catalog = SpotCatalog::default();
@@ -215,8 +215,12 @@ pub(crate) fn spot_catalog(rows: &[V]) -> SpotCatalog {
         let stock = category == "3";
         catalog.classes.insert(id.clone(), stock);
         // An X prefix alone is not a stock classification (XRP, XLM, ...).
-        if stock
-            && base.starts_with('X')
+        let supported = if stock {
+            base.starts_with('X')
+        } else {
+            crate::chain::cash_coin(&base)
+        };
+        if supported
             && base.len() > 1
             && base
                 .bytes()
@@ -227,7 +231,7 @@ pub(crate) fn spot_catalog(rows: &[V]) -> SpotCatalog {
                 number(&s(&r["minSz"])),
                 number(&s(&r["tickSz"])),
             ) {
-                catalog.stocks.insert(
+                catalog.cash.insert(
                     id,
                     SpotRule {
                         step,

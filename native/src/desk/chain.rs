@@ -1,4 +1,6 @@
+mod local;
 use super::{model, MainWindow, Row, Store};
+use crate::chain::vault::Vault;
 use crate::{
     book::now,
     chain::{
@@ -16,15 +18,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-type Job<T> = Option<Receiver<Result<T>>>;
-fn job<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Job<T> {
+pub(super) type Job<T> = Option<Receiver<Result<T>>>;
+pub(super) fn job<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Job<T> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let _ = tx.send(f());
     });
     Some(rx)
 }
-fn poll<T>(slot: &mut Job<T>) -> Option<Result<T>> {
+pub(super) fn poll<T>(slot: &mut Job<T>) -> Option<Result<T>> {
     let r = match slot.as_ref()?.try_recv() {
         Ok(r) => r,
         Err(TryRecvError::Empty) => return None,
@@ -33,7 +35,7 @@ fn poll<T>(slot: &mut Job<T>) -> Option<Result<T>> {
     *slot = None;
     Some(r)
 }
-fn short(s: &str) -> String {
+pub(super) fn short(s: &str) -> String {
     if s.len() > 14 && s.is_ascii() {
         format!("{}…{}", &s[..6], &s[s.len() - 5..])
     } else {
@@ -124,6 +126,10 @@ pub(super) struct Panel {
     selected: Option<Token>,
     owner: String,
     wallet: Wallet,
+    external: String,
+    vault: Option<Vault>,
+    vault_bad: bool,
+    unlock: Job<local::Response>,
     quote: Option<Quote>,
     load: Job<Load>,
     scale: Job<rust_decimal::Decimal>,
@@ -132,17 +138,30 @@ pub(super) struct Panel {
     receipts: Vec<Receipt>,
     status: Job<(String, Option<bool>)>,
     last_refresh: Option<Instant>,
+    pub(super) settled: bool,
 }
 const RECORDS: &str = "chain-receipts";
 impl Panel {
     pub(super) fn init(store: &Store) -> Self {
+        let vault = Vault::load(store);
         Self {
+            vault_bad: vault.is_err(),
+            vault: vault.ok().flatten(),
             receipts: store.get(RECORDS).ok().flatten().unwrap_or_default(),
             ..Default::default()
         }
     }
     fn render(&self, ui: &MainWindow) {
         let mut state = self.info.clone();
+        state.vault_bad = self.vault_bad;
+        state.external = self.external.as_str().into();
+        state.local_owner = self.local_owner().into();
+        state.exchange_pair = self
+            .selected
+            .as_ref()
+            .and_then(Token::exchange_pair)
+            .unwrap_or_default()
+            .into();
         state.waiting = self.wallet.waiting();
         state.loading = self.load.is_some();
         state.sending = self.status.is_some();
@@ -150,10 +169,15 @@ impl Panel {
         if let Some(t) = &self.selected {
             state.selected = row(t, &self.icons);
             state.ready = t.scale.is_some();
-            if self.scale.is_some() {
+            if state.venue != 2 && self.scale.is_some() {
                 state.note = "正在核对合约与精度…".into();
             }
-            if !state.ready && self.scale.is_none() && !t.suspect && state.note.is_empty() {
+            if state.venue != 2
+                && !state.ready
+                && self.scale.is_none()
+                && !t.suspect
+                && state.note.is_empty()
+            {
                 state.error = true;
                 state.note = "无法核对代币换算比例，请刷新".into();
             }
@@ -268,10 +292,33 @@ impl Panel {
             &self.owner,
         )
     }
+    pub(super) fn close(&mut self, ui: &MainWindow) {
+        self.clear_selection(ui);
+        self.owner.clear();
+        self.images = None;
+        self.icons.clear();
+        self.items.clear();
+        self.rows(ui);
+        self.last_refresh = None;
+        ui.set_chain_open(false);
+        self.render(ui);
+    }
+    pub(super) fn pair(&self) -> Option<String> {
+        if self.info.venue == 2 {
+            self.selected.as_ref()?.exchange_pair()
+        } else {
+            None
+        }
+    }
+    pub(super) fn warn(&mut self, ui: &MainWindow, message: &str) {
+        self.note(message, true);
+        self.render(ui);
+    }
     fn act(&mut self, ui: &MainWindow, op: &str, arg: &str) -> Result<()> {
         if op == "open" && !ui.get_chain_open() {
             ui.set_chain_open(true);
             self.info = Default::default();
+            self.owner = self.external.clone();
             ui.set_chain_query("".into());
             return self.fetch(ui, String::new());
         }
@@ -288,15 +335,7 @@ impl Panel {
                 } else if self.selected.is_some() {
                     self.clear_selection(ui)
                 } else {
-                    self.clear_selection(ui);
-                    self.wallet = Default::default();
-                    self.owner.clear();
-                    self.images = None;
-                    self.icons.clear();
-                    self.items.clear();
-                    self.rows(ui);
-                    self.last_refresh = None;
-                    ui.set_chain_open(false);
+                    self.close(ui);
                 }
             }
             "cancel" => self.invalidate(),
@@ -337,6 +376,24 @@ impl Panel {
                 self.selected = Some(t);
                 self.load_balance();
             }
+            "venue" => {
+                let venue = arg.parse::<i32>()?;
+                ensure!(
+                    (0..=2).contains(&venue) && self.selected.is_some(),
+                    "请先选择代币"
+                );
+                if self.info.venue != venue {
+                    self.invalidate();
+                    self.info.venue = venue;
+                    self.owner = match venue {
+                        0 => self.external.clone(),
+                        1 => self.local_owner(),
+                        _ => String::new(),
+                    };
+                    ui.set_chain_amount("".into());
+                    self.load_balance();
+                }
+            }
             "side" => {
                 if self.info.sell != (arg == "1") {
                     self.invalidate();
@@ -371,6 +428,11 @@ impl Panel {
             }
             "wallet" => {
                 self.invalidate();
+                if self.info.venue == 1 {
+                    self.sheet(ui, 1);
+                    return Ok(());
+                }
+                ensure!(self.info.venue == 0, "请切换到外部钱包");
                 if self.owner.is_empty() {
                     self.wallet.start("", &[])?;
                     self.note(
@@ -383,11 +445,13 @@ impl Panel {
                     )
                 } else {
                     self.owner.clear();
+                    self.external.clear();
                     self.wallet = Default::default();
                     self.load_balance();
                 }
             }
             "quote" => {
+                ensure!(self.info.venue != 2, "请使用 OKX 现货下单");
                 ensure!(
                     self.load.is_none() && self.status.is_none() && !self.wallet.waiting(),
                     "请等待上一笔请求完成"
@@ -421,6 +485,15 @@ impl Panel {
                         && q.seconds() > 3
                         && ui.get_chain_amount() == self.info.quoted,
                     "输入已变化或报价已过期，请重新报价"
+                );
+                if self.info.venue == 1 {
+                    ensure!(self.owner == self.local_owner(), "请核对钱包地址");
+                    self.sheet(ui, 6);
+                    return Ok(());
+                }
+                ensure!(
+                    self.info.venue == 0 && self.external == self.owner,
+                    "请核对钱包地址"
                 );
                 self.wallet.start(&self.owner, &q.tx)?;
                 self.note("请在钱包核对并签名，签名后将提交交易", false);
@@ -458,11 +531,19 @@ impl Panel {
         match r {
             Reply::Connected(owner) => {
                 self.invalidate();
-                self.owner = owner;
+                ensure!(
+                    !ui.get_chain_open() || self.info.venue == 0,
+                    "请切换到外部钱包"
+                );
+                self.external = owner.clone();
+                if ui.get_chain_open() {
+                    self.owner = owner;
+                }
                 self.load_balance();
                 self.note("钱包已连接，请重新获取交易报价", false);
             }
             Reply::Signed(bytes) => {
+                ensure!(ui.get_chain_open(), "请重新报价");
                 let intent = self.intent(ui)?;
                 let quote = self.quote.take().context("请重新报价")?;
                 ensure!(
@@ -512,11 +593,12 @@ impl Panel {
         Ok(())
     }
     pub(super) fn pump(&mut self, ui: &MainWindow, store: &Store) {
-        let mut dirty = false;
+        let mut dirty = self.pump_local(ui, store);
         if let Some(result) = poll(&mut self.status) {
             dirty = true;
             match result {
                 Ok((id, Some(ok))) => {
+                    self.settled = true;
                     if let Some(r) = self.receipts.iter_mut().find(|r| r.signature == id) {
                         r.confirmed = Some(ok);
                     }
@@ -538,6 +620,14 @@ impl Panel {
             }
         }
         if !ui.get_chain_open() {
+            if let Some(result) = self.wallet.poll() {
+                let error = result.and_then(|r| self.receive(ui, store, r)).err();
+                ui.set_funds_message(error.map(|e| e.to_string()).unwrap_or_default().into());
+                dirty = true;
+            }
+            if dirty {
+                self.render(ui);
+            }
             return;
         }
         if let Some(images) = &self.images {
@@ -607,6 +697,9 @@ impl Panel {
             let seconds = q.seconds();
             dirty |= seconds as i32 != ui.get_chain_info().seconds;
             if seconds == 0 || self.info.quoted != ui.get_chain_amount() {
+                if ui.get_wallet_page() == 6 {
+                    self.sheet(ui, 0);
+                }
                 self.invalidate();
                 dirty = true;
                 if seconds == 0 {
@@ -677,9 +770,151 @@ pub(super) fn exercise(desk: &mut super::Desk, ui: &MainWindow, snap: &impl Fn(&
     assert!(p.quote.is_none());
     p.act(ui, "side", "1").unwrap();
     assert!(ui.get_chain_amount().is_empty());
+    p.action(ui, "venue", "2");
+    assert!(p.pair().is_some());
+    assert!(p.act(ui, "quote", "").is_err());
+    assert!(p.act(ui, "sign", "").is_err());
+    snap("chain-exchange");
+    p.action(ui, "venue", "1");
+    assert!(p.pair().is_none());
+    p.action(ui, "wallet", "");
+    p.wallet_action(ui, "create");
+    assert_eq!(ui.get_wallet_page(), 2);
+    ui.set_wallet_pass("wrong".into());
+    ui.set_wallet_repeat("retry".into());
+    p.wallet_action(ui, "submit");
+    assert!(
+        ui.get_wallet_pass().is_empty()
+            && ui.get_wallet_repeat().is_empty()
+            && !ui.get_wallet_note().is_empty()
+    );
+    p.wallet_action(ui, "back");
+    p.wallet_action(ui, "restore");
+    ui.set_wallet_code("offline".into());
+    p.wallet_action(ui, "back");
+    assert!(ui.get_wallet_code().is_empty());
+    p.wallet_action(ui, "back");
+    assert_eq!(ui.get_wallet_page(), 0);
+    p.vault = Some(Vault::create("headless preview only").unwrap());
+    p.action(ui, "venue", "0");
+    p.action(ui, "venue", "1");
+    assert_eq!(p.owner, p.local_owner());
+    p.action(ui, "wallet", "");
+    ui.set_desktop(false);
+    ui.window().set_size(LogicalSize::new(390., 844.));
+    snap("wallet-manager");
+    p.wallet_action(ui, "backup");
+    assert_eq!(ui.get_wallet_page(), 4);
+    ui.set_wallet_pass("headless preview only".into());
+    p.wallet_action(ui, "submit");
+    assert!(ui.get_wallet_pass().is_empty() && ui.get_wallet_busy());
+    p.wallet_action(ui, "back");
+    assert!(p.unlock.is_none() && !ui.get_wallet_busy() && ui.get_wallet_code().is_empty());
+    p.wallet_action(ui, "back");
+    ui.set_chain_amount("25.00".into());
+    p.info.quoted = ui.get_chain_amount();
+    p.quote = Some(Quote {
+        intent: p.intent(ui).unwrap(),
+        receive: 120000000,
+        minimum: 119400000,
+        impact: Some(0.05),
+        tx: vec![1; 66],
+        sol_debit: Some(10000),
+        at: Instant::now(),
+    });
+    p.action(ui, "sign", "");
+    assert_eq!(ui.get_wallet_page(), 6);
+    snap("wallet-approve");
+    ui.set_wallet_pass("cancel".into());
+    p.wallet_action(ui, "back");
+    assert!(ui.get_wallet_pass().is_empty() && p.status.is_none());
+    p.action(ui, "sign", "");
+    p.quote.as_mut().unwrap().at -= Duration::from_secs(300);
+    p.pump(ui, &desk.store);
+    assert_eq!(ui.get_wallet_page(), 0);
+    assert!(p.status.is_none());
+    p.action(ui, "venue", "2");
+    assert!(ui.get_chain_amount().is_empty());
+    assert!(p.owner.is_empty());
+    snap("chain-exchange");
     p.act(ui, "back", "").unwrap();
     assert!(p.selected.is_none());
     p.act(ui, "back", "").unwrap();
     assert!(!ui.get_chain_open() && p.owner.is_empty());
+    p.external = crate::chain::SOL.into();
+    p.render(ui);
+    ui.set_page(3);
+    desk.render(ui);
+    desk.action(ui, "funds-open", "").unwrap();
+    desk.funds.example(ui);
+    for (w, h) in [(320., 568.), (390., 844.), (951., 669.), (1366., 768.)] {
+        ui.set_desktop(w > 1000.);
+        ui.set_light(w < 900.);
+        ui.window().set_size(LogicalSize::new(w, h));
+        snap("funds");
+        ui.set_funds_open(false);
+        snap("assets");
+        ui.set_funds_open(true);
+    }
+    desk.action(ui, "watch-open", "").unwrap();
+    desk.action(ui, "watch-add", "").unwrap();
+    ui.set_desktop(false);
+    ui.set_light(true);
+    ui.window().set_size(LogicalSize::new(390., 844.));
+    snap("network-list");
+    assert_eq!(
+        ui.get_watch_rows().row_count(),
+        crate::chain::networks::NETWORKS.len()
+    );
+    desk.action(ui, "watch-choose", "eth").unwrap();
+    assert_eq!(ui.get_watch_page(), 3);
+    ui.set_watch_address("not an address".into());
+    desk.action(ui, "watch-save", "").unwrap();
+    assert_eq!(ui.get_watch_page(), 3);
+    assert!(desk.addresses.entries.is_empty());
+    snap("network-add");
+    let address = "0xde709f2102306220921060314715629080e2fb77";
+    ui.set_watch_address(address.into());
+    desk.action(ui, "watch-save", "").unwrap();
+    assert!(ui.get_watch_page() == 4 && ui.get_watch_can_open());
+    assert_eq!(super::addresses::Panel::init(&desk.store).entries.len(), 1);
+    snap("network-receive");
+    ui.window().set_size(LogicalSize::new(320., 568.));
+    snap("network-receive");
+    desk.action(ui, "watch-back", "").unwrap();
+    desk.action(ui, "watch-add", "").unwrap();
+    desk.action(ui, "watch-choose", "eth").unwrap();
+    ui.set_watch_address(address.into());
+    desk.action(ui, "watch-save", "").unwrap();
+    assert!(ui.get_watch_page() == 3 && !ui.get_watch_note().is_empty());
+    desk.action(ui, "watch-back", "").unwrap();
+    desk.action(ui, "watch-choose", "bsc").unwrap();
+    ui.set_watch_address(address.into());
+    desk.action(ui, "watch-save", "").unwrap();
+    assert_eq!(desk.addresses.entries.len(), 2);
+    desk.action(ui, "watch-back", "").unwrap();
+    snap("network-view");
+    for count in [1, 0] {
+        desk.action(ui, "watch-view", "0").unwrap();
+        desk.action(ui, "watch-remove", "").unwrap();
+        assert_eq!(desk.addresses.entries.len(), count + 1);
+        desk.action(ui, "watch-confirm", "").unwrap();
+        assert_eq!(desk.addresses.entries.len(), count);
+    }
+    desk.action(ui, "watch-back", "").unwrap();
+    assert_eq!(ui.get_watch_page(), 0);
+    ui.set_desktop(true);
+    ui.set_light(false);
+    ui.window().set_size(LogicalSize::new(1366., 768.));
+    desk.action(ui, "wallet-open", "").unwrap();
+    assert_eq!(ui.get_wallet_page(), 1);
+    desk.action(ui, "wallet-back", "").unwrap();
+    desk.action(ui, "wallet-external", "").unwrap();
+    assert_eq!(ui.get_funds_total(), "—");
+    assert!(desk.chain.external.is_empty());
+    desk.action(ui, "funds-back", "").unwrap();
+    desk.chain.vault = None;
+    desk.chain.render(ui);
     ui.set_page(start);
+    desk.render(ui);
 }

@@ -666,3 +666,10 @@ iPhone Duo 全屏包验证完成
 2026.12.27
 - 2.3.0 最终客户端 e388543 通过 GitHub Actions 52049552156 的 Linux、Android 两种架构、iOS 构建与测试。Windows 安装包、便携版、Linux、两个 Android 包和自签用 IPA 已在 native/output/agent-2.3.0 汇总并复核 SHA256SUMS.txt。Windows 使用隔离目录启动成功，两个 APK 与 2.2.0 签名一致，IPA 已核对回跳、版本和平台配置。未发布 Release，未改更新源。
 - 复核 iOS Pro Max 启动和 Duo 七帧记录。同一进程在 466×678 外屏、951×669 内屏和半折间完成行情与交易两轮切换，搜索、限价和数量保留。链上页面单独做了多尺寸渲染，浏览器钱包以模拟扩展验证连接、签名、错号和取消。docs/windows-parity.md 保留真机签名、链上页实际开合及资金到账待验证项。
+2026.12.27
+- OKX AI Agent 2.4.0（第 12 版）按普通安装包更新规划一次。同步 updates/versions.json、native/Cargo.toml、锁文件和 Android、iOS 版本。签名、交易逻辑和本地数据变化需要更新安装包，未改已发布内容和更新源。
+- native/src/chain/vault.rs、swap.rs 和 desk/chain/local.rs 新增 Solana 应用钱包、本机加密备份恢复和逐笔密码签名，沿用校验、预检和回执流程。外部钱包支持在资金页连接、断开，切换来源清除旧报价。应用钱包当前仅兑换，不支持向其他地址转账。
+- chain.rs、market.rs、session/spot.rs 和 desk/ticket.rs 使用合约白名单匹配 OKX 的 USDT 全额现货，只对可用交易对开放原手动确认流程。保留 AI、远程、借币及服务器模拟限制。
+- native/src/chain/portfolio.rs、networks.rs、networks/balances.rs、desk/addresses.rs、desk/funds.rs 与 desk.rs 为资产页加入实盘、应用、外部和多链观察钱包汇总，支持 23 个主网的地址校验和收款码。按网络与账户去重，模拟资金隔离，缺失余额与缺价标为部分估值。Zcash 屏蔽及统一地址只收款，门罗桌面端可选本机只读查询，均不向公共节点发送隐私地址。
+- native/ui/app.slint、chain.slint、wallet.slint、messages.tsv、字体子集和 README.md、docs/onchain.md、docs/windows-parity.md 更新入口、多语言、操作说明和限制。核对 320、390、951 和 1366 宽度渲染，Duo 资金明细双栏，移动小屏单栏。
+- node scripts/native-version.cjs check、4 项版本测试、cargo fmt --check、严格 Clippy、85 项离线测试通过。只读联网测试确认 BTC、TRON、TON、ZEC 透明地址、Ethereum 和 BNB 链样例余额，Solana 钱包、行情与未签名构建已通过。无真实账户密钥、真实授权、主网广播或交易所实盘委托。门罗本机钱包接入、其他网络实账和真机切换待验证。

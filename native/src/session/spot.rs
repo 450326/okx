@@ -1,4 +1,4 @@
-//! Manual stock-token spot orders are distinct from perpetual contracts.
+//! Manual cash spot orders are distinct from perpetual contracts.
 use super::*;
 use crate::market::spot_catalog;
 
@@ -84,7 +84,7 @@ fn spot_symbol(order: &Order) -> Result<&str> {
     let id = order.market.strip_prefix("1:").context("仅支持 OKX 现货")?;
     let base = id.strip_suffix("-USDT").context("仅支持 USDT 现货")?;
     ensure!(
-        base.starts_with('X')
+        (base.starts_with('X') || crate::chain::cash_coin(base))
             && base.len() > 1
             && base
                 .bytes()
@@ -96,7 +96,7 @@ fn spot_symbol(order: &Order) -> Result<&str> {
             && !order.high_leverage
             && order.tp.is_none()
             && order.sl.is_none(),
-        "仅允许全额代币化股票现货"
+        "仅允许全额现货"
     );
     crate::book::number(&order.qty.normalize().to_string())?;
     Ok(id)
@@ -105,10 +105,10 @@ fn spot_symbol(order: &Order) -> Result<&str> {
 fn cash_body(order: &Order, sell: bool, client_id: &str, inst: &V) -> Result<V> {
     let id = spot_symbol(order)?;
     let rule = spot_catalog(std::slice::from_ref(inst))
-        .stocks
+        .cash
         .get(id)
         .copied()
-        .context("账户不支持该代币化股票或市场已暂停")?;
+        .context("账户不支持该现货或市场已暂停")?;
     rule.check(order.qty, order.limit)?;
     ensure!(!client_id.is_empty(), "订单标识无效");
     let mut body = json!({"instId":id,"tdMode":"cash","side":if sell{"sell"}else{"buy"},
@@ -173,7 +173,10 @@ impl Session {
     ) -> Result<String> {
         let symbol = spot_symbol(o)?;
         if self.mode == 1 {
-            ensure!(o.limit.is_none(), "服务器模拟现货仅支持市价");
+            ensure!(
+                symbol.starts_with('X') && o.limit.is_none(),
+                "服务器模拟仅支持股票代币市价"
+            );
             let body = json!({"mode":"simulation","symbol":symbol,"side":if sell{"sell"}else{"buy"},"qty":o.qty.to_string()});
             *submitted = true;
             let result = self.call("/spot/orders", Some(body))?;
@@ -257,6 +260,26 @@ mod tests {
             o.qty = qty;
             assert!(cash_body(&o, false, "t4", &inst).is_err());
         }
+    }
+    #[test]
+    fn solana_exchange_orders_require_a_matching_live_cash_market() {
+        let (mut o, mut inst) = stock();
+        o.market = "1:SOL-USDT".into();
+        inst["instId"] = json!("SOL-USDT");
+        inst["baseCcy"] = json!("SOL");
+        assert!(cash_body(&o, false, "t", &inst).is_err());
+        inst["instCategory"] = json!("1");
+        let order = cash_body(&o, true, "t", &inst).unwrap();
+        assert_eq!(order["tdMode"], "cash");
+        assert_eq!(order["side"], "sell");
+        assert!(order.get("lever").is_none());
+        inst["state"] = json!("suspend");
+        assert!(cash_body(&o, false, "t", &inst).is_err());
+        inst["state"] = json!("live");
+        inst["instId"] = json!("OTHER-USDT");
+        inst["baseCcy"] = json!("OTHER");
+        o.market = "1:OTHER-USDT".into();
+        assert!(cash_body(&o, false, "t", &inst).is_err());
     }
     #[test]
     fn reject_wrong_instrument_and_margin() {

@@ -18,7 +18,7 @@ const FEE: u64 = 19_000; // 1 signature + 1.4M CU at 10,000 micro-lamports/CU.
 
 // SPL Token-2022 scaled UI amounts change at corporate actions. The user enters
 // display units, whereas Solana and the route instruction use unscaled integers.
-fn read_scale(t: &Token, v: &Value, now: i64) -> Result<Decimal> {
+pub(super) fn read_scale(t: &Token, v: &Value, now: i64) -> Result<Decimal> {
     let data = &v["data"]["parsed"];
     let info = &data["info"];
     ensure!(
@@ -63,7 +63,7 @@ pub fn mint_scale(t: &Token) -> Result<Decimal> {
     )?;
     read_scale(t, &v["value"], crate::book::now())
 }
-fn scaled(n: u64, dp: u32, scale: Decimal) -> String {
+pub(super) fn scaled(n: u64, dp: u32, scale: Decimal) -> String {
     Decimal::from_i128_with_scale(n as i128, dp)
         .checked_mul(scale)
         .map(|v| v.trunc_with_scale(dp).normalize().to_string())
@@ -139,6 +139,7 @@ impl Intent {
     }
 }
 
+#[derive(Clone)]
 pub struct Quote {
     pub intent: Intent,
     pub receive: u64,
@@ -214,12 +215,21 @@ pub fn confirmed(signature: &str) -> Result<Option<bool>> {
         },
     )
 }
-fn rpc(method: &str, params: Value) -> Result<Value> {
-    let v = response(
-        agent()
-            .post(RPC)
-            .send_json(json!({"jsonrpc":"2.0","id":1,"method":method,"params":params})),
-    )?;
+pub(super) fn rpc(method: &str, params: Value) -> Result<Value> {
+    ensure!(
+        matches!(
+            method,
+            "getBalance"
+                | "getTokenAccountsByOwner"
+                | "getAccountInfo"
+                | "getMultipleAccounts"
+                | "getSignatureStatuses"
+                | "simulateTransaction"
+        ),
+        "仅允许只读查询"
+    );
+    let body = json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
+    let v = super::read_json(agent().post(RPC), Some(&body))?;
     ensure!(
         v["error"].is_null() && !v["result"].is_null(),
         "Solana 节点拒绝请求，请核对余额、手续费和有效期"
@@ -288,7 +298,7 @@ pub fn quote(t: &Token, intent: Intent) -> Result<Quote> {
     if !preview {
         req = req.query("taker", &intent.owner).query("maxAccounts", "32");
     }
-    let v = response(req.call())?;
+    let v = super::read_json(req, None)?;
     let mut q = parse(intent, &v)?;
     if !preview {
         let accounts = Accounts::new(t, &q.intent)?;
@@ -656,6 +666,7 @@ mod tests {
     }
     #[test]
     fn exact_quantities_and_price_guards() {
+        assert!(rpc("sendTransaction", json!([])).is_err());
         for s in [
             "0",
             "-0.2",
@@ -746,7 +757,7 @@ mod tests {
             for sell in [false, true] {
                 let intent = Intent::new(&t, sell, if sell { "0.1" } else { "10" }, owner)?;
                 std::thread::sleep(std::time::Duration::from_millis(2200));
-                let v = response(
+                let v = crate::chain::read_json(
                     agent()
                         .get("https://api.jup.ag/swap/v2/build")
                         .query("inputMint", &intent.input)
@@ -754,8 +765,8 @@ mod tests {
                         .query("amount", &intent.pay.to_string())
                         .query("slippageBps", "50")
                         .query("taker", owner)
-                        .query("maxAccounts", "32")
-                        .call(),
+                        .query("maxAccounts", "32"),
+                    None,
                 )?;
                 let mut q = parse(intent, &v)?;
                 let a = Accounts::new(&t, &q.intent)?;

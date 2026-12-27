@@ -1,5 +1,7 @@
+mod addresses;
 mod assistant;
 mod chain;
+mod funds;
 mod history;
 mod personal;
 mod remote_control;
@@ -109,6 +111,8 @@ struct NewsCache {
 const NEWS_TTL: Duration = Duration::from_secs(600);
 pub struct Desk {
     chain: chain::Panel,
+    funds: funds::Funds,
+    addresses: addresses::Panel,
     personal: personal::Personal,
     updater: updater::Updater,
     remote: remote_control::Control,
@@ -205,6 +209,8 @@ impl Desk {
             .unwrap_or_default();
         let mut d = Self {
             chain: chain::Panel::init(&store),
+            funds: funds::Funds::default(),
+            addresses: addresses::Panel::init(&store),
             personal: Default::default(),
             updater: Default::default(),
             remote: Default::default(),
@@ -541,7 +547,7 @@ impl Desk {
                 Ok(catalog) => {
                     self.classes.retain(|k, _| !k.ends_with("-USDT"));
                     self.classes.extend(catalog.classes);
-                    self.spot_rules = catalog.stocks;
+                    self.spot_rules = catalog.cash;
                     self.spot_received = Some(Instant::now());
                     self.spot_at = Instant::now() + Duration::from_secs(1800);
                     self.news_cache.retain(|key, _| !key.starts_with("1:"));
@@ -656,6 +662,13 @@ impl Desk {
                 self.account_at = Some(Instant::now());
                 self.sync_at = Instant::now() + Duration::from_secs(20);
                 ui.set_page(3);
+                self.funds = Default::default();
+                self.funds.pump(
+                    ui,
+                    self.chain.owners(),
+                    self.session.as_ref(),
+                    &self.addresses.entries,
+                );
                 self.note(ui, "已连接账户");
             }
             Update::Account(result, found) => {
@@ -668,6 +681,9 @@ impl Desk {
                 self.account_at = Some(Instant::now());
             }
             Update::Trade(res, id, submitted, automatic) => {
+                if ui.get_mode() == 3 && submitted {
+                    self.funds.invalidate();
+                }
                 if automatic {
                     self.ai.pending_order = None;
                     self.ai_render(ui);
@@ -715,6 +731,15 @@ impl Desk {
     }
     pub fn pump(&mut self, ui: &MainWindow) -> Result<()> {
         self.chain.pump(ui, &self.store);
+        if std::mem::take(&mut self.chain.settled) {
+            self.funds.invalidate();
+        }
+        self.funds.pump(
+            ui,
+            self.chain.owners(),
+            self.session.as_ref(),
+            &self.addresses.entries,
+        );
         let allow_check = self.prompt.is_none() && !self.personal.updating_blocked();
         let presets_changed = self.updater.pump(ui, &self.store, allow_check);
         self.personal_pump(ui);
@@ -732,7 +757,11 @@ impl Desk {
             ui.set_flash("".into());
         }
         // The instruments endpoint must never delay prices or order processing.
-        if (src == 1 || (ui.get_page() == 2 && self.session.is_some())) && time >= self.spot_at {
+        if (src == 1
+            || (ui.get_chain_open() && ui.get_chain_info().venue == 2)
+            || (ui.get_page() == 2 && self.session.is_some()))
+            && time >= self.spot_at
+        {
             self.spot_at = time + Duration::from_secs(60);
             let tx = self.feed.clone();
             std::thread::spawn(move || {
@@ -1229,11 +1258,19 @@ impl Desk {
             if page != 3 && ui.get_tab() == 0 && a.spot_loaded {
                 for (base, qty) in &a.cash {
                     let symbol = format!("{base}-USDT");
-                    if *qty > D::ZERO && self.classes.get(&symbol) == Some(&true) {
+                    if *qty > D::ZERO
+                        && (self.classes.get(&symbol) == Some(&true)
+                            || (ui.get_mode() >= 2 && self.spot_rules.contains_key(&symbol)))
+                    {
                         holdings.push(Item {
                             id: format!("spot:{symbol}"),
+                            caption: if self.classes.get(&symbol) == Some(&true) {
+                                "代币化股票 · 现货"
+                            } else {
+                                "OKX 现货"
+                            }
+                            .into(),
                             title: symbol,
-                            caption: "代币化股票 · 现货".into(),
                             detail: "可卖 · 去交易".into(),
                             value: qty.to_string(),
                             gain: true,
@@ -1319,7 +1356,8 @@ impl Desk {
             ensure!(
                 ui.get_tab() == 0
                     && self.account.spot_loaded
-                    && self.classes.get(symbol) == Some(&true),
+                    && (self.classes.get(symbol) == Some(&true)
+                        || (ui.get_mode() >= 2 && self.spot_rules.contains_key(symbol))),
                 "请刷新现货持仓"
             );
             ui.set_source(1);
@@ -1353,7 +1391,7 @@ impl Desk {
         if !close && ui.get_mode() >= 2 && item.title.ends_with("-USDT") {
             ensure!(
                 self.spot_rules.contains_key(&item.title),
-                "请刷新代币化股票分类"
+                "请刷新现货交易规则"
             );
         }
         let title = if close {
@@ -1493,6 +1531,52 @@ impl Desk {
         ui.set_quantity("".into());
         Ok(())
     }
+    fn open_exchange(&mut self, ui: &MainWindow) -> Result<()> {
+        let Some(pair) = self.chain.pair() else {
+            self.chain.warn(ui, "该代币暂无对应的 OKX 现货");
+            return Ok(());
+        };
+        let Some(session) = self
+            .session
+            .as_ref()
+            .filter(|s| s.mode == ui.get_mode() && matches!(s.mode, 2 | 3))
+        else {
+            self.chain.close(ui);
+            ui.set_page(4);
+            self.note(ui, "请先连接 OKX 模拟盘或实盘，再选择现货交易对");
+            self.render(ui);
+            return Ok(());
+        };
+        if !session.can_trade() {
+            self.chain.warn(ui, "当前账户无交易权限");
+            return Ok(());
+        }
+        let key = format!("1:{pair}");
+        if !self.spot_rules.contains_key(&pair)
+            || self
+                .spot_received
+                .is_none_or(|t| t.elapsed().as_secs() > 90)
+            || self.find(&key).is_none()
+        {
+            self.chain.warn(ui, "交易对不可用或行情未就绪，请稍后重试");
+            if !cfg!(test) {
+                self.spot_at = Instant::now();
+                self.fetch(1);
+            }
+            return Ok(());
+        }
+        self.chain.close(ui);
+        ui.set_source(1);
+        ui.set_search("".into());
+        self.choose(ui, key);
+        ui.set_page(1);
+        ui.set_limit_order(false);
+        self.refresh_at = Instant::now();
+        self.sync_at = Instant::now();
+        self.render(ui);
+        Ok(())
+    }
+
     pub fn action(&mut self, ui: &MainWindow, action: &str, arg: &str) -> Result<()> {
         if !ui.get_history_details().is_empty() && action != "rc-cut" {
             if action == "dismiss" {
@@ -1506,7 +1590,20 @@ impl Desk {
             }
             return Ok(());
         }
+        if ui.get_watch_page() != 0
+            && !action.starts_with("watch-")
+            && !matches!(action, "rc-cut" | "confirm" | "dismiss")
+        {
+            return Ok(());
+        }
+        if ui.get_wallet_page() != 0
+            && !action.starts_with("wallet-")
+            && !matches!(action, "rc-cut" | "dismiss" | "confirm")
+        {
+            return Ok(());
+        }
         if ui.get_chain_open()
+            && !action.starts_with("wallet-")
             && !action.starts_with("chain-")
             && !matches!(action, "rc-cut" | "dismiss" | "confirm")
         {
@@ -1542,8 +1639,60 @@ impl Desk {
         {
             bail!("请先完成或取消确认")
         }
+        if let Some(op) = action.strip_prefix("watch-") {
+            ensure!(ui.get_funds_open() && ui.get_page() == 3, "请打开资金页");
+            self.addresses.action(ui, &self.store, op, arg);
+            self.funds.pump(
+                ui,
+                self.chain.owners(),
+                self.session.as_ref(),
+                &self.addresses.entries,
+            );
+            return Ok(());
+        }
+        if let Some(op) = action.strip_prefix("wallet-") {
+            self.chain.wallet_action(ui, op);
+            self.funds.pump(
+                ui,
+                self.chain.owners(),
+                self.session.as_ref(),
+                &self.addresses.entries,
+            );
+            return Ok(());
+        }
+        if let Some(op) = action.strip_prefix("funds-") {
+            ensure!(ui.get_page() == 3, "请打开资金页");
+            match op {
+                "open" => {
+                    ui.set_funds_open(true);
+                    ui.set_funds_message("".into());
+                }
+                "refresh" => self.funds.refresh(),
+                "back" => {
+                    if ui.get_chain_info().waiting {
+                        self.chain.wallet_action(ui, "external");
+                    }
+                    ui.set_funds_open(false);
+                }
+                _ => bail!("请打开资金页"),
+            }
+            self.funds.pump(
+                ui,
+                self.chain.owners(),
+                self.session.as_ref(),
+                &self.addresses.entries,
+            );
+            return Ok(());
+        }
         if let Some(op) = action.strip_prefix("chain-") {
+            if op == "exchange" && ui.get_chain_open() {
+                return self.open_exchange(ui);
+            }
             self.chain.action(ui, op, arg);
+            if op == "venue" && self.chain.pair().is_some() && !cfg!(test) {
+                self.fetch(1);
+                self.spot_at = Instant::now();
+            }
             return Ok(());
         }
         if action.starts_with("ai-") {
@@ -1696,6 +1845,14 @@ impl Desk {
                     self.close_center(ui);
                 }
                 ui.set_page(arg.parse()?);
+                if ui.get_page() == 3 {
+                    self.funds.pump(
+                        ui,
+                        self.chain.owners(),
+                        self.session.as_ref(),
+                        &self.addresses.entries,
+                    );
+                }
                 ui.set_news_open(false);
                 if ui.get_page() == 1 {
                     self.details_at = Instant::now();
@@ -1813,6 +1970,9 @@ impl Desk {
                 self.details_at = Instant::now();
             }
             "refresh" => {
+                if ui.get_page() == 3 {
+                    self.funds.refresh();
+                }
                 self.curve_at = Instant::now();
                 self.refresh_at = Instant::now();
                 self.details_at = Instant::now();
@@ -2164,6 +2324,12 @@ impl Desk {
         self.close_center(ui);
         self.clear_remote_curve();
         self.session = None;
+        self.funds = Default::default();
+        ui.set_funds_total("—".into());
+        ui.set_funds_rows(model(vec![]));
+        ui.set_funds_partial(false);
+        ui.set_funds_busy(false);
+        ui.set_funds_stamp("".into());
         self.account = Account::default();
         self.account_at = None;
         Self::clear_order(ui);

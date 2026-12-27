@@ -6,6 +6,7 @@ export struct ChainRow {
     tone:int, up:bool, stock:bool, boost:bool, suspect:bool, verified:bool, liquidity:string,
 }
 export struct ChainInfo {
+    venue:int,exchange-pair:string,local-owner:string,external:string,vault-bad:bool,
     selected:ChainRow, ready:bool, tab:int, history:bool, loading:bool, waiting:bool, sending:bool,
     note:string, error:bool, wallet:string, balance:string, sell:bool,
     receive:string, minimum:string, impact:string, fee:string, seconds:int,
@@ -89,58 +90,85 @@ component Swap inherits Rectangle {
                 Label {caption:root.token.liquidity; literal:true;horizontal-alignment:right; width:70px;}
             }
             HorizontalLayout {
-                height:41px;spacing:5px;
-                for title[i] in ["买入","卖出"]: Btn {
-                    title:title; primary:root.info.sell==(i==1); danger:i==1; blocked:root.locked;
-                    hit=>{root.act("side",i);}
+                height:38px;spacing:4px;
+                for title[i] in ["外部钱包","应用钱包","OKX 现货"]:Btn {
+                    title:title;size:12px;active:root.info.venue==i;blocked:root.locked;
+                    hit=>{root.act("venue",i);}
                 }
             }
-            Rectangle {
-                height:108px;border-radius:13px;background:Colors.panel;
-                VerticalLayout {
-                    spacing:4px;padding:10px;
-                    HorizontalLayout {
-                        height:18px;
-                        Caption {caption:"支付";width:60px;}
-                        Caption {caption:"可用";horizontal-alignment:right;}
-                        Label {caption:root.info.balance;literal:true;horizontal-alignment:right; width:min(root.width*0.60,self.preferred-width + 8px);}
-                    }
-                    HorizontalLayout {
-                        height:43px;spacing:6px;
-                        Field {value<=>root.amount;hint:"输入支付数量";pad:"chain-amount";}
-                        Label {caption:root.info.pay-unit; literal:true; width:72px; font-weight:700;horizontal-alignment:right;}
-                    }
-                    HorizontalLayout {
-                        height:19px;
-                        Caption {caption:"预计到账";width:35%;}
-                        Label {caption:root.quoted ? root.info.receive : "—";literal:true;horizontal-alignment:right;font-weight:700;color:Colors.accent;}
+            if root.info.venue==2: VerticalLayout {
+                spacing:12px;
+                Rectangle {
+                    height:84px;background:Colors.panel;border-radius:12px;
+                    VerticalLayout {
+                        padding:12px;spacing:5px;
+                        Caption {caption:"OKX 现货 · USDT 结算";}
+                        Label {caption:root.info.exchange-pair=="" ? "该代币暂无对应的 OKX 现货" : root.info.exchange-pair;
+                            font-size:root.info.exchange-pair=="" ? 14px : 21px;font-weight:700;}
                     }
                 }
+                Notice {caption:"使用当前 OKX 交易账户余额。价格和可用额度以现货页为准，不转入链上钱包。";}
+                if root.token.stock:Notice {caption:"交易所代币化股票与链上代币可能不同，请核对交易对。";color:Colors.minus;}
+                if root.info.note!="":Notice {caption:root.info.note;color:Colors.minus;}
+                Btn {height:46px;primary:true;blocked:root.info.exchange-pair=="" || root.locked;
+                    title:"前往现货下单";hit=>{root.act("exchange","");}}
             }
-            if root.quoted: VerticalLayout {
-                spacing:3px;
-                Metric {title:"最低到账";value:root.info.minimum;}
-                Metric {title:"价格影响";value:root.info.impact;}
-                Metric {title:"网络费与租金";value:root.info.fee;}
-                Metric {title:"报价有效期";value:root.info.seconds+" s";}
+            if root.info.venue!=2:VerticalLayout {
+                spacing:9px;
+                HorizontalLayout {
+                    height:41px;spacing:5px;
+                    for title[i] in ["买入","卖出"]: Btn {
+                        title:title; primary:root.info.sell==(i==1); danger:i==1; blocked:root.locked;
+                        hit=>{root.act("side",i);}
+                    }
+                }
+                Rectangle {
+                    height:108px;border-radius:13px;background:Colors.panel;
+                    VerticalLayout {
+                        spacing:4px;padding:10px;
+                        HorizontalLayout {
+                            height:18px;
+                            Caption {caption:"支付";width:60px;}
+                            Caption {caption:"可用";horizontal-alignment:right;}
+                            Label {caption:root.info.balance;literal:true;horizontal-alignment:right; width:min(root.width*0.60,self.preferred-width + 8px);}
+                        }
+                        HorizontalLayout {
+                            height:43px;spacing:6px;
+                            Field {value<=>root.amount;hint:"输入支付数量";pad:"chain-amount";}
+                            Label {caption:root.info.pay-unit; literal:true; width:72px; font-weight:700;horizontal-alignment:right;}
+                        }
+                        HorizontalLayout {
+                            height:19px;
+                            Caption {caption:"预计到账";width:35%;}
+                            Label {caption:root.quoted ? root.info.receive : "—";literal:true;horizontal-alignment:right;font-weight:700;color:Colors.accent;}
+                        }
+                    }
+                }
+                if root.quoted: VerticalLayout {
+                    spacing:3px;
+                    Metric {title:"最低到账";value:root.info.minimum;}
+                    Metric {title:"价格影响";value:root.info.impact;}
+                    Metric {title:"网络费与租金";value:root.info.fee;}
+                    Metric {title:"报价有效期";value:root.info.seconds+" s";}
+                }
+                HorizontalLayout {
+                    height:36px;spacing:8px;
+                    Label { caption:root.info.wallet=="" ? "未连接钱包" : root.info.wallet; font-size:12px; color:Colors.dim; }
+                    Btn {width:116px; title:root.info.venue==1 ? (root.info.wallet=="" ? "创建或恢复" : "管理钱包") : root.info.wallet=="" ? "连接钱包" : "断开钱包";blocked:root.locked;active:true;hit=>{root.act("wallet","");}}
+                }
+                if root.info.note!="": Notice {caption:root.info.note;color:root.info.error ? Colors.minus : Colors.accent;}
+                Notice {caption:"Solana 主网 · 滑点上限 0.5% · 真实资金";color:Colors.minus;font-weight:700;}
+                if root.token.stock: Notice {caption:"xStocks 为代币化资产，不代表直接持股。请确认所在地允许交易。";}
+                if !root.token.verified && !root.token.stock: Notice {caption:"请逐位核对合约。未验证代币可能无法卖出。";}
+                if root.info.waiting || root.info.loading: Btn {height:45px;title:"取消请求";hit=>{root.act("cancel","");}}
+                if !root.info.waiting && !root.info.loading: Btn {
+                    height:47px; primary:true; danger:root.quoted && root.info.wallet!="";
+                    title:root.info.sending ? "等待链上确认" : root.quoted && root.info.wallet!="" ? (root.info.venue==1 ? "输入密码确认" : "确认并去钱包签名") : root.info.wallet!="" ? "获取交易报价" : "试算兑换";
+                    blocked:!root.info.ready || root.token.suspect || root.locked || root.amount=="";
+                    hit=>{root.act(root.quoted && root.info.wallet!="" ? "sign" : "quote","");}
+                }
+                Notice {caption:root.info.venue==1 ? "每笔主网交易均需钱包密码，签名后提交。" : "签名后会提交交易。请在钱包核对收付和费用，勿输入助记词或私钥。";}
             }
-            HorizontalLayout {
-                height:36px;spacing:8px;
-                Label { caption:root.info.wallet=="" ? "未连接钱包" : root.info.wallet; font-size:12px; color:Colors.dim; }
-                Btn {width:116px; title:root.info.wallet=="" ? "连接钱包" : "断开钱包";blocked:root.locked;active:true;hit=>{root.act("wallet","");}}
-            }
-            if root.info.note!="": Notice {caption:root.info.note;color:root.info.error ? Colors.minus : Colors.accent;}
-            Notice {caption:"Solana 主网 · 滑点上限 0.5% · 真实资金";color:Colors.minus;font-weight:700;}
-            if root.token.stock: Notice {caption:"xStocks 为代币化资产，不代表直接持股。请确认所在地允许交易。";}
-            if !root.token.verified && !root.token.stock: Notice {caption:"请逐位核对合约。未验证代币可能无法卖出。";}
-            if root.info.waiting || root.info.loading: Btn {height:45px;title:"取消请求";hit=>{root.act("cancel","");}}
-            if !root.info.waiting && !root.info.loading: Btn {
-                height:47px; primary:true; danger:root.quoted && root.info.wallet!="";
-                title:root.info.sending ? "等待链上确认" : root.quoted && root.info.wallet!="" ? "确认并去钱包签名" : root.info.wallet!="" ? "获取交易报价" : "试算兑换";
-                blocked:!root.info.ready || root.token.suspect || root.locked || root.amount=="";
-                hit=>{root.act(root.quoted && root.info.wallet!="" ? "sign" : "quote","");}
-            }
-            Notice {caption:"签名后会提交交易。请在钱包核对收付和费用，勿输入助记词或私钥。";}
         }
     }
 }

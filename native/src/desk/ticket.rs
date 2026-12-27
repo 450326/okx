@@ -351,7 +351,7 @@ impl Desk {
             ensure!(session.can_trade(), "账户为只读，无法下单");
             ensure!(
                 matches!(t.source, 0 | 1),
-                "联网账户仅支持 OKX 永续或代币化股票现货"
+                "联网账户仅支持 OKX 永续或指定现货"
             );
             ensure!(
                 self.account_at.is_some_and(|t| t.elapsed().as_secs() < 60),
@@ -361,8 +361,9 @@ impl Desk {
                 ensure!(
                     self.spot_received
                         .is_some_and(|at| at.elapsed().as_secs() < 1860)
-                        && self.spot_rules.contains_key(t.symbol()),
-                    "联网现货仅支持可交易的 OKX 代币化股票，请刷新分类"
+                        && self.spot_rules.contains_key(t.symbol())
+                        && (mode >= 2 || self.classes.get(t.symbol()) == Some(&true)),
+                    "当前现货不支持或交易规则已过期，请刷新"
                 );
                 ensure!(self.account.spot_loaded, "无法获取现货余额，请刷新账户");
                 ensure!(
@@ -683,7 +684,13 @@ impl Desk {
             }
         ));
         if t.order.kind == Kind::Spot && t.mode != 0 {
-            text.push_str("\n代币化股票 · 全额现货，不使用杠杆。");
+            text.push_str(
+                if self.classes.get(self.tick().context(CHANGED)?.symbol()) == Some(&true) {
+                    "\n代币化股票 · 全额现货，不使用杠杆。"
+                } else {
+                    "\nOKX 全额现货 · USDT 结算，不使用杠杆。"
+                },
+            );
             if t.mode == 3 {
                 text.push_str("\n实盘委托将提交至 OKX，成交后无法撤回。");
             }

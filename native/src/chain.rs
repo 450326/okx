@@ -1,5 +1,8 @@
 //! Solana mainnet is intentionally separate from exchange instruments and paper balances.
+pub(crate) mod networks;
+pub(crate) mod portfolio;
 pub(crate) mod swap;
+pub(crate) mod vault;
 pub(crate) mod wallet;
 
 use anyhow::{anyhow, bail, ensure, Context, Result};
@@ -35,6 +38,32 @@ const STOCKS: &[(&str, &str)] = &[
     ("GLDx", "Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re"),
 ];
 
+// Pin both sides of an exchange shortcut. Never infer a cash instrument from
+// user-entered symbols or untrusted token metadata.
+const EXCHANGE_COINS: &[(&str, &str)] = &[
+    ("SOL", SOL),
+    ("JUP", "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"),
+    ("BONK", "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"),
+    ("WIF", "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm"),
+    ("PYTH", "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3"),
+    ("RAY", "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R"),
+    ("JTO", "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL"),
+];
+pub fn cash_coin(base: &str) -> bool {
+    EXCHANGE_COINS.iter().any(|(s, _)| *s == base)
+}
+impl Token {
+    pub fn exchange_pair(&self) -> Option<String> {
+        if self.suspect {
+            return None;
+        }
+        if let Some((symbol, _)) = STOCKS.iter().find(|(_, m)| *m == self.mint) {
+            return Some(format!("X{}-USDT", symbol.strip_suffix('x')?));
+        }
+        let (symbol, _) = EXCHANGE_COINS.iter().find(|(_, m)| *m == self.mint)?;
+        Some(format!("{symbol}-USDT"))
+    }
+}
 pub fn key(s: &str) -> Result<[u8; 32]> {
     ensure!((32..=44).contains(&s.len()), "Solana 地址无效");
     let mut data = [0; 32];
@@ -72,8 +101,27 @@ fn response(result: Result<ureq::Response, ureq::Error>) -> Result<Value> {
     ensure!(bytes.len() <= 1_048_576, "链上数据过大");
     serde_json::from_slice(&bytes).context("链上服务返回格式异常")
 }
+// Only idempotent reads. A signed transaction must never use this path.
+fn read_json(request: ureq::Request, body: Option<&Value>) -> Result<Value> {
+    let result = match body {
+        Some(json) => request.clone().send_json(json),
+        None => request.clone().call(),
+    };
+    if matches!(
+        result,
+        Err(ureq::Error::Transport(_) | ureq::Error::Status(502..=504, _))
+    ) {
+        drop(result);
+        std::thread::sleep(Duration::from_millis(650));
+        return response(match body {
+            Some(json) => request.send_json(json),
+            None => request.call(),
+        });
+    }
+    response(result)
+}
 fn get(url: &str) -> Result<Value> {
-    response(agent().get(url).call())
+    read_json(agent().get(url), None)
 }
 
 #[derive(Clone, Debug)]
@@ -118,7 +166,8 @@ impl Token {
             || sym.eq_ignore_ascii_case("USDC")
             || STOCKS
                 .iter()
-                .any(|(s, a)| sym.eq_ignore_ascii_case(s) && mint != *a);
+                .chain(EXCHANGE_COINS.iter())
+                .any(|(s, a)| sym.eq_ignore_ascii_case(s) != (mint == *a));
         let valid = ticker(sym);
         let symbol = stock.unwrap_or(if mint == SOL {
             "SOL"
@@ -176,11 +225,11 @@ impl Token {
 }
 
 fn search(query: &str) -> Result<Value> {
-    response(
+    read_json(
         agent()
             .get(&format!("{TOKENS}/search"))
-            .query("query", query)
-            .call(),
+            .query("query", query),
+        None,
     )
 }
 fn boosts() -> Result<Vec<String>> {
@@ -406,6 +455,12 @@ mod tests {
             json!({"id":SOL,"symbol":"AAPLx","tokenProgram":swap::SPL,"usdPrice":200,"decimals":9});
         let t = Token::from_json(&v, true).unwrap();
         assert!(!t.stock && t.suspect);
+        assert_eq!(t.exchange_pair(), None);
+        let mut wrong = samples()[1].clone();
+        wrong.symbol = "SOL".into();
+        assert_eq!(wrong.exchange_pair(), None);
+        assert_eq!(samples()[0].exchange_pair().as_deref(), Some("SOL-USDT"));
+        assert_eq!(samples()[2].exchange_pair().as_deref(), Some("XAAPL-USDT"));
         assert!(swap::Intent::new(&t, false, "10", "").is_err());
         v["id"] = json!(STOCKS[0].1);
         let stock = Token::from_json(&v, false).unwrap();

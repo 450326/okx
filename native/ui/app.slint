@@ -2,6 +2,7 @@ import { PersonalGuide, PersonalPanel, PersonalInfo } from "personal.slint";
 export { PersonalInfo }
 import { ChainPanel, ChainRow, ChainInfo } from "chain.slint";
 export { ChainRow, ChainInfo }
+import { WalletSheet, FundsPanel, FundsCard, WatchPanel } from "wallet.slint";
 import { ScrollView, ListView } from "std-widgets.slint";
 
 import "fonts/TradeSans-Regular.ttf";
@@ -17,6 +18,7 @@ export struct ContentText {
     empty: string, analysis: string, prompt: string, guides: string
 }
 component Balance inherits Rectangle {
+    in property <string> title:"资产估值";
     in property <string> unit;
     in property <string> equity;
     in property <string> pnl;
@@ -33,7 +35,7 @@ component Balance inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             VerticalLayout {
-                Caption { color: #b0c7c9; caption: "资产估值" + "  /  " + root.unit; }
+                Caption { color: #b0c7c9; caption: Locale.translate(root.title,Locale.language) + "  /  " + root.unit; }
                 Label { caption: root.equity; font-size: root.compact ? 23px : 29px; font-weight: 700; color: #f2fbff; }
             }
             Rectangle {
@@ -129,6 +131,33 @@ export component MainWindow inherits Window {
     in property <string> license;
     callback pad-key(string);
     public function finish-edit() { Editing.finish(); }
+    in-out property <int> watch-page;
+    in-out property <string> watch-note;
+    in-out property <string> watch-address;
+    in-out property <string> watch-contract;
+    in-out property <string> watch-name;
+    in-out property <string> watch-net;
+    in-out property <bool> watch-private;
+    in-out property <bool> watch-evm;
+    in-out property <bool> watch-can-open;
+    in-out property <bool> watch-rpc;
+    in-out property <bool> watch-rpc-available;
+    in-out property <image> watch-qr;
+    in-out property <[Row]> watch-rows;
+    in-out property <int> wallet-page;
+    in-out property <string> wallet-pass;
+    in-out property <string> wallet-repeat;
+    in-out property <string> wallet-code;
+    in-out property <bool> wallet-busy;
+    in-out property <image> wallet-qr;
+    in-out property <string> wallet-note;
+    in-out property <bool> funds-open;
+    in-out property <bool> funds-partial;
+    in-out property <bool> funds-busy;
+    in-out property <string> funds-total:"—";
+    in-out property <string> funds-stamp;
+    in-out property <string> funds-message;
+    in-out property <[Row]> funds-rows;
     in-out property <bool> chain-open;
     in-out property <[ChainRow]> chain-rows;
     in-out property <[Row]> chain-receipts;
@@ -144,7 +173,10 @@ export component MainWindow inherits Window {
         else if root.show-sort { root.show-sort = false; }
         else if root.dialog != "" { root.action("dismiss", ""); }
         else if root.history-details != "" { root.history-details = ""; }
+        else if root.watch-page>0 {root.action("watch-back","");}
+        else if root.wallet-page>0 { root.action("wallet-back",""); }
         else if root.chain-open { root.action("chain-back",""); }
+        else if root.funds-open {root.action("funds-back","");}
         else if root.personal-open { root.action("personal", root.personal-info.pairing ? "cancel" : "back"); }
         else if root.news-open { root.action("news-close", ""); }
         else if root.valuation-open { root.action("valuation", "close"); }
@@ -502,6 +534,7 @@ export component MainWindow inherits Window {
                             }
                         }
                         if !root.desktop && ((root.page==0 && pane.height > 550px) || root.page==3): Balance {
+                            title:root.page!=3 ? "资产估值" : root.mode==3 ? "交易账户" : "模拟资产";
                             compact:pane.height < 740px; unit:root.unit; equity:root.equity;
                             available:root.card-free; pnl:root.pnl; positive:root.profit;
                             trend:root.curve; has-history:root.mode<2; expand=>{root.action("valuation","open");}
@@ -509,6 +542,7 @@ export component MainWindow inherits Window {
                         if root.page==3 && root.desktop: HorizontalLayout {
                             height: 130px; spacing: 14px;
                             Balance {
+                                title:root.mode==3 ? "交易账户" : "模拟资产";
                                 width: clamp(pane.width*0.36,308px,480px); y: 8px;
                                 unit:root.unit; equity:root.equity; available:root.card-free; pnl:root.pnl; positive:root.profit;
                                 trend:root.curve; has-history:root.mode<2; expand=>{root.action("valuation","open");}
@@ -544,7 +578,11 @@ export component MainWindow inherits Window {
                             Field {width:min(pane.width*0.45,400px);hint:"搜索交易对、编号或状态";value<=>root.account-search;}
                         }
                         if root.page==2 && !root.desktop: Field {hint:"搜索交易对、编号或状态";value<=>root.account-search;}
-                        if root.page==3: Caption { caption: root.extra; height: 25px; }
+                        if root.page==3: FundsCard {
+                            total:root.funds-total;busy:root.funds-busy;partial:root.funds-partial;
+                            open=>{root.action("funds-open","");}
+                        }
+                        if root.page==3 && pane.height>=560px: Caption { caption: root.extra; height: 21px; }
                         if root.page==2 && !root.desktop: HorizontalLayout {
                             height: 38px; spacing: 6px;
                             for title[i] in ["当前持仓","挂单","历史记录"]: Btn { title: title; active: root.tab==i; hit => { root.action("tab",i); } }
@@ -1643,6 +1681,22 @@ export component MainWindow inherits Window {
             }
         }
     }
+    if root.funds-open: Rectangle {
+        background:root.desktop ? #0009 : Colors.bg;
+        TouchArea {clicked=>{Editing.finish();}}
+        FundsPanel {
+            x:root.desktop ? (root.width - self.width)/2 : pane.x;
+            width:root.desktop ? min(970px,pane.width) : pane.width;
+            dual:root.desktop ? self.width>=700px : root.wide;
+            gap:root.gap;left-col:root.desktop ? self.width*0.43 : root.left-col;
+            height:min(790px,pane.height);y:pane.y+(pane.height - self.height)/2;
+            total:root.funds-total;partial:root.funds-partial;busy:root.funds-busy;
+            stamp:root.funds-stamp;message:root.funds-message;rows:root.funds-rows;
+            connected:root.chain-info.external!="";waiting:root.chain-info.waiting;
+            emergency:root.rc-active;
+            act(op)=>{root.action(op,"");}
+        }
+    }
     if root.chain-open: Rectangle {
         background:Colors.bg;
         TouchArea {clicked=>{Editing.finish();}}
@@ -1674,6 +1728,32 @@ export component MainWindow inherits Window {
                 addr <=> root.personal-addr; remember <=> root.personal-remember;
                 act(arg) => { root.action("personal",arg); }
             }
+        }
+    }
+    if root.watch-page>0: Rectangle {
+        background:#000b;
+        TouchArea {clicked=>{Editing.finish();}}
+        WatchPanel {
+            x:root.modal-x;width:root.modal-width;
+            height:min(740px,pane.height);y:pane.y+(pane.height - self.height)/2;
+            page:root.watch-page;note:root.watch-note;network:root.watch-name;net:root.watch-net;
+            address<=>root.watch-address;contract<=>root.watch-contract;
+            private-addr:root.watch-private;evm:root.watch-evm;can-open:root.watch-can-open;
+            rows:root.watch-rows;qr:root.watch-qr;emergency:root.rc-active;
+            rpc<=>root.watch-rpc;rpc-available:root.watch-rpc-available;
+            act(op,arg)=>{root.action(op=="cut" ? "rc-cut" : "watch-"+op,arg);}
+        }
+    }
+    if root.wallet-page>0: Rectangle {
+        background:#000b;
+        TouchArea {clicked=>{Editing.finish();}}
+        WalletSheet {
+            x:root.modal-x;width:root.modal-width;height:min(675px,pane.height);
+            y:pane.y + (pane.height - self.height)/2;
+            page:root.wallet-page;info:root.chain-info;note:root.wallet-note;
+            code<=>root.wallet-code;pass<=>root.wallet-pass;again<=>root.wallet-repeat;
+            qr:root.wallet-qr;busy:root.wallet-busy;emergency:root.rc-active;
+            act(op)=>{root.action(op=="cut" ? "rc-cut" : "wallet-"+op,"");}
         }
     }
     if root.dialog!="": Rectangle {

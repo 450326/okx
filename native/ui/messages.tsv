@@ -752,3 +752,125 @@ DEX Screener 付费推广，不代表推荐。	Paid DEX Screener boosts, not rec
 代币换算比例调整中，请稍后再试	Conversion changing. Try later.	換算率の変更中です。後で再試行してください。	환산 비율 변경 중. 잠시 후 다시 시도하세요.
 代币换算比例已变化，请刷新	Conversion changed. Refresh.	換算率が変わりました。更新してください。	환산 비율 변경됨. 새로 고치세요.
 链上合约或精度不匹配	Mint or decimals mismatch.	アドレスまたは精度が一致しません。	주소 또는 소수점 불일치.
+资金汇总	Funds	資金合計	자금 합계
+实盘与钱包合计 · USD	Live + wallets · USD	実口座＋ウォレット · USD	실계좌 + 지갑 · USD
+不含模拟资金	Excludes demo funds	デモ資金を除く	모의 자금 제외
+资金来源 / 代币	Source / Token	口座 / トークン	출처 / 토큰
+估值 (USD) / 数量	USD value / Qty	評価額 (USD) / 数量	평가액 (USD) / 수량
+部分估值	Partial	一部のみ	부분 평가
+估值不完整	Partial	一部のみ	부분 평가
+更新中	Updating	更新中	갱신 중
+模拟资产	Demo assets	デモ資産	모의 자산
+交易账户	Trading	取引口座	거래 계좌
+资金账户	Funding	資金口座	자금 계좌
+赚币	Earn	運用	수익
+经典账户	Classic	クラシック	기본 계좌
+全账户估值	Account total	口座全体	계좌 합계
+未连接实盘	Live account offline	実口座未接続	실계좌 미연결
+尚未创建	Not created	未作成	생성 전
+与外部钱包同地址，已计入	Already counted as external	外部と同一のため計上済み	외부 지갑과 동일하여 이미 합산됨
+余额或价格暂不可用的部分未计入合计。	Balances or prices we cannot retrieve are excluded.	残高や価格を確認できない資産は合計から除外しています。	잔액이나 가격을 확인할 수 없는 자산은 합계에서 제외됩니다.
+仅汇总已连接账户和本机钱包。外部钱包连接保留至断开或退出应用。	Includes connected accounts and the wallet on this device. External wallets stay connected until you disconnect or quit.	接続中の口座と端末のウォレットを集計。外部接続は切断または終了まで継続します。	연결된 계좌와 기기 지갑만 합산합니다. 외부 지갑은 연결을 끊거나 앱을 종료할 때까지 유지됩니다.
+外部钱包	External	外部ウォレット	외부 지갑
+应用钱包	App wallet	アプリ内	앱 지갑
+管理钱包	Manage	管理	관리
+管理应用钱包	App wallet	アプリ内管理	앱 지갑 관리
+连接外部钱包	Connect wallet	外部を接続	외부 지갑 연결
+断开外部钱包	Disconnect	外部を切断	외부 연결 해제
+OKX 现货 · USDT 结算	OKX Spot · USDT	OKX 現物 · USDT	OKX 현물 · USDT
+该代币暂无对应的 OKX 现货	No matching OKX pair	対応する OKX 現物なし	해당 OKX 현물 없음
+使用当前 OKX 交易账户余额。价格和可用额度以现货页为准，不转入链上钱包。	Uses your OKX trading balance. Check the price and available funds on the spot ticket. No wallet transfer.	OKX 取引口座の残高を使用。現物画面で価格と残高を確認してください。ウォレットへは送金しません。	OKX 거래 잔액을 사용합니다. 현물 화면에서 가격과 잔액을 확인하세요. 지갑으로 전송하지 않습니다.
+交易所代币化股票与链上代币可能不同，请核对交易对。	Exchange and on-chain stock tokens can differ. Check the pair.	取引所とオンチェーンの株式トークンは異なる場合があります。銘柄を確認してください。	거래소와 온체인의 주식 토큰이 다를 수 있습니다. 거래쌍을 확인하세요.
+前往现货下单	Open spot ticket	現物注文へ	현물 주문 열기
+请先连接 OKX 模拟盘或实盘，再选择现货交易对	Connect OKX demo or live first, then choose the pair.	OKX デモまたは実口座を接続後に銘柄を選択してください。	OKX 모의 또는 실계좌를 연결하고 거래쌍을 선택하세요.
+交易对不可用或行情未就绪，请稍后重试	Pair or quotes unavailable. Retry later.	銘柄か相場が未取得です。再試行してください。	거래쌍 또는 시세를 사용할 수 없습니다. 다시 시도하세요.
+当前账户无交易权限	This account cannot trade.	取引権限がありません。	거래 권한이 없습니다.
+未验证代币	Unverified	未検証	미인증
+创建或恢复	Set up	新規・復元	생성 및 복구
+创建钱包	Create wallet	新規作成	지갑 생성
+恢复钱包	Restore wallet	復元	지갑 복구
+备份钱包	Back up wallet	バックアップ	지갑 백업
+钱包密码	Wallet password	ウォレットのパスワード	지갑 비밀번호
+验证钱包密码	Verify password	パスワード確認	비밀번호 확인
+输入密码确认	Review and unlock	内容と暗証を確認	비밀번호로 확인
+再次输入钱包密码	Repeat wallet password	パスワードを再入力	지갑 비밀번호 재입력
+请输入钱包密码	Enter wallet password	パスワードを入力	지갑 비밀번호 입력
+加密备份	Encrypted backup	暗号化バックアップ	암호화 백업
+显示加密备份	Show encrypted backup	暗号化バックアップを表示	암호화 백업 표시
+复制加密备份	Copy encrypted backup	バックアップをコピー	암호화 백업 복사
+请核对剪贴板	Check clipboard	貼り付けて確認	클립보드 확인
+复制地址	Copy address	アドレスをコピー	주소 복사
+Solana · 主网	Solana · Mainnet	Solana · メインネット	Solana · 메인넷
+收款地址 · 仅限 Solana 主网	Receive · Solana mainnet only	受取先 · Solana メインネット専用	수신 주소 · Solana 메인넷 전용
+钱包仅保存在本机，独立于模拟账户和 OKX 账户。使用加密备份可在另一台设备恢复。	This device holds the wallet separately from OKX and demo accounts. Restore it on another device with the encrypted backup.	ウォレットは OKX やデモと別に端末内に保存。暗号化バックアップで他の端末に復元できます。	지갑은 OKX 및 모의 계좌와 별도로 이 기기에만 저장됩니다. 암호화 백업으로 다른 기기에 복구할 수 있습니다.
+忘记密码或丢失备份可能无法找回资产。请勿输入助记词或私钥。	Losing the password or backup may lock you out permanently. Never enter a seed phrase or private key.	パスワードやバックアップを失うと復元できない場合があります。秘密鍵やシードは入力しないでください。	비밀번호나 백업을 분실하면 자산을 복구하지 못할 수 있습니다. 시드 문구나 개인 키를 입력하지 마세요.
+请在转入资金前备份。交易需要 SOL 支付网络费。	Back up before depositing. You need SOL for network fees.	入金前にバックアップし、手数料用に SOL を用意してください。	입금 전에 백업하세요. 수수료 결제에 SOL이 필요합니다.
+请使用至少 12 个字符的独立密码，无法重置。创建后请立即备份。	Use a unique password of at least 12 characters. It cannot be reset. Back up immediately.	12 文字以上の専用パスワードが必要です。再設定できません。作成後すぐバックアップしてください。	12자 이상의 별도 비밀번호를 사용하세요. 재설정할 수 없습니다. 즉시 백업하세요.
+仅粘贴以 OKXW1- 开头的加密备份，请勿输入私钥。	Paste only an encrypted OKXW1- backup. Never enter a private key.	OKXW1- で始まる暗号化バックアップのみ貼り付けてください。秘密鍵は不要です。	OKXW1- 로 시작하는 암호화 백업만 붙여넣으세요. 개인 키를 입력하지 마세요.
+验证密码后显示加密备份，请确保周围无人查看。	Verify to reveal the encrypted backup. Protect your screen from others.	認証後にバックアップを表示します。周囲にご注意ください。	인증 후 암호화 백업이 표시됩니다. 다른 사람에게 화면을 보여주지 마세요.
+将加密备份和密码分开保管。请勿发送给他人，保存后请清空剪贴板。	Store your backup and password separately. Never share them. Clear the clipboard after saving.	バックアップとパスワードは別々に保管し他人に渡さず、保存後にクリップボードを消去してください。	백업과 비밀번호를 따로 보관하세요. 타인에게 공유하지 말고 저장 후 클립보드를 비우세요.
+每笔主网交易均需钱包密码，签名后提交。	Enter your password for each mainnet trade. Signing submits the order.	取引ごとにパスワードが必要です。署名後送信します。	거래마다 비밀번호가 필요합니다. 서명 후 제출됩니다.
+确认主网交易	Review trade	取引確認	메인넷 거래 확인
+签名并提交交易	Sign and submit	署名して送信	서명 및 제출
+代币合约	Token mint	トークンアドレス	토큰 주소
+正在验证…	Verifying…	確認中…	확인 중…
+钱包已保存，请先备份	Wallet saved. Back it up now.	保存済み。バックアップしてください。	저장했습니다. 지금 백업하세요.
+钱包读取失败，请保留原数据，切勿卸载。	Wallet unreadable. Keep the original data and do not uninstall.	読込失敗。データを残しアンインストールしないでください。	읽기 실패. 원본 데이터를 보존하고 앱을 제거하지 마세요.
+钱包读取失败	Read failed	読込失敗	읽기 실패
+钱包密码错误或备份损坏	Wrong password or damaged backup.	パスワード違いまたは破損です。	비밀번호가 틀리거나 백업이 손상되었습니다.
+钱包密码至少 12 个字符	Use at least 12 characters.	12文字以上で入力してください。	12자 이상 입력하세요.
+加密钱包备份无效	Invalid encrypted backup	無効なバックアップ	잘못된 백업
+两次密码不一致	Passwords do not match.	パスワードが一致しません。	비밀번호가 일치하지 않습니다.
+请核对账户并重新报价	Check the account and refresh the quote.	口座を確認して再見積りしてください。	계좌를 확인하고 다시 견적을 받으세요.
+请稍候	Please wait	お待ちください	잠시 기다리세요
+请重新报价	Refresh the quote	再見積りしてください	다시 견적을 받으세요
+请先创建钱包	Create a wallet first	先にウォレットを作成	먼저 지갑을 생성하세요
+已有钱包或存储失败，未覆盖	Existing wallet or storage error. No overwrite.	保存失敗または既存のため未上書き。	기존 지갑 또는 저장 오류로 덮어쓰지 않았습니다.
+钱包配置错误	Wallet configuration error	設定エラー	지갑 설정 오류
+钱包解锁失败	Unlock failed	解除失敗	잠금 해제 실패
+无法加密钱包	Wallet encryption failed	暗号化失敗	지갑 암호화 실패
+无法生成钱包	Cannot create wallet	作成できません	지갑 생성 실패
+请重新打开钱包	Reopen the wallet	再度開いてください	지갑을 다시 여세요
+操作已取消	Canceled	中止しました	취소됨
+仅支持兑换，暂不支持转出到其他地址。需要转账请使用外部钱包。	Swaps only. This wallet cannot transfer funds to another address. Use an external wallet for transfers.	交換専用です。他のアドレスへの送金には外部ウォレットをご利用ください。	교환 전용이며 다른 주소로 전송할 수 없습니다. 송금은 외부 지갑을 사용하세요.
+多链钱包	Multichain	マルチチェーン	멀티체인
+多链钱包 · 添加地址与收款	Multichain · Add & receive	複数チェーン · 追加と受取	멀티체인 · 주소 추가 및 수신
+仅收款	Receive	受取専用	수신만
+隐私地址 · 仅收款	Private · Receive only	非公開 · 受取のみ	비공개 · 수신 전용
+选择主网	Select network	ネットワーク選択	메인넷 선택
+添加观察地址	Add watch address	参照先を追加	관찰 주소 추가
+添加地址	Add address	アドレス追加	주소 추가
+公开收款地址	Public receiving address	公開受取アドレス	공개 수신 주소
+收款地址	Receive	受取アドレス	수신 주소
+移除地址	Remove address	アドレス削除	주소 제거
+确认移除	Confirm removal	削除を確定	제거 확인
+地址相同，已计入	Already counted	計上済み	이미 합산됨
+地址或校验码不匹配，请确认主网	Invalid address or checksum. Check the network.	アドレスまたはチェックサムが不正です。ネットワークを確認してください。	주소나 체크섬이 잘못되었습니다. 네트워크를 확인하세요.
+代币合约地址（选填）	Token contract (optional)	コントラクト（任意）	토큰 계약 주소 (선택)
+查询主币和已收录的稳定币。可另填一个代币合约，只显示数量。	Includes the native asset and supported stablecoins. One extra token contract can show quantity only.	基軸通貨と対応ステーブルコインに加え、任意のトークン一つは数量のみ表示。	기본 자산과 지원 스테이블코인을 조회합니다. 별도 토큰 계약 하나는 수량만 표시됩니다.
+地址保存在本机，查询余额时会将公开地址发送给对应网络的服务商。	Addresses are stored locally. Balance requests share public addresses with the selected network provider.	端末内に保存し、残高照会時に公開アドレスを対応サービスに送ります。	주소는 기기에 저장되며 잔액 조회 시 공개 주소가 해당 네트워크 서비스에 전송됩니다.
+只填自己的主网收款地址。切勿输入私钥、助记词或查看密钥。	Enter only your mainnet receiving address. Never enter a seed phrase, private key or view key.	自分のメインネット受取先のみ記入。秘密鍵、シード、閲覧鍵は入力禁止。	본인의 메인넷 수신 주소만 입력하세요. 개인 키, 시드 문구, 조회 키를 입력하지 마세요.
+添加你自己钱包的公开地址，在资金页查看余额。观察地址不能签名，不会获得转账权限。	Track your own public wallet address in Funds. Watch addresses have no signing or spending rights.	自分の公開アドレスを登録して残高を参照できます。署名や送金の権限はありません。	본인 지갑의 공개 주소를 등록해 잔액을 조회하세요. 관찰 주소에는 서명 및 이체 권한이 없습니다.
+仅汇总已支持的资产。外部连接保留至断开或退出。	Supported assets only. External wallets stay connected until disconnect or exit.	対応資産のみ集計。外部接続は切断または終了まで有効。	지원되는 자산만 합산합니다. 연결 해제 또는 종료 시까지 유지됩니다.
+收款前在原钱包逐位核对地址和网络。添加地址不证明你拥有该钱包。	Verify the full address and network in your wallet before receiving. Adding an address does not prove ownership.	受取前に元のウォレットで全アドレスとネットワークを確認してください。登録のみでは所有者を確認できません。	수신 전에 원래 지갑에서 전체 주소와 네트워크를 확인하세요. 등록은 소유권 증명이 아닙니다.
+支持 BTC、ETH、TRON、BNB、Solana、TON 等主网。隐私地址的余额查看有限制。	BTC, ETH, TRON, BNB, Solana, TON and more. Balance lookup is limited for private addresses.	BTC、ETH、TRON、BNB、Solana、TON 等に対応。非公開アドレスは残高照会に制約があります。	BTC, ETH, TRON, BNB, Solana, TON 등을 지원합니다. 비공개 주소는 잔액 조회가 제한됩니다.
+同一网络的地址已添加	Already saved on this network.	このネットワークに登録済み。	이 네트워크에 이미 추가된 주소입니다.
+仅从本机资金汇总移除此地址，不会转移资产。	Only removes this address from local totals. No funds move.	端末の集計対象から除外します。資産は移動しません。	기기의 합계에서만 제외하며 자산은 이동하지 않습니다.
+打开 Trust Wallet	Open Trust Wallet	Trust Wallet を開く	Trust Wallet 열기
+仅打开对应币种，请在外部钱包自行选择账户和确认交易。	Opens the asset only. Choose the account and approve trades in your wallet.	通貨の画面のみ開きます。外部ウォレットで口座を選択して取引を確認してください。	해당 자산만 엽니다. 외부 지갑에서 계좌를 선택하고 거래를 확인하세요.
+请在外部钱包核对网络和账户	Check the network and account in your wallet.	外部ウォレットでネットワークと口座を確認してください。	외부 지갑에서 네트워크와 계좌를 확인하세요.
+请与钱包中的收款网络保持一致。同一地址在不同网络的余额分开统计。	Choose the receiving network shown in your wallet. Each network has its own balance.	ウォレットと同じ受取ネットワークを選択。残高はネットワーク別に集計します。	지갑과 같은 수신 네트워크를 선택하세요. 네트워크마다 별도 잔액으로 집계합니다.
+透明地址可查余额。屏蔽地址与统一地址仅收款，不发送给公共节点。	Balances are public for transparent addresses only. Shielded and unified addresses stay local for receiving.	透明アドレスのみ照会。秘匿・統合アドレスは端末内で受取専用です。	투명 주소만 조회합니다. 보호 및 통합 주소는 기기에만 보관하고 수신에만 사용합니다.
+门罗地址仅保存在本机。仅凭地址无法查询余额。	Monero addresses stay on this device. An address alone cannot show a balance.	Monero アドレスは端末内に保存。アドレスだけでは残高照会できません。	Monero 주소는 이 기기에만 보관합니다. 주소만으로 잔액을 알 수 없습니다.
+使用本机门罗钱包查询	Read local Monero wallet	端末の Monero ウォレットを参照	로컬 Monero 지갑 조회
+已开启本机钱包查询	Local lookup enabled	端末照会オン	로컬 조회 사용
+本机钱包 · 只读	Local · Read only	端末 · 参照専用	로컬 · 읽기 전용
+仅查询本机钱包	Local wallet only	端末のみ	로컬 지갑만
+仅读本机 127.0.0.1 端口 18083 的钱包账户 0，需匹配地址。请勿对外开放。	Reads matching addresses from local account 0 on 127.0.0.1 port 18083. Keep this port private.	127.0.0.1 のポート 18083、口座 0 の一致するアドレスのみ参照。外部に公開しないでください。	127.0.0.1 포트 18083의 계좌 0에서 일치하는 주소만 조회합니다. 포트를 외부에 공개하지 마세요.
+最多保存 32 个地址	Up to 32 addresses	最大 32 件	최대 32개
+地址列表已变化，请重新打开	Address list changed. Reopen it.	一覧が更新されました。開き直してください。	주소 목록이 바뀌었습니다. 다시 여세요.
+地址列表无法读取，请保留本机数据	Cannot read addresses. Keep local data.	読込失敗。端末データは保持してください。	주소를 읽을 수 없습니다. 기기 데이터를 보존하세요.
+不支持的网络	Unsupported network	未対応ネットワーク	지원되지 않는 네트워크
+请选择主网	Select network	ネットワークを選択	메인넷 선택
+请选择地址	Select address	アドレスを選択	주소 선택
+请重新打开	Please reopen	開き直してください	다시 여세요
