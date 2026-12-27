@@ -2438,6 +2438,7 @@ mod ui_tests {
         assert!(ui.get_rate_hint().contains("缓存汇率"));
         desk.action(&ui, "currency", "0").unwrap();
         desk.action(&ui, "page", "1").unwrap();
+        let headline = "BTC market news with a deliberately long title to exercise the narrow folded display without overlapping the daily price or the order controls";
         desk.process(
             &ui,
             Update::News(
@@ -2447,10 +2448,10 @@ mod ui_tests {
                     "RSS".into(),
                     vec![crate::news::Article {
                         source: "行情资讯".into(),
-                        title: "BTC 市场新闻测试".into(),
+                        title: headline.into(),
                         link: "https://example.org/market".into(),
                         published: now,
-                        summary: "".into(),
+                        summary: "A longer summary should fit the article instead of being cut off in the detail panel.".into(),
                     }],
                 )),
             ),
@@ -2458,11 +2459,18 @@ mod ui_tests {
         .unwrap();
         desk.render(&ui);
         assert!(!ui.get_news_open());
-        assert_eq!(
-            ui.get_news_rows().row_data(0).unwrap().name,
-            "BTC 市场新闻测试"
-        );
+        assert_eq!(ui.get_news_rows().row_data(0).unwrap().name, headline);
         snap("mobile-headline");
+        desk.action(&ui, "news-open", "").unwrap();
+        assert!(ui.get_news_open());
+        snap("mobile-news-list");
+        let back = Rc::new(std::cell::RefCell::new(SharedString::default()));
+        let callback = back.clone();
+        ui.on_action(move |key, _| *callback.borrow_mut() = key);
+        ui.invoke_navigate_back();
+        assert_eq!(back.borrow().as_str(), "news-close");
+        desk.action(&ui, &back.borrow(), "").unwrap();
+        assert!(!ui.get_news_open());
         desk.bars = (0..55)
             .map(|i| Bar {
                 ts: now - i,

@@ -726,8 +726,11 @@ export class SimulationState implements OnModuleInit, OnModuleDestroy {
 
   private migrateLegacy(raw: any): SimAccountState {
     const now = new Date().toISOString();
-    const base = createInitialState(Number(raw.walletBalance) || 100000);
-    base.walletBalance = round(Number(raw.walletBalance) || 100000, 2);
+    const savedBalance = Number(raw.walletBalance);
+    const hasBalance =
+      raw.walletBalance != null && String(raw.walletBalance).trim() !== '' && Number.isFinite(savedBalance);
+    const base = createInitialState(hasBalance && savedBalance > 0 ? savedBalance : 100000);
+    base.walletBalance = round(hasBalance ? savedBalance : 100000, 8);
 
     base.positions = (Array.isArray(raw.positions) ? raw.positions : [])
       .map((entry: any) => {
@@ -810,28 +813,17 @@ export class SimulationState implements OnModuleInit, OnModuleDestroy {
   // 只缩放数量/金额，不改价格、杠杆、订单号和时间，收益率保持不变。
   private rebaseAccount(account: SimAccountState, filePath: string): SimAccountState {
     const current = Number(account.initialCapital) || this.detectInitialCapital(account);
-    const target = current === 100000 ? 8000 : (current > 0 && Number.isFinite(current) ? current : DEFAULT_ENGINE_CONFIG.initialWallet);
-
-    if (!Number.isFinite(current) || current <= 0) {
-      account.initialCapital = target;
-      this.capitalRebased = true;
-      return account;
-    }
-
-    if (Math.abs(current - target) < 1e-9) {
-      if (Number(account.initialCapital) !== target) {
-        account.initialCapital = target;
+    if (current !== 100000) {
+      const capital = Number.isFinite(current) && current > 0 ? current : DEFAULT_ENGINE_CONFIG.initialWallet;
+      if (Number(account.initialCapital) !== capital) {
+        account.initialCapital = capital;
         this.capitalRebased = true;
       }
       return account;
     }
 
+    const target = 8000;
     const factor = target / current;
-    if (!Number.isFinite(factor) || factor <= 0) {
-      account.initialCapital = target;
-      this.capitalRebased = true;
-      return account;
-    }
 
     this.backupBeforeRebase(filePath);
     const scaleMoney = (value: number) => round((Number(value) || 0) * factor, 8);

@@ -65,20 +65,25 @@ component TradeNews inherits Rectangle {
     in property <bool> news-loading;
     in property <string> news-status;
     callback open();
-    border-radius: 9px; background: Colors.panel;
+    border-radius: 9px; background: Colors.panel; clip: true;
     HorizontalLayout {
-        padding: 8px; spacing: 8px;
+        padding-left: 8px; padding-right: 8px; padding-top: 4px; padding-bottom: 4px; spacing: 8px;
         VerticalLayout {
-            spacing: 2px;
+            spacing: 0px;
             HorizontalLayout {
                 height: 16px; spacing: 7px;
                 Label { caption:root.title; literal:true; font-weight:700; color:Colors.accent; font-size:12px; horizontal-stretch:0; }
                 Caption { literal:true; caption:root.news-rows.length>0 ? root.news-rows[0].meta : root.symbol; }
             }
-            Label {
-                literal:root.news-rows.length>0; font-size:13px; wrap:word-wrap;
-                caption:root.news-rows.length>0 ? root.news-rows[0].name
-                    : !root.news-enabled ? "新闻已关闭" : root.news-loading ? "正在获取相关新闻…" : root.news-status;
+            // A wrapped headline must not raise the minimum height of the order form.
+            Rectangle {
+                height:36px; clip:true;
+                Label {
+                    width:parent.width; height:parent.height; vertical-alignment:top;
+                    literal:root.news-rows.length>0; font-size:12px; wrap:word-wrap; overflow:elide;
+                    caption:root.news-rows.length>0 ? root.news-rows[0].name
+                        : !root.news-enabled ? "新闻已关闭" : root.news-loading ? "正在获取相关新闻…" : root.news-status;
+                }
             }
         }
         Label { caption:root.news-enabled ? "全部" : "启用"; font-size:12px; color:Colors.accent; width:42px; horizontal-alignment:center; }
@@ -1593,12 +1598,12 @@ export component MainWindow inherits Window {
                 if root.news-enabled: ScrollView {
                     vertical-stretch:1;
                     VerticalLayout {
-                        spacing:8px;
+                        spacing:8px; alignment:start;
                         if root.news-loading && root.news-rows.length==0: Caption { height:60px; wrap:word-wrap; caption:"正在获取相关新闻…"; horizontal-alignment:center; }
                         if !root.news-loading && root.news-rows.length==0: Caption { height:60px; wrap:word-wrap; caption:root.news-filter=="" ? "暂无相关新闻，或新闻源暂时不可用。" : root.words.empty; horizontal-alignment:center; }
                         for item in root.news-rows: Rectangle {
-                            height:96px; border-radius:10px; background:Colors.panel;
-                            VerticalLayout { padding:10px; spacing:4px;
+                            min-height:76px; vertical-stretch:0; border-radius:10px; background:Colors.panel;
+                            VerticalLayout { padding:10px; spacing:4px; alignment:start;
                                 Text { text:item.name; color:Colors.ink; font-size:14px; wrap:word-wrap; }
                                 Caption { caption:item.meta; literal:true; }
                                 if item.detail!="": Text { text:item.detail; color:Colors.dim; font-size:12px; wrap:word-wrap; }

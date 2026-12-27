@@ -98,7 +98,23 @@ export function createInitialState(initialWallet = DEFAULT_ENGINE_CONFIG.initial
 }
 
 function normalizeState(input: SimAccountState, config: EngineConfig): SimAccountState {
-  const fallback = createInitialState(config.initialWallet);
+  const initialCapital = round(Number(input.initialCapital) || config.initialWallet, 8);
+  const savedBalance = Number(input.walletBalance);
+  const walletBalance =
+    input.walletBalance != null && String(input.walletBalance).trim() !== '' && Number.isFinite(savedBalance)
+      ? round(savedBalance, 8)
+      : initialCapital;
+  const fallback = createInitialState(initialCapital);
+  // A restored snapshot may predate the ledger. The server recomputes the
+  // wallet from that ledger, so carry the saved balance forward exactly once.
+  if (!Array.isArray(input.ledger) || input.ledger.length === 0) {
+    Object.assign(fallback.ledger[0], {
+      amount: walletBalance,
+      balanceAfter: walletBalance,
+      remark: '从旧模拟盘余额恢复',
+    });
+    fallback.equityHistory[0].equity = walletBalance;
+  }
   const now = iso();
   const positions = Array.isArray(input.positions)
     ? input.positions
@@ -225,8 +241,8 @@ function normalizeState(input: SimAccountState, config: EngineConfig): SimAccoun
 
   return {
     version: 2,
-    initialCapital: round(Number(input.initialCapital) || config.initialWallet, 2),
-    walletBalance: round(Number(input.walletBalance) || fallback.walletBalance, 2),
+    initialCapital,
+    walletBalance,
     realizedPnl: totalRealizedPnl,
     contractRealizedPnl,
     spotRealizedPnl,

@@ -8,7 +8,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { addMoney, toUnits } from '../src/common/money';
-import { SimulationEngine } from '../src/modules/simulation/simulation-engine';
+import { createInitialState, SimulationEngine } from '../src/modules/simulation/simulation-engine';
 import {
   MarketSnapshot,
   PredictionMarketSnapshot,
@@ -649,6 +649,38 @@ test('预测盘重置会清空预测持仓和成交', () => {
   const snapshot = engine.snapshot();
   approx(snapshot.walletBalance, 100000, 'wallet after reset');
   approx(snapshot.equity, 100000, 'equity after reset');
+});
+
+test('恢复旧账本时不补足一万，零余额和小数余额均保持，主动重置才使用新起始金', () => {
+  for (const walletBalance of [8000, 0, 116.71234567]) {
+    const old = createInitialState(8000);
+    old.walletBalance = walletBalance;
+    old.ledger = [];
+    old.equityHistory = [];
+    const engine = new SimulationEngine(old);
+    const state = engine.getState();
+    assert.equal(state.initialCapital, 8000);
+    assert.equal(state.walletBalance, walletBalance);
+    assert.equal(state.ledger[0].amount, walletBalance);
+    assert.equal(state.ledger[0].balanceAfter, walletBalance);
+    assert.equal(state.equityHistory[0].equity, walletBalance);
+    assert.equal(new SimulationEngine(state).getState().ledger.length, 1);
+    assert.equal(engine.reset().walletBalance, 10000);
+  }
+});
+
+test('代币化股票现货按股数模拟买入和部分卖出，重开仍能查看成交记录', () => {
+  const engine = new SimulationEngine(undefined, { slippageRate: 0 });
+  const symbol = 'XAAPL-USDT';
+  const buy = engine.placeSpotOrder({ symbol, side: 'buy', qty: '0.25' }, market(200, symbol));
+  assert.equal(buy.order.notional, 50);
+  assert.equal(buy.order.fee, 0.025);
+  const sell = engine.placeSpotOrder({ symbol, side: 'sell', qty: '0.1' }, market(210, symbol));
+  assert.equal(sell.order.notional, 21);
+  const restored = new SimulationEngine(engine.getState());
+  assert.equal(restored.listSpotHoldings()[0].qty, 0.15);
+  assert.equal(restored.getSpotOrderSnapshots(symbol).length, 2);
+  assert.equal(restored.snapshot().walletBalance, 9970.9645);
 });
 
 test('现货买入/卖出使用同一钱包并更新持仓', () => {
