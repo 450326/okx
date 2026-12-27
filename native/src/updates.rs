@@ -111,6 +111,12 @@ impl Release {
     }
 }
 
+/// Runs after the window closed, the store dropped and the instance lock released.
+pub(crate) fn relaunch_after_exit() {
+    #[cfg(target_os = "linux")]
+    install::relaunch_after_exit();
+}
+
 fn verified(data: &[u8], key: &[u8]) -> Result<Vec<u8>> {
     ensure!(data.len() as u64 <= MAX_INDEX, BAD);
     let wrap: Envelope = serde_json::from_slice(data).context(BAD)?;

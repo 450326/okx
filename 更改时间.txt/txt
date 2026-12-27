@@ -733,3 +733,8 @@ iPhone Duo 全屏包验证完成
 2026.12.27
 - docs/windows-parity.md 验收说明移除已随旧版源码清理删除的 node scripts/check-windows-parity.mjs 命令，改为按接口表人工核对路由与接口名称，保留 cargo test --locked --lib --test core 与授权环境验证要求。
 - 仅文档改动，未变更客户端、安装包、版本号或更新源。本机无 node、cargo 环境，未运行版本脚本与测试。
+
+2026.12.28
+- 修复 issue #19：Linux 自动更新改为在窗口退出、数据库关闭并释放单实例锁后再启动新版（native/src/updates/install.rs、native/src/updates.rs、native/src/lib.rs），启动失败时恢复旧可执行文件；解压后先校验 ELF 头，避免无效文件替换程序。
+- 新增桌面端单实例锁 native/src/instance.rs（数据目录 native-v1.lock，File::try_lock），重复启动时聚焦已运行窗口并退出，避免新旧实例同时读写 SQLite 与状态文件。
+- 新增测试：单实例锁互斥与释放、Linux 更新延迟重启及失败回滚。本机无 node、cargo 及 gh 环境，未运行版本脚本、测试与构建。
