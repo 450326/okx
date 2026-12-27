@@ -213,10 +213,11 @@ pub fn base(value: &str) -> Result<String> {
         format!("{root}/api/v1")
     })
 }
-fn sign(secret: &str, prehash: &str) -> String {
-    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC key");
+fn sign(secret: &str, prehash: &str) -> Result<String> {
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes())
+        .map_err(|_| anyhow::anyhow!("HMAC 密钥无效"))?;
     mac.update(prehash.as_bytes());
-    STANDARD.encode(mac.finalize().into_bytes())
+    Ok(STANDARD.encode(mac.finalize().into_bytes()))
 }
 impl Session {
     pub fn login(
@@ -341,7 +342,7 @@ impl Session {
             let sig = sign(
                 &self.secret,
                 &format!("{stamp}{method}{path}{}", text.as_deref().unwrap_or("")),
-            );
+            )?;
             req = req
                 .set("OK-ACCESS-KEY", &self.key)
                 .set("OK-ACCESS-SIGN", &sig)

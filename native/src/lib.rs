@@ -40,6 +40,24 @@ fn activity() -> anyhow::Result<jni::objects::GlobalRef> {
         .ok_or_else(|| anyhow::anyhow!("当前 Android 页面不可用"))
 }
 #[cfg(target_os = "android")]
+fn log_error(message: &str) {
+    use std::ffi::{c_char, CString};
+    #[link(name = "log")]
+    extern "C" {
+        fn __android_log_print(prio: i32, tag: *const c_char, fmt: *const c_char, ...) -> i32;
+    }
+    if let (Ok(tag), Ok(fmt), Ok(msg)) = (
+        CString::new("okx-native"),
+        CString::new("%s"),
+        CString::new(message),
+    ) {
+        // SAFETY: the strings stay alive for the duration of the log call.
+        unsafe {
+            __android_log_print(6, tag.as_ptr(), fmt.as_ptr(), msg.as_ptr());
+        }
+    }
+}
+#[cfg(target_os = "android")]
 fn bind_activity(app: &slint::android::AndroidApp) -> jni::errors::Result<()> {
     // app owns the borrowed global handle. Keep a separate reference only for
     // the lifetime of this event loop, never across activity recreation.
@@ -53,9 +71,18 @@ fn bind_activity(app: &slint::android::AndroidApp) -> jni::errors::Result<()> {
 #[no_mangle]
 fn android_main(app: slint::android::AndroidApp) {
     let dir = app.internal_data_path();
-    bind_activity(&app).expect("Android UI activity");
-    slint::android::init(app).expect("Android platform");
-    run(dir).expect("UI");
+    if let Err(error) = bind_activity(&app) {
+        log_error(&format!("Android UI activity unavailable: {error}"));
+        return;
+    }
+    if let Err(error) = slint::android::init(app) {
+        log_error(&format!("Android platform init failed: {error}"));
+        ACTIVITY.set(None);
+        return;
+    }
+    if let Err(error) = run(dir) {
+        log_error(&format!("UI exited with error: {error}"));
+    }
     ACTIVITY.set(None);
 }
 

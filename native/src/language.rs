@@ -2,20 +2,27 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 type Table = HashMap<&'static str, [&'static str; 3]>;
+// Missing or empty translations fall back to the source text instead of
+// aborting the release build (panic = "abort") on a malformed row.
+fn parse(source: &'static str) -> Table {
+    let mut table = Table::new();
+    for line in source.lines().filter(|s| !s.is_empty()) {
+        let mut cols = line.split('\t');
+        let Some(key) = cols.next() else {
+            continue;
+        };
+        let translations = std::array::from_fn(|_| {
+            cols.next()
+                .filter(|value| !value.is_empty())
+                .unwrap_or(key)
+        });
+        table.insert(key, translations);
+    }
+    table
+}
 fn table() -> &'static Table {
     static T: OnceLock<Table> = OnceLock::new();
-    T.get_or_init(|| {
-        include_str!("../ui/messages.tsv")
-            .lines()
-            .filter(|s| !s.is_empty())
-            .map(|line| {
-                let mut cols = line.split('\t');
-                let source = cols.next().unwrap();
-                let translations = std::array::from_fn(|_| cols.next().expect("missing language"));
-                (source, translations)
-            })
-            .collect()
-    })
+    T.get_or_init(|| parse(include_str!("../ui/messages.tsv")))
 }
 pub fn translate(text: &str, language: i32) -> String {
     if !(1..=3).contains(&language) || text.is_ascii() {
@@ -43,4 +50,17 @@ pub fn translate(text: &str, language: i32) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+
+    #[test]
+    fn malformed_rows_fall_back_to_source() {
+        let table = parse("完成\tDone\t完了\t완료\n只有原文\n缺一列\t仅一列\t\t\n");
+        assert_eq!(table["完成"], ["Done", "完了", "완료"]);
+        assert_eq!(table["只有原文"], ["只有原文"; 3]);
+        assert_eq!(table["缺一列"], ["仅一列", "缺一列", "缺一列"]);
+    }
 }
