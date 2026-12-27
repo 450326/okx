@@ -730,3 +730,6 @@ iPhone Duo 全屏包验证完成
 - README、docs/onchain.md 与 docs/native-updates.md 区分本地 2.5.1 和公开 2.4.1，说明各端返回、收款与转出边界、独立备份、实际派生路径和临时回传清理流程。
 2026.12.27
 - 本地带预览运行 78 项库测试、12 项核心测试均通过，另有 9 项按原设置忽略。无预览运行界面回归也通过，Clippy 全目标严格检查和版本脚本 4 项测试通过。iOS 模拟器探针增加窗口左缘手势挂接、短滑取消与完成回调检查，随 Duo 七个状态检查草稿及搜索保留。
+2026.12.27
+- docs/windows-parity.md 验收说明移除已随旧版源码清理删除的 node scripts/check-windows-parity.mjs 命令，改为按接口表人工核对路由与接口名称，保留 cargo test --locked --lib --test core 与授权环境验证要求。
+- 仅文档改动，未变更客户端、安装包、版本号或更新源。本机无 node、cargo 环境，未运行版本脚本与测试。
