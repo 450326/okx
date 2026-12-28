@@ -805,3 +805,23 @@ iPhone Duo 全屏包验证完成
 - 优化 native/ios/smoke.sh，在启动模拟器前只编译一次可见性检查程序，Pro Max 与 Duo 共用。由 simctl bootstatus 确认开机后直接执行安装，省去额外枚举全部模拟器的等待。
 2026.12.28
 - PR #25 本地验证通过。3 项 Duo 离线测试、两组历史七帧回放和模拟采集通过，内屏配错外屏图片会拒绝。2 个 Bash 脚本语法、工作流解析和上传条件、版本校验与 4 项版本测试均通过。Windows 无 Xcode，真实切屏结果由新一轮 macOS CI 验证。
+2026.12.28
+- 四端持仓管理。native/src/desk/positions.rs、desk.rs、desk/ticket.rs 与 session.rs 分开校验平仓数量和追加逐仓保证金的 USDT 金额，留空不提交。全平仅填充当前仓位，核对页显示操作后的剩余数量或可用额。提交使用核对值，再检查账户、仓位和权限。超时或重复点击会拦截，2000 倍模拟委托保留两次风险确认。
+- 四端界面。native/ui/app.slint、controls.slint、desktop.slint、personal.slint、messages.tsv 和 native/src/input.rs 更新安全区弹窗、倒计时、键盘超额提示、返回修改、密码显隐与无障碍标签。手机底栏增加图标，设置保留原名并显示更新圆点。桌面 Ctrl + 1 至 5 切页，输入及弹窗中禁用。README.md 补充未发布操作说明。
+- 敏感信息。native/src/lib.rs、desk.rs、remote/scanner.rs、android/OKXActivity.java 和 Slint 处理手机暂停与桌面最小化，清除敏感输入、关闭钱包备份、拒收迟到的两步验证密钥，取消未提交的手动确认。Android 扩展敏感界面截屏保护。已发出的交易不撤回。
+- 本地验证。Windows 构建、隔离目录启动与建库、cargo fmt --check 通过。Rust 库及核心测试 93 项通过、9 项忽略，包含高倍两次确认、空值、过量、仓位变更、重复提交、返回修改、桌面快捷键和切后台。版本检查与 4 项版本测试、3 项 Duo 离线测试、四语言字体覆盖、Android API 36 Java 编译与 JNI 方法名核对通过。检查小屏、横屏、Duo 和桌面渲染。未进行实盘交易、其他三端整包构建或真机验证，未改版本号或更新源。
+2026.12.28
+- 四端交易页。native/ui/app.slint、ticket.slint、trade-tools.slint、icons/ 与 native/src/book.rs、desk.rs、desk/ticket.rs 把下单入口改为「危险⚠️杠杠」，保留高倍分步确认及直连限制。右上「…」新增常用功能、更多工具和教学中心，划转、还债等尚未接入的八个入口标记「待开放」，不执行资金操作。
+- 委托和资产。native/ui/trade-activity.slint 与 native/src/desk/trade_activity.rs 在下单区下方增加委托、仓位和资产、当前交易品种、分类弹层与历史入口。显示可获得的挂单和关联止盈止损，独立策略、移动止盈止损和计划委托未接入时提示。查看资产、筛选和切换买卖不提交交易，管理仓位及撤单复用原确认流程。
+- 数据与显示。native/src/session.rs、session/spot.rs、desk/funds.rs 读取已有账户快照的可选币种字段、仓位和钱包持有量。按仓位、现货和链上资产分类，分网络与钱包列出非零余额，遵守测试网显示开关；缺失字段不补零，极小余额保留精度，钱包估值不参与下单。README.md、native/ui/messages.tsv、fonts/subset.py 和 TradeSans 两个字重同步说明、翻译与字形。
+- 本地验证。Windows 开发构建、cargo fmt --check、git diff --check、版本检查、4 项版本规则测试和 3 项 Duo 离线测试通过。Rust 库与核心测试在常规和截图模式下均为 97 项通过、9 项忽略，覆盖筛选、零值与缺失值、分页、余额去重、返回、撤单与仓位确认。核对浅深色、窄屏、Duo 分屏和桌面渲染，修正数字重叠。未连接真实账户或执行实盘操作，未进行其他系统真机验证，未打包或发布。
+2026.12.28
+- 四端共用交易工具。native/ui/app.slint、trade-tools.slint、trade-utility.slint 和 native/src/desk/tools.rs、desk/tools/、input.rs 将交易页「…」里八个待开放入口接入实际操作。计算器按方向和开平仓费用估算净盈亏，合约分析和 MA、EMA、布林带历史回测使用已收盘 K 线，价格预警按交易品种保存并单次触发。
+- 资金操作。native/src/book.rs、store.rs、desk/funds.rs 和 desk/tools/cash.rs、panel.rs 独立保存本地模拟资金余额，允许本人资金与交易账户互转。模拟小额卖出限定 10 USDT 以内的整笔现货，服务器模拟限股票代币。OKX 直连按接口查询可划转、可兑换和还债币种，确认前后复核账户、余额、币种与时限，异步提交保留回执，未知结果和待核实还款须先人工核对。没有借贷的模拟账户显示无负债。
+- 冷静期与交互。native/src/desk.rs、desk/positions.rs、desk/ticket.rs、desk/assistant.rs、desk/remote_control.rs 接入本机 1、4、24 小时和 7 天合约开仓限制，手动、AI 和远程入口均检查。可继续平仓、撤单和交易现货，已有挂单和其他设备不受此限制。新增操作共用 30 秒限时确认，保留原有高倍确认流程。
+- 首页。native/ui/home.slint、app.slint、native/src/desk/home.rs、desk/updater.rs、updates.rs 加入全球市值、24 小时成交额及变化、BTC 占比。CoinPaprika 与 CoinGecko 提供公开数据，币种随有效汇率切换，缓存注明时效。公告可筛选活动、更新和交易所消息，支持现有签名内容中的应用活动，软件更新只取已验证说明的一句摘要。点击更新可进入设置，外部公告链接限定 OKX 官方帮助页。
+- README.md、native/src/language.rs、native/ui/messages.tsv 和两份 TradeSans 字体同步操作说明与四语显示。native/src/desk/home/tests.rs、desk/tools/tests.rs、desk/tools/cash/tests.rs 和 desk/trade_activity.rs 补充行情、公告来源、签名摘要、计算、资金复核、预警、冷静期和八个入口的界面回归。
+- 本地验证。Windows 开发构建、格式和差异检查、版本检查、4 项版本测试、3 项 Duo 离线测试、四语字形覆盖通过。Rust 库和核心测试常规及截图模式各 108 项通过、10 项默认忽略，其中首页公开接口单独联测通过，读到全球行情和 20 条公告。复查窄屏、折叠分屏、浅深色与桌面渲染。资金操作只在模拟账本和离线接口样本验证，未动用真实资金，未在其他系统真机验证，未修改版本或更新源、未打包发布。
+2026.12.28
+- iOS 验证。native/ios/verify-duo.py 修复 Duo 开合命令超时回读，分开请求角度与检查姿态。命令超时后读取实际角度，等待至少 30 秒仍未到位时最多补发一次。达到目标后必须看到新帧，继续校验进程、屏幕、布局、搜索内容、下单草稿和截图。
+- native/ios/test_duo.py 补充命令超时、屏幕延迟、角度卡住、姿态读取超时和命令异常回归测试。本机 8 项通过，使用历史记录离线重放两次展开超时及 7 个状态通过，版本和差异检查通过。新的 Xcode 模拟器结果以 PR #26 的检查为准。仅修改测试脚本，客户端、安装包版本和应用更新源未变。

@@ -30,6 +30,14 @@ pub fn translate(text: &str, language: i32) -> String {
     if let Some(values) = table.get(text) {
         return values[idx].to_owned();
     }
+    // Confirmations mix full warning sentences with dynamic amounts on other lines.
+    if text.contains('\n') {
+        return text
+            .split('\n')
+            .map(|line| translate(line, language))
+            .collect::<Vec<_>>()
+            .join("\n");
+    }
     let mut out = String::with_capacity(text.len());
     // Only exact tokens are translated in interpolated strings. Preserve prices and symbols.
     let mut part = String::new();
@@ -52,6 +60,17 @@ pub fn translate(text: &str, language: i32) -> String {
 #[cfg(test)]
 mod tests {
     use super::parse;
+
+    #[test]
+    fn transfer_confirmation_keeps_amounts_and_translates_full_lines() {
+        assert_eq!(
+            super::translate(
+                "交易账户 → 资金账户\n15.25 USDT\n请核对币种和金额，提交后无法撤回。",
+                1
+            ),
+            "Trading → Funding\n15.25 USDT\nCheck assets and amounts. Submission cannot be undone."
+        );
+    }
 
     #[test]
     fn malformed_rows_fall_back_to_source() {

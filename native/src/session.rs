@@ -95,11 +95,56 @@ pub struct Session {
 #[derive(Clone, Default)]
 pub struct Item {
     pub id: String,
+    // A market key includes its venue and product. Display names are not unique.
+    pub(crate) market: String,
+    pub(crate) order_type: String,
+    pub(crate) attached_stops: bool,
+    pub(crate) position: Option<PositionData>,
     pub title: String,
     pub caption: String,
     pub detail: String,
     pub value: String,
     pub gain: bool,
+}
+#[derive(Clone, Default)]
+pub(crate) struct PositionData {
+    pub spot: bool,
+    pub quantity: D,
+    pub entry: Option<D>,
+    pub mark: Option<D>,
+    pub margin: Option<D>,
+    pub pnl: Option<D>,
+    pub ratio: Option<D>,
+}
+
+fn has_stops(r: &V) -> bool {
+    let triggered = |v: &V| {
+        [
+            "takeProfitPrice",
+            "stopLossPrice",
+            "tpTriggerPx",
+            "slTriggerPx",
+        ]
+        .iter()
+        .any(|k| dec(&v[*k]) > D::ZERO)
+    };
+    triggered(r)
+        || r["attachAlgoOrds"]
+            .as_array()
+            .is_some_and(|list| list.iter().any(triggered))
+}
+// Read-only fields from the balance snapshot. Never use equity or credit to size orders.
+#[derive(Default)]
+pub(crate) struct CurrencyBalance {
+    pub equity: Option<D>,
+    pub cash: Option<D>,
+    pub available: Option<D>,
+    pub frozen: Option<D>,
+    pub usd: Option<D>,
+    pub cost: Option<D>,
+    pub mark: Option<D>,
+    pub pnl: Option<D>,
+    pub pnl_ratio: Option<D>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct Exposure {
@@ -111,9 +156,13 @@ pub(crate) struct Exposure {
 #[derive(Default)]
 pub struct Account {
     pub(crate) cash: std::collections::HashMap<String, D>,
+    pub(crate) coins: std::collections::BTreeMap<String, CurrencyBalance>,
+    pub(crate) spot_orders_loaded: bool,
+    pub(crate) orders_partial: bool,
     pub(crate) spot_loaded: bool,
     pub(crate) history_time: std::collections::HashMap<String, i64>,
     pub(crate) exposure: Vec<Exposure>,
+    pub(crate) isolated: std::collections::HashSet<String>,
     pub(crate) incomplete: bool,
     pub equity: D,
     pub available: D,
@@ -404,6 +453,19 @@ impl Session {
             a.equity = dec(&assets["equity"]);
             a.available = dec(&assets["availableBalance"]);
             a.pnl = dec(&assets["unrealizedPnl"]);
+            let read = |key: &str| s(&assets[key]).parse::<D>().ok();
+            a.coins.insert(
+                "USDT".into(),
+                CurrencyBalance {
+                    equity: read("equity"),
+                    cash: read("walletBalance"),
+                    available: read("availableBalance"),
+                    frozen: read("positionMargin")
+                        .zip(read("orderMargin"))
+                        .and_then(|(p, o)| p.checked_add(o)),
+                    ..Default::default()
+                },
+            );
         } else {
             let rows = assets[0]["details"].as_array().context("余额数据缺失")?;
             a.load_cash(rows);
@@ -435,6 +497,11 @@ impl Session {
             let rows = rows.as_array().context("无法读取列表")?;
             if kind == 0 {
                 a.incomplete = rows.len() >= 100
+                    || result["total"]
+                        .as_u64()
+                        .is_some_and(|n| n > rows.len() as u64);
+            } else if kind == 1 {
+                a.orders_partial = rows.len() >= 100
                     || result["total"]
                         .as_u64()
                         .is_some_and(|n| n > rows.len() as u64);
@@ -483,6 +550,10 @@ impl Session {
                 let category = s(&r[if server { "status" } else { "state" }]);
                 let mut item = Item {
                     id: raw,
+                    market: format!("0:{instrument}"),
+                    order_type: s(&r[if server { "orderType" } else { "ordType" }]),
+                    attached_stops: has_stops(r),
+                    position: None,
                     title: instrument.clone(),
                     caption: format!(
                         "{} · {} {}",
@@ -495,6 +566,16 @@ impl Session {
                     gain: pnl >= D::ZERO,
                 };
                 if kind == 0 {
+                    let read = |key: &str| s(&r[key]).parse::<D>().ok();
+                    item.position = Some(PositionData {
+                        quantity: qty.abs(),
+                        entry: read(if server { "entryPrice" } else { "avgPx" }),
+                        mark: read(if server { "markPrice" } else { "markPx" }),
+                        margin: read("margin"),
+                        pnl: read(if server { "unrealizedPnl" } else { "upl" }),
+                        ratio: read(if server { "roe" } else { "uplRatio" }),
+                        ..Default::default()
+                    });
                     item.detail = format!(
                         "均价 {}",
                         s(&r[if server { "entryPrice" } else { "avgPx" }])
@@ -505,6 +586,9 @@ impl Session {
                             format!("{instrument}|{}|{qty}|{}", s(&r["mgnMode"]), s(&r["posId"]));
                     }
                     if server {
+                        if r["marginMode"] == "isolated" {
+                            a.isolated.insert(item.id.clone());
+                        }
                         let price = |key: &str| -> Result<Option<D>> {
                             if r[key].is_null() || r[key] == "" {
                                 return Ok(None);

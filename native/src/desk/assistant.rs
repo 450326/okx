@@ -880,6 +880,7 @@ impl Desk {
         let price = self.current(&job.market)?.price;
         ensure!(in_range(job.price, price), "报价变动过大，自动交易已停止");
         let order = g.order(price, s.action)?;
+        self.ensure_open_allowed()?;
         let remote =
             self.remote
                 .reserve_strategy(&mut self.store, &self.contract_sizes, &order, price)?;

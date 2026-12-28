@@ -1,6 +1,23 @@
 use crate::{Editing, MainWindow};
 use slint::ComponentHandle;
 
+fn position_error(value: &str, limit: &str, margin: bool) -> String {
+    if value.trim().is_empty() {
+        return String::new();
+    }
+    let size = match crate::book::number(value) {
+        Ok(size) => size,
+        Err(e) => return e.to_string(),
+    };
+    if rust_decimal::Decimal::from_str_exact(limit).is_ok_and(|available| size <= available) {
+        String::new()
+    } else if margin {
+        "保证金金额超出可用范围".into()
+    } else {
+        "超出可平数量".into()
+    }
+}
+
 fn edit(text: &mut String, key: &str, integer: bool) {
     match key {
         "clear" => text.clear(),
@@ -51,6 +68,9 @@ fn install_edge_back(ui: &MainWindow) {
 }
 
 pub fn setup(ui: &MainWindow) {
+    ui.on_check_position_input(|value, limit, margin| {
+        position_error(&value, &limit, margin).into()
+    });
     #[cfg(target_os = "ios")]
     install_edge_back(ui);
     #[cfg(target_os = "android")]
@@ -78,6 +98,10 @@ pub fn setup(ui: &MainWindow) {
             "done" => match field.as_str() {
                 "chain-amount" => ui.set_chain_amount(value.into()),
                 "watch-price" => ui.set_watch_price(value.into()),
+                "tool-amount" => ui.set_tool_amount(value.into()),
+                "tool-entry" => ui.set_tool_entry(value.into()),
+                "tool-exit" => ui.set_tool_exit(value.into()),
+                "tool-gear" => ui.set_tool_gear(value.into()),
                 "quantity" => ui.set_quantity(value.into()),
                 "gear" => ui.set_gear(value.into()),
                 "tp" => ui.set_tp(value.into()),
@@ -101,7 +125,7 @@ pub fn setup(ui: &MainWindow) {
                     k,
                     matches!(
                         field.as_str(),
-                        "gear" | "ai-gear" | "ai-limit" | "ai-interval"
+                        "gear" | "tool-gear" | "ai-gear" | "ai-limit" | "ai-interval"
                     ),
                 );
                 ui.set_draft(value.into());
@@ -115,7 +139,18 @@ pub fn setup(ui: &MainWindow) {
 
 #[cfg(test)]
 mod tests {
-    use super::edit;
+    use super::{edit, position_error};
+    #[test]
+    fn position_field_checks_the_exact_quantity_or_usdt_balance() {
+        assert_eq!(
+            position_error("0.000000000001", "0.000000000001", false),
+            ""
+        );
+        assert_eq!(position_error("0.21", "0.2", false), "超出可平数量");
+        assert_eq!(position_error("9.1", "9", true), "保证金金额超出可用范围");
+        assert!(!position_error("1", "", true).is_empty());
+        assert!(!position_error("-1", "100", false).is_empty());
+    }
     #[test]
     fn pad_keeps_one_decimal_separator_and_integer_leverage() {
         let mut s = String::new();

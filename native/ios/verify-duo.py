@@ -83,17 +83,35 @@ def verify(directory, pid):
     require(panels[0][0] != panels[180][0] and panels[0][1] != panels[180][1], "cycle", "no display change")
 
 
-def capture_frame(pose, stem, pid, previous, frame, visible, timeout=240):
-    """Poll the actual panel and the UI without reissuing the fold or relaunching the app."""
-    name = pose[0]
-    deadline = time.monotonic() + timeout
+def move_hinge(pose, timeout=120):
+    name, angle, _ = pose
+    # hinge may run its helper twice. Avoid two blocking confirmation waits:
+    # posture, the active panel, the app and the PNG are checked together below.
+    command = {0: "close", 180: "open", 90: "half"}[angle]
+    print(f"Requesting {name} at {angle}°", flush=True)
+    try:
+        subprocess.run(["hinge", "-t", "0", command], check=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        # A busy simulator may already have applied the event. Read back first.
+        print(f"{name}: hinge {command} timed out, checking posture", flush=True)
+
+
+def capture_frame(pose, stem, pid, previous, frame, visible, timeout=240, *, awaiting_angle=False):
+    """Keep one deadline for panel, app and screenshot checks on the original process."""
+    name, angle, _ = pose
+    start = time.monotonic()
+    deadline = start + timeout
+    retry_at = start + 30 if awaiting_angle else None
     image = stem.with_suffix(".png")
 
-    def run(*args, output=None):
+    def budget():
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            raise TimeoutError(f"{name}: time budget exhausted before {args[0]}")
-        return subprocess.run(args, check=True, stdout=output, timeout=remaining).stdout
+            raise TimeoutError(f"{name}: time budget exhausted")
+        return min(90, remaining)
+
+    def run(*args, output=None):
+        return subprocess.run(args, check=True, stdout=output, timeout=budget()).stdout
 
     last_error = None
     while time.monotonic() < deadline:
@@ -102,18 +120,33 @@ def capture_frame(pose, stem, pid, previous, frame, visible, timeout=240):
             raise RuntimeError(f"{name}: original app process {pid} exited")
         try:
             posture = json.loads(run("hinge", "--json", "posture", output=subprocess.PIPE))
-            state = {"angle": posture["angle"], "active": posture["activeDisplay"],
+            actual = posture["angle"]
+            if awaiting_angle and actual is not None and abs(actual - angle) < 1:
+                # At 90° the same panel can stay active. Require a frame newer
+                # than the first observation of the requested angle as well.
+                retry_at = None
+                previous = max(previous, json.loads(frame.read_text())["serial"])
+                awaiting_angle = False
+                continue
+            elif retry_at is not None and actual is not None and time.monotonic() >= retry_at:
+                retry_at = None
+                print(f"{name}: still at {actual}°, retrying once", flush=True)
+                move_hinge(pose, timeout=budget())
+                continue
+            state = {"angle": actual, "active": posture["activeDisplay"],
                      "displays": posture["displays"], "ui": json.loads(frame.read_text())}
             panel = check_frame(pose, state, pid, previous, live=True)
+            image.unlink(missing_ok=True)
             shot = json.loads(run("hinge", "--json", "screenshot", str(image), output=subprocess.PIPE))
             state["display"] = shot["display"]
             check_image(name, panel, state["display"], image)
             run(str(visible), str(image))
-        except (ValueError, KeyError, FileNotFoundError, subprocess.CalledProcessError) as exc:
+        except (ValueError, KeyError, FileNotFoundError, subprocess.CalledProcessError,
+                subprocess.TimeoutExpired) as exc:
             if str(exc) != last_error:
                 print(f"Waiting for {name}: {exc}", flush=True)
                 last_error = str(exc)
-            time.sleep(2)
+            time.sleep(min(2, max(0, deadline - time.monotonic())))
             continue
         stem.with_suffix(".json").write_text(json.dumps(state, indent=2) + "\n")
         print(f"Captured {name}: {state['angle']}° {state['active']} frame={state['ui']['serial']}", flush=True)
@@ -126,17 +159,16 @@ def capture(directory, pid, probe, visible):
     serial = 0
     for pose in POSES:
         name, angle, _ = pose
-        if name == "04-trade-cover":
-            (probe / "trade").touch()
+        moved = name != "04-trade-cover"
+        if moved:
+            move_hinge(pose)
         else:
-            # -t controls angle confirmation only. Endpoint --wait has a fixed
-            # 30s display timeout. Use our own panel and Slint checks instead.
-            command = {0: ["close"], 180: ["open"], 90: ["--wait", "half"]}[angle]
-            subprocess.run(["hinge", "-t", "60", *command], check=True, timeout=120)
+            (probe / "trade").touch()
         if frame.exists():
             serial = max(serial, json.loads(frame.read_text())["serial"])
         print(f"Waiting for {name} at {angle}° after frame {serial}", flush=True)
-        serial = capture_frame(pose, directory / ("Duo-" + name), pid, serial, frame, visible)
+        serial = capture_frame(pose, directory / ("Duo-" + name), pid, serial, frame, visible,
+                               awaiting_angle=moved)
 
 
 if __name__ == "__main__":

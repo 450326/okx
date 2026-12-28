@@ -659,6 +659,7 @@ impl Control {
                 quantity,
                 unit: given,
             } => {
+                d.ensure_open_allowed()?;
                 let expected = if self.mode >= 2 {
                     Unit::Contract
                 } else {
@@ -760,6 +761,9 @@ impl Control {
     }
     fn submit(&mut self, d: &mut Desk, ui: &MainWindow, r: &Request, plan: Plan) -> Result<()> {
         self.valid(d, ui, r)?;
+        if plan.legs.iter().any(|leg| !leg.close) {
+            d.ensure_open_allowed()?;
+        }
         if d.session.is_none() {
             d.personal.can_write()?;
         }

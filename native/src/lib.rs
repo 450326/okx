@@ -132,6 +132,13 @@ pub fn run(dir: Option<std::path::PathBuf>) -> Result<(), slint::PlatformError> 
     let st = state.clone();
     ui.on_action(move |key, arg| {
         if let (Some(w), Ok(mut d)) = (weak.upgrade(), st.try_borrow_mut()) {
+            #[cfg(target_os = "android")]
+            if remote::scanner::take_suspend() {
+                d.suspend_ui(&w);
+                if key != "rc-cut" {
+                    return;
+                }
+            }
             if let Err(e) = d.action(&w, &key, &arg) {
                 d.note(&w, e);
             }
@@ -166,9 +173,7 @@ pub fn run(dir: Option<std::path::PathBuf>) -> Result<(), slint::PlatformError> 
                     probe.sample(&w).expect("write Duo test frame");
                 }
                 #[cfg(target_os = "android")]
-                if (w.get_wallet_flow() != 0 || w.get_wallet_page() != 0)
-                    && remote::scanner::take_wallet_pause()
-                {
+                if remote::scanner::take_suspend() {
                     w.invoke_suspend_wallet();
                 } else if remote::scanner::take_back() {
                     w.invoke_navigate_back();

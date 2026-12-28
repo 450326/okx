@@ -43,6 +43,7 @@ pub(super) struct Funds {
     at: Option<Instant>,
     updated: String,
     account: Job<Summary>,
+    deferred_valuation: bool,
     wallets: Job<Vec<Summary>>,
     okx: Option<Summary>,
     balances: Vec<Summary>,
@@ -302,16 +303,54 @@ impl Funds {
             self.at = None;
         }
     }
+    // Match each snapshot to the owner list used by the request. Exchange totals
+    // belong to the account view and must never be listed again as wallet tokens.
+    pub(super) fn wallet_holdings(&self, show_test: bool) -> Vec<(String, &portfolio::Holding)> {
+        let mut rows = Vec::new();
+        for (owner, summary) in self.sources.owners().iter().zip(&self.balances) {
+            let label = format!("Solana · {}", short(owner));
+            rows.extend(summary.holdings.iter().map(|h| (label.clone(), h)));
+        }
+        for (index, summary) in &self.snapshots {
+            let Some(entry) = self.sources.saved.get(*index) else {
+                continue;
+            };
+            let Ok(network) = networks::network_by_id(&entry.net) else {
+                continue;
+            };
+            if entry.net == "sol" || network.test && !show_test {
+                continue;
+            }
+            let tag = if network.test { "测试网 · " } else { "" };
+            let label = format!("{tag}{} · {}", network.label, short(&entry.address));
+            rows.extend(summary.holdings.iter().map(|h| (label.clone(), h)));
+        }
+        rows
+    }
+    pub(super) fn wallet_status(&self) -> (bool, bool) {
+        let loading = self.wallets.is_some() || self.multi.is_some();
+        let partial = self.sources.damaged
+            || self.sources.owners().len() != self.balances.len()
+            || self.balances.iter().any(|summary| summary.partial)
+            || self.sources.saved.iter().enumerate().any(|(i, entry)| {
+                entry.net != "sol"
+                    && entry.queryable()
+                    && self.snapshots.get(&i).is_none_or(|s| s.partial)
+            });
+        (loading, partial)
+    }
     pub(super) fn pump(
         &mut self,
         ui: &MainWindow,
         (external, local, damaged): (&str, String, bool),
         session: Option<&Session>,
         addresses: &super::addresses::Panel,
-    ) {
+    ) -> bool {
         let on_home = ui.get_page() == 0 && (ui.get_home_all() || ui.get_show_test());
-        if !on_home && ui.get_page() != 3 && !ui.get_funds_open() {
-            return;
+        let view = ui.get_trade_filter();
+        let on_wallets = ui.get_page() == 1 && view.assets && matches!(view.holdings, 0 | 3);
+        if !on_home && !on_wallets && ui.get_page() != 3 && !ui.get_funds_open() {
+            return false;
         }
         let live = session.filter(|s| s.mode == 3 && ui.get_mode() == 3);
         let sources = Sources {
@@ -330,14 +369,19 @@ impl Funds {
             };
             dirty = true;
         }
-        if self.at.is_none_or(|at| at.elapsed().as_secs() >= 60)
+        // Looking at wallet tokens on the ticket does not need OKX's all-account
+        // valuation. Fetch that only when returning to the portfolio or home.
+        if (self.at.is_none_or(|at| at.elapsed().as_secs() >= 60)
+            || self.deferred_valuation && !on_wallets)
             && self.account.is_none()
             && self.wallets.is_none()
             && self.multi.is_none()
         {
             self.at = Some(Instant::now());
+            self.deferred_valuation = on_wallets && live.is_some();
             if !cfg!(test) {
                 if let Some(session) = live
+                    .filter(|_| !on_wallets)
                     .filter(|_| {
                         self.sources
                             .account
@@ -383,6 +427,7 @@ impl Funds {
         if dirty {
             self.render(ui);
         }
+        dirty && on_wallets
     }
     #[cfg(test)]
     pub(super) fn test_example(&mut self, ui: &MainWindow) {
@@ -490,7 +535,7 @@ impl super::Desk {
         if !ui.get_home_all() {
             return;
         }
-        let local = self.book.equity();
+        let local = self.book.equity() + self.book.funding;
         // OKX totalBal already includes the live trading account.
         let other = self
             .session
@@ -554,6 +599,41 @@ mod tests {
         assert_eq!(d.total, Some(D::from(875)));
         f.invalidate();
         assert_eq!(f.combined(local, None, true, D::ONE), Some(local));
+    }
+    #[test]
+    fn trade_wallet_rows_keep_owner_and_network_boundaries() {
+        let mut f = Funds::default();
+        f.sources.external = "shared".into();
+        f.sources.local = "shared".into();
+        f.sources.saved = ["sol", "eth", "sepolia"]
+            .map(|net| Entry {
+                net: net.into(),
+                address: "shared".into(),
+                contract: String::new(),
+                local_rpc: false,
+                test_price: None,
+            })
+            .to_vec();
+        let wallet = |name: &str| Summary {
+            holdings: vec![portfolio::Holding {
+                name: name.into(),
+                quantity: "1".into(),
+                id: String::new(),
+                usd: None,
+                unit_price: None,
+            }],
+            ..Default::default()
+        };
+        f.balances.push(wallet("SOL"));
+        f.snapshots.insert(1, wallet("ETH"));
+        f.snapshots.insert(2, wallet("ETH"));
+        f.okx = Some(wallet("exchange"));
+        assert_eq!(f.wallet_holdings(false).len(), 2);
+        let all = f.wallet_holdings(true);
+        assert_eq!(all.len(), 3);
+        assert!(all[2].0.contains("测试网"));
+        assert_eq!(all[0].1.name, "SOL");
+        assert_ne!(all[1].0, all[2].0);
     }
     #[test]
     fn watched_addresses_merge_only_on_the_same_network() {

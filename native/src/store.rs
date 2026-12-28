@@ -79,7 +79,11 @@ impl Store {
     pub(crate) fn check_book(b: &Book) -> Result<()> {
         use rust_decimal::Decimal as D;
         ensure!(
-            b.positions.len() + b.pending.len() <= 200 && b.sequence < u64::MAX,
+            b.positions.len() + b.pending.len() <= 200
+                && b.sequence < u64::MAX
+                && b.funding >= D::ZERO
+                && b.funding.scale() <= 8
+                && b.balance.checked_add(b.funding).is_some(),
             "账本超出限制"
         );
         ensure!(

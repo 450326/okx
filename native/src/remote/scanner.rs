@@ -73,8 +73,8 @@ mod platform {
             "unprotectWallet"
         });
     }
-    pub(crate) fn take_wallet_pause() -> bool {
-        call("takeWalletPause").is_ok_and(|v| !v.is_empty())
+    pub(crate) fn take_suspend() -> bool {
+        call("takeSuspend").is_ok_and(|v| !v.is_empty())
     }
 
     pub(super) fn back() -> bool {
@@ -87,7 +87,7 @@ mod platform {
         let mut env = vm.attach_current_thread()?;
         let activity = crate::activity()?;
         let result: jni::errors::Result<Vec<u8>> = env.with_local_frame(8, |env| {
-            if matches!(method, "takeBack" | "takeWalletPause") {
+            if matches!(method, "takeBack" | "takeSuspend") {
                 return Ok(
                     if env
                         .call_method(activity.as_obj(), method, "()Z", &[])?
@@ -168,4 +168,4 @@ pub(crate) fn take_back() -> bool {
 }
 
 #[cfg(target_os = "android")]
-pub(crate) use platform::{protect_wallet, take_wallet_pause};
+pub(crate) use platform::{protect_wallet, take_suspend};

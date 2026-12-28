@@ -1,0 +1,156 @@
+import { ScrollView } from "std-widgets.slint";
+import { Btn, Label, Caption, Colors, Row, Locale, Field } from "controls.slint";
+
+export struct UtilityView {
+    heading: string, help: string, note: string,
+    from: string, to: string, button: string, receipt: string,
+    picking: int, choice: int, reading: bool, refreshable: bool,
+    inputs: string, rows: [Row],
+}
+
+component Choice inherits HorizontalLayout {
+    in property <[string]> options;
+    in property <int> selected;
+    callback pick(int);
+    height: 39px; spacing: 5px;
+    for option[i] in root.options: Btn {
+        title: option; active: root.selected == i; size: 12px;
+        horizontal-stretch: 1; hit => { root.pick(i); }
+    }
+}
+
+component AmountInput inherits VerticalLayout {
+    in property <string> label;
+    in property <string> pad;
+    in-out property <string> value;
+    spacing: 4px;
+    Caption { caption: root.label; height: 17px; }
+    Field { hint: root.label; pad: root.pad; value <=> root.value; }
+}
+
+export component TradeUtility inherits Rectangle {
+    in property <string> title;
+    in property <UtilityView> view;
+    in property <string> message;
+    in property <bool> busy;
+    in property <string> cooldown;
+    in-out property <string> amount;
+    in-out property <string> entry;
+    in-out property <string> exit;
+    in-out property <string> gear;
+    callback action(string,string);
+    callback back();
+    callback close();
+    private property <bool> cash: title=="资金划转" || title=="小额兑换" || title=="一键还债";
+    private property <bool> alert: title=="预警";
+    private property <bool> calc: title=="计算器";
+    private property <bool> cool: title=="合约冷静期";
+    private property <bool> choosing: view.picking != 0;
+    private property <bool> edited: calc && view.inputs != entry + "|" + exit + "|" + amount + "|" + gear;
+    background: Colors.panel; border-radius: 18px; border-width: 1px; border-color: Colors.line;
+    TouchArea {}
+    HorizontalLayout {
+        x: 8px; y: 7px; width: root.width - 16px; height: 42px;
+        Btn { width: 64px; title: "返回"; bare: true; hit => { root.back(); } }
+        Label { caption: root.title; font-size: 17px; font-weight: 700; horizontal-alignment: center; }
+        Btn { width: 64px; title: "×"; size: 22px; bare: true; accessible-label: Locale.translate("关闭", Locale.language); hit => { root.close(); } }
+    }
+    Rectangle { y: 55px; height: 1px; width: parent.width; background: Colors.line; }
+    ScrollView {
+        x: 14px; width: root.width - 28px; y: 66px; height: root.height - self.y - footer.height - 9px;
+        horizontal-scrollbar-policy: always-off;
+        property <int> page: root.view.picking;
+        changed page => { self.content-y=0px; }
+        VerticalLayout {
+            padding-right: 5px; spacing: 9px;
+            Label { caption: root.view.heading; color: Colors.accent; font-size: 14px; font-weight: 700; wrap: word-wrap; height: max(22px, self.preferred-height); }
+            if !root.choosing && root.view.help != "": Label {
+                caption: root.view.help; height: max(21px, self.preferred-height); wrap: word-wrap; font-size: 13px;
+            }
+            if root.calc || root.alert: Choice {
+                options: root.alert ? ["向上突破", "向下跌破"] : ["做多", "做空"];
+                selected: root.view.choice; pick(i) => {root.action("option", i);}
+            }
+            if root.calc: HorizontalLayout {
+                spacing: 9px;
+                AmountInput { label: "开仓价"; value <=> root.entry; pad: "tool-entry"; }
+                AmountInput { label: "平仓价"; value <=> root.exit; pad: "tool-exit"; }
+            }
+            if root.calc: HorizontalLayout {
+                spacing: 9px;
+                AmountInput { label: "标的数量"; value <=> root.amount; pad: "tool-amount"; }
+                AmountInput { label: "杠杆"; value <=> root.gear; pad: "tool-gear"; }
+            }
+            if root.alert: AmountInput { label: "触发价格"; value <=> root.amount; pad: "tool-amount"; }
+            if root.cool && root.cooldown=="": Choice {
+                options: ["1 小时", "4 小时", "24 小时", "7 天"];
+                selected: root.view.choice; pick(i) => {root.action("option",i);}
+            }
+            if root.cool && root.cooldown!="": Label { caption: root.cooldown; color: Colors.minus; font-weight: 700; min-height: 30px; wrap: word-wrap; }
+            if root.title=="精选策略": Choice {
+                options: ["MA 5/20","EMA 12/26","BOLL 20"];
+                selected:root.view.choice; pick(i) => {root.action("option",i);}
+            }
+            if root.cash && root.view.refreshable && !root.choosing: HorizontalLayout {
+                height: 38px; spacing: 5px;
+                if root.title=="资金划转": Btn {
+                    title: "切换方向"; blocked: root.view.reading; hit=>{ root.action("reverse",""); }
+                }
+                Btn { title:"刷新"; blocked: root.view.reading; hit=>{root.action("refresh","");} }
+            }
+            if root.cash && root.view.reading: Caption { caption: "正在读取账户…"; height: 32px; }
+            if root.cash && !root.choosing && root.view.from!="": VerticalLayout {
+                spacing: 4px;
+                Caption { caption:root.title=="一键还债" ? "待还本息" : root.title=="资金划转" ? "币种和可划转余额" : "兑换币种和数量"; height: 18px; }
+                Btn { title:root.view.from+"   ▼"; height: 42px; active: true; hit=>{root.action("pick","1");} }
+            }
+            if root.cash && !root.choosing && root.view.to!="": VerticalLayout {
+                spacing: 4px;
+                Caption { caption:root.title=="一键还债" ? "还款币种和可用余额" : "兑换为"; height: 18px; }
+                Btn { title:root.view.to+"   ▼"; height: 42px; active: true; hit=>{root.action("pick","2");} }
+            }
+            if root.title=="资金划转" && !root.choosing && root.view.from!="": HorizontalLayout {
+                spacing: 6px; height: 43px;
+                Field { hint:"划转金额"; value <=> root.amount; pad:"tool-amount"; }
+                Btn { title:"全部"; width: 64px; active: true; hit=>{root.action("max","");} }
+            }
+            if root.choosing: Btn { title:"取消选择"; bare:true; hit=>{root.action("pick","0");} }
+            if root.message!="": Label { caption:root.message; color:Colors.minus; height: max(24px, self.preferred-height); wrap:word-wrap; }
+            if root.alert && root.view.rows.length>0: Caption { caption:"本机预警"; height: 23px; }
+            for row in root.edited ? [] : root.view.rows: Rectangle {
+                height: root.alert ? 64px : root.choosing ? 46px : 34px;
+                background: root.choosing && row.flag ? Colors.line : Colors.card;
+                border-radius: 8px;
+                if root.choosing: Btn {
+                    title:row.name; active:row.flag; height:parent.height;
+                    hit=>{root.action("select",row.key);}
+                }
+                if root.alert: HorizontalLayout {
+                    padding: 7px; spacing: 5px;
+                    VerticalLayout {
+                        Label { caption:row.name; min-width:0px; color:row.up ? Colors.accent : Colors.ink; }
+                        Caption { caption:row.meta; min-width:0px; wrap:word-wrap; }
+                    }
+                    Btn { width:60px; title:"删除"; danger:true; bare:true; hit=>{root.action("remove",row.key);} }
+                }
+                if !root.choosing && !root.alert: HorizontalLayout {
+                    padding-left: 9px; padding-right: 9px; spacing: 4px;
+                    Caption { caption:row.name; min-width:0px; font-size:12px; }
+                    Label { caption:row.value; min-width:0px; horizontal-alignment:right; font-weight:600; literal:true; }
+                }
+            }
+            if !root.choosing && root.view.note!="": Caption { caption:root.view.note; height:max(20px, self.preferred-height); wrap:word-wrap; font-size:12px; }
+            if !root.choosing && root.view.receipt!="": Caption { caption:root.view.receipt; height:max(20px, self.preferred-height); wrap:word-wrap; color:Colors.accent; }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+    footer := Rectangle {
+        height: root.choosing || root.view.button=="" ? 0px : 59px;
+        y: root.height - self.height; width: parent.width;
+        if self.height>0px: Btn {
+            x: 14px; width: parent.width - 28px; height: 43px; y: 3px; title: root.view.button;
+            primary: true; danger: root.cash || root.cool; blocked: root.view.reading || ((root.cash || root.cool) && root.busy);
+            hit=>{root.action("apply","");}
+        }
+    }
+}

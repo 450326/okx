@@ -37,18 +37,32 @@ class DuoCaptureTest(unittest.TestCase):
         self.frame = Path(directory.name) / "frame.json"
         self.elapsed = 0
         self.screenshots = []
+        self.moves = []
+        self.reads = 0
 
     def advance(self, seconds):
         self.elapsed += seconds
 
-    def collect(self, switch_at, timeout):
+    def collect(self, switch_at, timeout, *, drive=False, angle_at=0, lost_reply=False, slow_read=False):
         def run(args, **kwargs):
-            if args[0] == "ps":
+            if args[:3] == ["hinge", "-t", "0"]:
+                self.moves.append((self.elapsed, args[3]))
+                if lost_reply and len(self.moves) == 1:
+                    raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+                output = None
+            elif args[0] == "ps":
                 output = b"OKXNative"
             elif args[:3] == ("hinge", "--json", "posture"):
+                self.reads += 1
+                if slow_read and self.reads == 1:
+                    self.advance(kwargs["timeout"])
+                    raise subprocess.TimeoutExpired(args, kwargs["timeout"])
                 state = sample(self.elapsed >= switch_at)
+                state["angle"] = 180 if self.elapsed >= angle_at else 0
                 # The Slint window can resize later than the screen switch.
-                self.frame.write_text(json.dumps(sample(self.elapsed >= switch_at + 4)["ui"]))
+                ui = sample(self.elapsed >= switch_at + 4)["ui"]
+                ui["serial"] = 9 + self.reads
+                self.frame.write_text(json.dumps(ui))
                 output = json.dumps(dict(state, activeDisplay=state["active"]))
             elif args[:3] == ("hinge", "--json", "screenshot"):
                 self.screenshots.append(self.elapsed)
@@ -61,12 +75,16 @@ class DuoCaptureTest(unittest.TestCase):
         with patch.object(time, "monotonic", lambda: self.elapsed), patch.object(time, "sleep", self.advance), \
              patch.object(subprocess, "run", run), \
              patch.dict(duo["capture_frame"].__globals__, check_image=lambda *args: None):
-            return duo["capture_frame"](INNER, self.stem, PID, 9, self.frame, "check-visibility", timeout)
+            if drive:
+                duo["move_hinge"](INNER)
+            return duo["capture_frame"](INNER, self.stem, PID, 9, self.frame, "check-visibility",
+                                        timeout, awaiting_angle=drive)
 
     def test_display_takes_more_than_thirty_seconds_then_layout_catches_up(self):
-        self.assertEqual(self.collect(switch_at=44, timeout=60), 10)
+        serial = self.collect(switch_at=44, timeout=60)
         self.assertEqual(self.screenshots, [48])
         state = json.loads(self.stem.with_suffix(".json").read_text())
+        self.assertEqual(serial, state["ui"]["serial"])
         self.assertEqual(state["display"], "inner")
         self.assertTrue(state["ui"]["wide"])
 
@@ -75,6 +93,34 @@ class DuoCaptureTest(unittest.TestCase):
             self.collect(switch_at=1000, timeout=60)
         self.assertEqual(self.screenshots, [])
         self.assertFalse(self.stem.with_suffix(".json").exists())
+
+    def test_open_reply_times_out_but_angle_arrives_before_display(self):
+        self.collect(switch_at=44, timeout=60, drive=True, lost_reply=True)
+        self.assertEqual(self.moves, [(0, "open")])
+        self.assertEqual(self.screenshots, [48])
+
+    def test_wrong_angle_gets_one_retry_then_needs_a_new_frame(self):
+        self.collect(switch_at=32, timeout=60, drive=True, angle_at=32, lost_reply=True)
+        self.assertEqual(self.moves, [(0, "open"), (30, "open")])
+        self.assertEqual(self.screenshots, [36])
+
+    def test_stuck_angle_cannot_pass_or_retry_forever(self):
+        with self.assertRaisesRegex(TimeoutError, "wrong hinge angle"):
+            self.collect(switch_at=0, timeout=75, drive=True, angle_at=1000, lost_reply=True)
+        self.assertEqual(self.moves, [(0, "open"), (30, "open")])
+        self.assertEqual(self.screenshots, [])
+        self.assertFalse(self.stem.with_suffix(".json").exists())
+
+    def test_slow_posture_read_does_not_consume_the_whole_budget(self):
+        serial = self.collect(switch_at=0, timeout=120, drive=True, slow_read=True)
+        self.assertEqual(self.moves, [(0, "open")])
+        self.assertEqual(self.screenshots, [92])
+        self.assertEqual(serial, 12)
+
+    def test_unavailable_hinge_is_a_hard_failure(self):
+        with patch.object(subprocess, "run", side_effect=subprocess.CalledProcessError(1, "hinge")):
+            with self.assertRaises(subprocess.CalledProcessError):
+                duo["move_hinge"](INNER)
 
     def test_live_capture_rejects_state_loss_and_restarts(self):
         for field, value in (("pid", PID + 1), ("serial", 9), ("chart", False), ("searchPreserved", False),

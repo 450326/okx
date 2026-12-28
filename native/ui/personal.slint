@@ -109,7 +109,7 @@ export component PersonalPanel inherits Rectangle {
                     Label { caption: root.info.exists ? "登录本机账号" : !root.join ? "在本机创建账号" : "登录另一台设备的账号"; font-size: 15px; font-weight: 700; }
                     Help { caption: root.info.exists ? "此设备可离线登录。联网后自动同步。" : !root.join ? "创建时复制当前模拟账本，保留原数据。手机首次登录时需在此确认。" : "首次登录请填写同一账号和密码，扫描主机的登录码。本机原有模拟账本会保留。"; }
                     Field { hint: "本地账号"; value <=> root.name; }
-                    Field { hint: "账号密码（至少 8 位）"; secret: true; value <=> root.pass; }
+                    Field { hint: "账号密码（至少 8 位）"; secret: true; eye:true; value <=> root.pass; }
                     if root.fresh && !root.join: Label { caption: "主机私网地址"; }
                     if root.fresh && !root.join: Field { hint: "192.168.1.10:8444"; value <=> root.addr; }
                     Btn { height: 40px; title: root.remember ? "记住登录 · 已开启" : "记住登录 · 已关闭"; active: root.remember; hit => { root.remember = !root.remember; } }
