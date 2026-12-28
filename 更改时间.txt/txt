@@ -822,3 +822,6 @@ iPhone Duo 全屏包验证完成
 - 首页。native/ui/home.slint、app.slint、native/src/desk/home.rs、desk/updater.rs、updates.rs 加入全球市值、24 小时成交额及变化、BTC 占比。CoinPaprika 与 CoinGecko 提供公开数据，币种随有效汇率切换，缓存注明时效。公告可筛选活动、更新和交易所消息，支持现有签名内容中的应用活动，软件更新只取已验证说明的一句摘要。点击更新可进入设置，外部公告链接限定 OKX 官方帮助页。
 - README.md、native/src/language.rs、native/ui/messages.tsv 和两份 TradeSans 字体同步操作说明与四语显示。native/src/desk/home/tests.rs、desk/tools/tests.rs、desk/tools/cash/tests.rs 和 desk/trade_activity.rs 补充行情、公告来源、签名摘要、计算、资金复核、预警、冷静期和八个入口的界面回归。
 - 本地验证。Windows 开发构建、格式和差异检查、版本检查、4 项版本测试、3 项 Duo 离线测试、四语字形覆盖通过。Rust 库和核心测试常规及截图模式各 108 项通过、10 项默认忽略，其中首页公开接口单独联测通过，读到全球行情和 20 条公告。复查窄屏、折叠分屏、浅深色与桌面渲染。资金操作只在模拟账本和离线接口样本验证，未动用真实资金，未在其他系统真机验证，未修改版本或更新源、未打包发布。
+2026.12.28
+- iOS 验证。native/ios/verify-duo.py 修复 Duo 开合命令超时回读，分开请求角度与检查姿态。命令超时后读取实际角度，等待至少 30 秒仍未到位时最多补发一次。达到目标后必须看到新帧，继续校验进程、屏幕、布局、搜索内容、下单草稿和截图。
+- native/ios/test_duo.py 补充命令超时、屏幕延迟、角度卡住、姿态读取超时和命令异常回归测试。本机 8 项通过，使用历史记录离线重放两次展开超时及 7 个状态通过，版本和差异检查通过。新的 Xcode 模拟器结果以 PR #26 的检查为准。仅修改测试脚本，客户端、安装包版本和应用更新源未变。
