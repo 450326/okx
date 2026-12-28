@@ -1,6 +1,7 @@
+import { PredictionListQuery, PredictionHistoryQuery, PredictionBookQuery, PredictionLimitQuery, PredictionSlugQuery } from '../../common/query.dto';
+import { PredictionOrderDto, ClosePredictionDto } from '../../common/trading.dto';
 import { Body, Controller, ForbiddenException, Get, Headers, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { ok } from '../../common/api-response';
-import type { PredictionOrderInput } from '../simulation/simulation.types';
 import { SIM_ERROR, SimulationError } from '../simulation/simulation.types';
 import { CapabilityService } from '../account/capability.service';
 import { Public } from '../auth/public.decorator';
@@ -20,14 +21,11 @@ export class PredictionController {
   @Public()
   @Get('markets')
   async getMarkets(
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
-    @Query('sort') sort?: string,
-    @Query('keyword') keyword?: string,
+    @Query() { limit, offset, sort, keyword }: PredictionListQuery,
   ) {
     const result = await this.polymarketService.listMarkets({
-      limit: this.toInt(limit, 24),
-      offset: this.toInt(offset, 0),
+      limit: limit ?? 24,
+      offset: offset ?? 0,
       sort,
       keyword,
     });
@@ -46,7 +44,7 @@ export class PredictionController {
   // YES 概率走势
   @Public()
   @Get('markets/:slug/history')
-  async getHistory(@Param('slug') slug: string, @Query('interval') interval = '1w') {
+  async getHistory(@Param('slug') slug: string, @Query() { interval = '1w' }: PredictionHistoryQuery) {
     const history = await this.polymarketService.getHistory(slug, interval);
     if (!history) throw new NotFoundException('预测市场不存在');
     return ok(history);
@@ -55,8 +53,8 @@ export class PredictionController {
   // YES 代币订单簿
   @Public()
   @Get('markets/:slug/orderbook')
-  async getOrderBook(@Param('slug') slug: string, @Query('depth') depth?: string) {
-    const book = await this.polymarketService.getOrderBook(slug, this.toInt(depth, 20));
+  async getOrderBook(@Param('slug') slug: string, @Query() { depth }: PredictionBookQuery) {
+    const book = await this.polymarketService.getOrderBook(slug, depth ?? 20);
     if (!book) throw new NotFoundException('预测市场不存在');
     return ok(book);
   }
@@ -64,8 +62,8 @@ export class PredictionController {
   // 最近成交
   @Public()
   @Get('markets/:slug/trades')
-  async getTrades(@Param('slug') slug: string, @Query('limit') limit?: string) {
-    const trades = await this.polymarketService.getTrades(slug, this.toInt(limit, 50));
+  async getTrades(@Param('slug') slug: string, @Query() { limit }: PredictionLimitQuery) {
+    const trades = await this.polymarketService.getTrades(slug, limit ?? 50);
     if (trades === null) {
       throw new NotFoundException('预测市场不存在');
     }
@@ -94,7 +92,7 @@ export class PredictionController {
   // 预测成交记录
   @Get('orders')
   getOrders(
-    @Query('slug') slug?: string,
+    @Query() { slug }: PredictionSlugQuery,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
@@ -111,7 +109,7 @@ export class PredictionController {
   // 买入/卖出预测份额（市价成交）
   @Post('orders')
   async placeOrder(
-    @Body() body: PredictionOrderInput,
+    @Body() body: PredictionOrderDto,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
@@ -123,7 +121,7 @@ export class PredictionController {
   @Post('positions/:id/close')
   async closePosition(
     @Param('id') id: string,
-    @Body() body: { qty?: string },
+    @Body() body: ClosePredictionDto,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
@@ -136,12 +134,5 @@ export class PredictionController {
       }
       throw error;
     }
-  }
-
-  // 把查询参数安全地转成整数，非法输入回退到默认值
-  private toInt(value: string | undefined, fallback: number): number {
-    if (value === undefined || value === '') return fallback;
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? Math.trunc(parsed) : fallback;
   }
 }

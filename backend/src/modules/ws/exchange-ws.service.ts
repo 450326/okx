@@ -74,7 +74,7 @@ export class ExchangeWsService {
     }
 
     const requiresAuth = this.requiresAuth(exchange, channel);
-    if (requiresAuth && exchange === 'okx' && !this.accountStore.getActiveOkx(userId)) {
+    if (requiresAuth && (!userId || (exchange === 'okx' && !this.accountStore.getActiveOkx(userId)))) {
       this.logger.warn(`OKX 私有频道 ${channel} 订阅失败：未找到该用户已激活的 API 账户`);
       return false;
     }
@@ -202,7 +202,7 @@ export class ExchangeWsService {
   }
 
   private createSocket(exchange: string, requiresAuth: boolean, channel = '', userId?: string): WebSocket {
-    const okxAccount = exchange === 'okx' ? this.accountStore.getActiveOkx(userId) : undefined;
+    const okxAccount = requiresAuth && userId && exchange === 'okx' ? this.accountStore.getActiveOkx(userId) : undefined;
     const wsUrl = this.getWsUrl(exchange, requiresAuth, okxAccount?.isTestnet, channel);
     if (exchange === 'okx') {
       this.logger.log(`WS 创建: ${wsUrl} ${okxAccount?.isTestnet ? '(模拟网)' : ''}`);

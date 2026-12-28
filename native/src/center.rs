@@ -147,7 +147,10 @@ fn form(step: i32, email: &str, password: &str, code: &str) -> Result<(&'static 
         ensure!(email.contains('@'), "请填写有效邮箱");
     }
     if matches!(step, 1 | 4) {
-        ensure!(password.chars().count() >= 6, "密码至少六位");
+        ensure!(
+            password.trim().chars().count() >= 12 && password.chars().count() <= 256,
+            "新密码应为 12 到 256 个字符"
+        );
     }
     Ok(match step {
         1 => ("register", json!({"email":email,"password":password})),
@@ -348,6 +351,9 @@ mod tests {
         );
         assert!(form(4, "", "long enough", "https://example.org/?verifyToken=a").is_err());
         assert!(form(1, "x@y", "123", "").is_err());
+        assert!(form(1, "x@y", "12345678901", "").is_err());
+        assert!(form(1, "x@y", "123456789012", "").is_ok());
+        assert!(form(4, "", &"a".repeat(257), "code").is_err());
         assert!(form(6, "x@y", "123456", "").is_err());
     }
     #[test]

@@ -26,9 +26,9 @@ export class PredictionTradingService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    void this.refreshMarks();
+    void this.refreshMarks(true);
     this.timer = setInterval(() => {
-      void this.refreshMarks();
+      void this.refreshMarks(true);
     }, 30_000);
     this.timer.unref?.();
   }
@@ -67,9 +67,9 @@ export class PredictionTradingService implements OnModuleInit, OnModuleDestroy {
   }
 
   // 定时刷新所有预测持仓的最新概率，让账户权益和浮动盈亏保持更新
-  private async refreshMarks(): Promise<void> {
+  private async refreshMarks(background = false): Promise<void> {
     if (this.refreshing) return;
-    const slugs = this.sim.getOpenPredictionSlugs();
+    const slugs = this.sim.getOpenPredictionSlugs(background);
     if (!slugs.length) return;
 
     this.refreshing = true;
@@ -85,7 +85,7 @@ export class PredictionTradingService implements OnModuleInit, OnModuleDestroy {
         }),
       );
       if (Object.keys(marks).length) {
-        this.sim.applyPredictionMarks(marks);
+        this.sim.applyPredictionMarks(marks, background);
       }
     } finally {
       this.refreshing = false;

@@ -1,3 +1,4 @@
+import { EventsQuery } from '../../common/query.dto';
 import { Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ok } from '../../common/api-response';
 import { NotificationService } from './notification.service';
@@ -7,8 +8,8 @@ export class NotificationController {
   constructor(private readonly notifications: NotificationService) {}
 
   @Get()
-  list(@Query('limit') limit = '50') {
-    return ok(this.notifications.list(Number(limit) || 50));
+  list(@Query() { limit = 50 }: EventsQuery) {
+    return ok(this.notifications.list(limit));
   }
 
   @Get('unread-count')

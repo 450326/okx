@@ -22,7 +22,6 @@ import {
   SimLedgerType,
   SimOrder,
   SimOrderSource,
-  SimOrderStatus,
   SimPosition,
   SimPredictionOrder,
   SimPredictionPosition,
@@ -755,7 +754,7 @@ export class SimulationEngine {
       throw new SimulationError(SIM_ERROR.BAD_REQUEST, '现货方向必须是 buy 或 sell');
     }
 
-    const marketPrice = this.safeMarketPrice(market);
+    this.safeMarketPrice(market);
     const qty = this.parseQty(input.qty);
     const price = this.marketFillPrice(input.side, market, true);
     const notional = round(price * qty, 8);

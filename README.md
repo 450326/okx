@@ -106,6 +106,23 @@ Windows、Linux、Android 和 iOS 共用这套功能。打开「交易 → AI �
 - 在「持仓」中可按交易对、编号、状态文本过滤持仓、挂单和记录。点模拟合约持仓再选「修改止盈止损」，留空会移除对应条件。人工直连委托仍在交易所管理止盈止损。
 - 「设置 → 权益显示」只影响权益卡片。USD 沿用旧版的 1:1 估算，CNY 按 [ExchangeRate-API](https://www.exchangerate-api.com/) 的美元参考汇率折算。无法刷新时标注缓存时间，无缓存则显示 USDT。下单、曲线和账本仍使用 USDT。
 
+### 后端登录限流
+
+`POST /api/v1/auth/login` 对邮箱和来源 IP 分别累计失败次数。10 分钟内，同一邮箱累计失败 5 次，或同一 IP 对任意邮箱累计失败 30 次，该项从达限时起暂停 15 分钟。暂停期间返回 HTTP 429 和业务码 `4290`，重试不会延长暂停时间。邮箱去除首尾空白并忽略大小写。密码正确时只清除该邮箱的计数。计数保存在单个后端进程中，重启会清空，多实例之间不共享。[OWASP 登录限流建议](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#login-throttling)
+
+- **直接访问后端**时留空 `TRUST_PROXY`。后端默认读取 TCP 连接来源，忽略客户端提供的 `X-Forwarded-For`。
+- **同机 Caddy** 使用仓库的 [Caddyfile](deploy/https/Caddyfile) 时，为后端设置 `HOST=127.0.0.1` 和 `TRUST_PROXY=127.0.0.1` 后重启，避免所有访问者共用代理 IP 的失败次数。对外只开放代理入口。保留 [Caddy 转发头默认处理](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults)。
+- **其他代理**仅填写受控的直连代理 IP，多个候选 IP 用逗号分隔。应用只信任最靠近后端的一跳，代理必须覆盖转发头或把实际客户端地址追加在最右侧。多级代理需由最后一级核验并重写客户端地址。配置 `1` 只信任 `127.0.0.1` 和 `::1`，不能用 `true` 或通配符信任所有来源。[Express 代理设置](https://expressjs.com/en/guide/behind-proxies.html)
+
+在 `backend` 目录运行 `pnpm run test:auth` 验证限流、两步验证和邮件流程。设置 `CADDY_BIN` 为本机 Caddy 2 可执行文件的绝对路径后，同一命令还会启动临时回环代理进行真实转发测试。测试使用独立数据库，不连接生产服务。
+
+### 服务器账户与两步验证
+
+- 新注册和重置密码时，邮箱须符合有效地址格式，新密码须为 12 到 256 个字符。已有密码可以继续登录。公共接口允许不带凭证访问，带无效凭证时会返回 401。没有登录身份的请求不能读取演示账户。
+- 两步验证挑战 5 分钟内有效，验证成功或累计错误 5 次后作废。账号和来源 IP 独立限流，重新申请挑战不清除失败记录。输入错误达到限制返回 429。启用、登录和停用共用同一条时间步记录，[同一时间步的验证码不能重复使用](https://www.rfc-editor.org/rfc/rfc6238#section-5.2)。刚启用后请等验证器显示下一组数字。
+- 升级前备份数据，并单独保管原有 `ACCOUNT_ENCRYPTION_KEY`。启动时后端在 SQLite 事务中将旧两步验证密钥加密，使用现有账户密钥并绑定用户 ID。迁移后恢复数据仍需要原密钥。以前的备份不会自动重写。旧的无归属交易所账户会加密保留，请登录后重新绑定。
+- HTTP 和 Socket.IO 共用 `CORS_ORIGINS`。浏览器访问时填写完整来源，多个来源用逗号分隔。原生客户端可省略 Origin。客户端在握手的 `auth.token` 或 `Authorization: Bearer …` 中提供访问令牌，禁止放入 URL。`/market` 的公开行情允许匿名订阅，账户和通知频道需要有效身份。
+
 ### 服务器验证邮件
 
 在运行新版后端的环境中填写 backend/.env.example 列出的 SMTP_HOST、SMTP_PORT、SMTP_USER、SMTP_PASS、SMTP_FROM。465 端口使用 TLS，其他端口要求 STARTTLS。请将密码保存在服务器环境变量或密钥管理器中，勿提交到仓库。[Nodemailer SMTP 配置](https://nodemailer.com/smtp)列出了传输选项。
@@ -141,6 +158,23 @@ Windows 本机在仓库根目录先运行 `. .\scripts\native-env.ps1`，仅对�
 在 `native` 目录执行 `cargo test --locked --lib --test core`，覆盖界面交互、尺寸切换和模拟账本。单独执行 `cargo test --locked --test core -- --ignored --nocapture` 可测试公开行情。桌面端使用 `cargo run --locked --release --bin okx-native`，环境变量 `OKX_NATIVE_HOME` 可指定独立测试目录。移动端工具链及打包参数见 [工作流](.github/workflows/native.yml)、[iOS 脚本](native/ios/build.sh) 和 [Android 脚本](native/android/build.sh)。
 
 该版本仍处于试用阶段。iPhone Duo 模拟器已检查外屏单栏、展开双栏、半开和重新折叠。两轮切换分别检查行情搜索和未提交委托的保留情况，详见[开合验收记录](docs/windows-parity.md#iphone-duo-开合验收)。Duo 真机开合、全系列真机、私人账户及实盘成交尚未验证。注册、验证邮箱及找回密码可从原生版设置进入，邮件功能需要服务端配置。
+
+## 开发与合并前检查
+
+原生构建读取 [rust-toolchain.toml](rust-toolchain.toml) 和 [.node-version](.node-version)，使用 [Cargo.toml](native/Cargo.toml) 里的发布配置。Windows 开发先在仓库根目录运行 `. .\scripts\native-env.ps1`。在根目录运行 `node scripts/native-version.cjs check` 和 `node --test scripts/native-version.test.cjs`，再到 `native` 目录运行 `cargo fmt --check` 和 `cargo test --locked --lib --test core`。
+
+后端使用 Node 24.24.0 和 pnpm 11.28.5 执行 CI。在 `backend` 目录按顺序执行以下命令。
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm run typecheck
+pnpm run lint
+pnpm test
+```
+
+`pnpm test` 统一运行认证、接口边界、备份、WebSocket、实盘服务桩和模拟引擎测试。CI 会启用真实的回环 Caddy 测试。本地未设置 `CADDY_BIN` 时仅跳过这一项。
+
+通过指向 `main` 的 PR 提交，检查通过且获得仓库要求的审批后合并。常规 PR 和合并构建不会上传安装包或发布版本。
 
 ## 旧版源码与下载
 

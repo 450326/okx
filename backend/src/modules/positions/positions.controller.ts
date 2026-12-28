@@ -1,3 +1,5 @@
+import { SymbolQuery } from '../../common/query.dto';
+import { RiskDto, MarginDto, ClosePositionDto } from '../../common/trading.dto';
 import { Body, Controller, ForbiddenException, Get, Headers, Param, Post, Put, Query } from '@nestjs/common';
 import { ok } from '../../common/api-response';
 import { SimulationState } from '../simulation/simulation-state';
@@ -17,7 +19,7 @@ export class PositionsController {
 
   @Get()
   async getPositions(
-    @Query('symbol') symbol?: string,
+    @Query() { symbol }: SymbolQuery,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
@@ -34,7 +36,7 @@ export class PositionsController {
   @Put(':id/risk')
   updateRisk(
     @Param('id') id: string,
-    @Body() body: { takeProfitPrice?: string | null; stopLossPrice?: string | null },
+    @Body() body: RiskDto,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
@@ -54,7 +56,7 @@ export class PositionsController {
   @Post(':id/margin')
   async addMargin(
     @Param('id') id: string,
-    @Body() body: { mode?: string; amount?: string | number },
+    @Body() body: MarginDto,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
@@ -75,10 +77,7 @@ export class PositionsController {
   @Post(':id/close')
   async closePosition(
     @Param('id') id: string,
-    @Body() body: {
-      mode?: string; qty?: string; symbol?: string; side?: 'long' | 'short';
-      clientOrderId?: string; leverage?: number;
-    },
+    @Body() body: ClosePositionDto,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {

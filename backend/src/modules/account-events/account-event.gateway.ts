@@ -1,38 +1,33 @@
 import {
+  OnGatewayInit,
   OnGatewayConnection,
   OnGatewayDisconnect,
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import { Server, Socket } from 'socket.io';
+import { secureNamespace, socketOptions } from '../../common/socket-security';
+import { Namespace, Server, Socket } from 'socket.io';
 import { AuthService } from '../auth/auth.service';
-
-function tokenOf(client: Socket): string {
-  const authToken = (client.handshake.auth as Record<string, unknown> | undefined)?.token;
-  const queryToken = client.handshake.query?.token;
-  return String(authToken || queryToken || '').replace(/^Bearer\s+/i, '').trim();
-}
 
 /**
  * 账户实时事件网关。
  * 只负责鉴权、房间隔离和广播；所有事件由领域服务产生后传入。
  */
-@WebSocketGateway({ cors: true, namespace: '/account' })
-export class AccountEventGateway implements OnGatewayConnection, OnGatewayDisconnect {
+@WebSocketGateway({ ...socketOptions, namespace: '/account' })
+export class AccountEventGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   server: Server;
 
   constructor(private readonly auth: AuthService) {}
 
+  afterInit(namespace: Namespace): void {
+    secureNamespace(namespace, this.auth);
+  }
+
   handleConnection(client: Socket): void {
-    try {
-      const user = this.auth.verifyAccessToken(tokenOf(client));
-      client.data.userId = user.id;
-      void client.join(`user:${user.id}`);
-      client.emit('ready', { userId: user.id, ts: Date.now() });
-    } catch {
-      client.disconnect(true);
-    }
+    const { userId } = client.data;
+    void client.join(`user:${userId}`);
+    client.emit('ready', { userId, ts: Date.now() });
   }
 
   handleDisconnect(_client: Socket): void {

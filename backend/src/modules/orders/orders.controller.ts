@@ -1,7 +1,9 @@
+import { SymbolQuery } from '../../common/query.dto';
+import { FuturesOrderDto, CancelOrderDto } from '../../common/trading.dto';
 import { Body, Controller, ForbiddenException, Get, Headers, Param, Post, Query } from '@nestjs/common';
 import { ok } from '../../common/api-response';
 import { SimulationState } from '../simulation/simulation-state';
-import { SIM_ERROR, SimulationError, SimulationOrderInput } from '../simulation/simulation.types';
+import { SIM_ERROR, SimulationError } from '../simulation/simulation.types';
 import { CapabilityService } from '../account/capability.service';
 import { LiveAccountService } from '../account/live-account.service';
 import { LiveTradingService } from '../account/live-trading.service';
@@ -17,7 +19,7 @@ export class OrdersController {
 
   @Post('preview')
   async preview(
-    @Body() body: SimulationOrderInput,
+    @Body() body: FuturesOrderDto,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
@@ -30,7 +32,7 @@ export class OrdersController {
 
   @Post()
   async createOrder(
-    @Body() body: SimulationOrderInput,
+    @Body() body: FuturesOrderDto,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
@@ -43,7 +45,7 @@ export class OrdersController {
 
   @Get('open')
   async getOpenOrders(
-    @Query('symbol') symbol?: string,
+    @Query() { symbol }: SymbolQuery,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
@@ -79,7 +81,7 @@ export class OrdersController {
 
   @Get('history')
   getOrderHistory(
-    @Query('symbol') symbol?: string,
+    @Query() { symbol }: SymbolQuery,
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {
@@ -99,7 +101,7 @@ export class OrdersController {
   @Post(':id/cancel')
   async cancelOrder(
     @Param('id') id: string,
-    @Body() body: { symbol?: string; mode?: string } = {},
+    @Body() body: CancelOrderDto = {},
     @Headers('authorization') authorization?: string,
     @Headers('x-simulation-overlay') overlay?: string,
   ) {

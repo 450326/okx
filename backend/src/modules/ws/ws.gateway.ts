@@ -3,11 +3,13 @@ import {
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
+  OnGatewayInit,
   OnGatewayConnection,
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
 // 引入 Socket.IO 服务端和客户端类型
-import { Server, Socket } from 'socket.io';
+import { secureNamespace, socketOptions } from '../../common/socket-security';
+import { Namespace, Server, Socket } from 'socket.io';
 // 引入交易所 WebSocket 服务
 import { ExchangeWsService } from './exchange-ws.service';
 import { AuthService } from '../auth/auth.service';
@@ -43,16 +45,9 @@ function subscriptionKey(
   return JSON.stringify([isPrivate ? 'private' : 'public', userId ?? '', exchange, channel, symbol]);
 }
 
-function socketToken(client: Socket): string {
-  const authToken = (client.handshake.auth as Record<string, unknown> | undefined)?.token;
-  const queryToken = client.handshake.query?.token;
-  const header = client.handshake.headers?.authorization;
-  return String(authToken || queryToken || header || '').replace(/^Bearer\s+/i, '').trim();
-}
-
 // WebSocket 行情网关，监听 /market 命名空间
-@WebSocketGateway({ cors: true, namespace: '/market' })
-export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
+@WebSocketGateway({ ...socketOptions, namespace: '/market' })
+export class WsGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   server: Server;
 
@@ -64,18 +59,12 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly auth: AuthService,
   ) {}
 
-  // 新客户端连接时初始化订阅映射，并解析可选登录态
+  afterInit(namespace: Namespace): void {
+    secureNamespace(namespace, this.auth, false);
+  }
+
   handleConnection(client: Socket): void {
     this.clientSubscriptions.set(client.id, new Map());
-    const token = socketToken(client);
-    if (!token) return;
-    try {
-      const user: AuthUser = this.auth.verifyAccessToken(token);
-      client.data.user = user;
-    } catch {
-      // 公共行情仍可继续使用；私有频道订阅时再拒绝。
-      client.data.user = null;
-    }
   }
 
   // 客户端断开时清理所有订阅

@@ -61,7 +61,8 @@ const TICK_INTERVAL_MS = 3_000;
 export class SimulationState implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(SimulationState.name);
   private readonly dataDir: string;
-  private readonly primaryUserId = 'u_demo';
+  // Only used to locate pre-migration ledgers owned by this explicit ID.
+  private readonly legacyUserId = 'u_demo';
   private readonly engines = new Map<string, SimulationEngine>();
   private readonly engineFiles = new Map<string, string>();
   private readonly priceCache = new Map<string, CachedMarket>();
@@ -77,7 +78,6 @@ export class SimulationState implements OnModuleInit, OnModuleDestroy {
     private readonly repository: SimulationRepository,
   ) {
     this.dataDir = DATA_DIR;
-    this.getEngine(this.primaryUserId);
 
     // 启动时加载所有已有模拟账户，确保用户不在线时仍能触发强平/止盈止损通知。
     try {
@@ -104,16 +104,17 @@ export class SimulationState implements OnModuleInit, OnModuleDestroy {
   }
 
   private getEngine(userId: string): SimulationEngine {
-    const key = userId || this.primaryUserId;
+    if (!userId) throw new Error('缺少模拟账户标识');
+    const key = userId;
     const existing = this.engines.get(key);
     if (existing) return existing;
 
     const safe = key.replace(/[^A-Za-z0-9_-]/g, '_');
-    const filePath = path.join(this.dataDir, key === this.primaryUserId ? 'simulation.json' : `simulation-${safe}.json`);
+    const filePath = path.join(this.dataDir, key === this.legacyUserId ? 'simulation.json' : `simulation-${safe}.json`);
     const stored = this.repository.load(key);
     const legacy = stored ? undefined : this.loadState(filePath);
     const engine = new SimulationEngine(stored || legacy);
-    if (key !== this.primaryUserId) {
+    if (key !== this.legacyUserId) {
       // 让不同用户的资源 ID 落在不同区段，跨用户按 ID 访问时不会误命中自己的订单/持仓。
       const base = 100000 + (this.hashUserId(key) % 800000);
       const state = engine.getState();
@@ -236,8 +237,9 @@ export class SimulationState implements OnModuleInit, OnModuleDestroy {
     return this.engine.getPredictionPosition(id);
   }
 
-  getOpenPredictionSlugs(): string[] {
-    return this.engine.trackedPredictionSlugs();
+  getOpenPredictionSlugs(background = false): string[] {
+    if (!background) return this.engine.trackedPredictionSlugs();
+    return [...new Set([...this.engines.values()].flatMap(engine => engine.trackedPredictionSlugs()))];
   }
 
   getPredictionPositions(): Record<string, unknown>[] {
@@ -250,11 +252,12 @@ export class SimulationState implements OnModuleInit, OnModuleDestroy {
       .map((order) => this.toPredictionOrder(order));
   }
 
-  applyPredictionMarks(marks: Record<string, PredictionMarketSnapshot>): void {
-    const changed = this.engine.updatePredictionMarks(marks);
-    if (changed) {
-      this.save();
-      this.publishRealtime(this.context.userId());
+  applyPredictionMarks(marks: Record<string, PredictionMarketSnapshot>, background = false): void {
+    const targets = background ? this.engines : new Map([[this.context.userId(), this.engine]]);
+    for (const [userId, engine] of targets) {
+      if (!engine.updatePredictionMarks(marks)) continue;
+      this.saveUser(userId);
+      this.publishRealtime(userId);
     }
   }
 

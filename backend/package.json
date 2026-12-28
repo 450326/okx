@@ -10,6 +10,7 @@
     "start:prod": "node dist/main.js",
     "start:dev": "nest start --watch",
     "build": "nest build",
+    "test:auth": "nest build && node --test scripts/login-throttle-selftest.cjs scripts/auth-mail-selftest.cjs scripts/auth-security-selftest.cjs",
     "test:ws": "ts-node scripts/ws-url-selftest.ts",
     "test:backup": "nest build && node --test scripts/backup-selftest.cjs",
     "test:live": "ts-node scripts/live-trading-selftest.ts",
@@ -17,7 +18,11 @@
     "posttest:simulation": "node scripts/verify-docs.mjs --write",
     "docs:sync": "node scripts/verify-docs.mjs --write",
     "docs:check": "node scripts/verify-docs.mjs --check",
-    "migrate:simulation": "ts-node --transpile-only scripts/migrate-simulation-to-sqlite.ts"
+    "migrate:simulation": "ts-node --transpile-only scripts/migrate-simulation-to-sqlite.ts",
+    "test:api": "nest build && node --test scripts/api-boundary-selftest.cjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters --allowUnreachableCode false --allowUnusedLabels false",
+    "test": "nest build && node --test scripts/login-throttle-selftest.cjs scripts/auth-mail-selftest.cjs scripts/auth-security-selftest.cjs scripts/api-boundary-selftest.cjs scripts/backup-selftest.cjs && ts-node scripts/ws-url-selftest.ts && ts-node scripts/live-trading-selftest.ts && ts-node --transpile-only scripts/simulation-selftest.ts"
   },
   "dependencies": {
     "@nestjs/axios": "^4.0.1",

@@ -1,3 +1,4 @@
+import { ExchangeQuery, TickersQuery, CandlesQuery, MarketQuery } from '../../common/query.dto';
 // 引入 NestJS 控制器相关装饰器
 import { Controller, Get, Query } from '@nestjs/common';
 // 引入统一响应成功方法
@@ -14,14 +15,14 @@ export class MarketController {
 
   // 获取指定交易所支持的交易品种列表
   @Get('symbols')
-  async getSymbols(@Query('exchange') exchange = 'okx') {
+  async getSymbols(@Query() { exchange = 'okx' }: ExchangeQuery) {
     const list = await this.marketService.getSymbols(exchange);
     return ok({ list });
   }
 
   // 获取行情 ticker 数据，支持按交易对过滤
   @Get('tickers')
-  async getTickers(@Query('symbols') symbols?: string, @Query('exchange') exchange = 'okx') {
+  async getTickers(@Query() { symbols, exchange = 'okx' }: TickersQuery) {
     const requestedSymbols = symbols?.split(',').filter(Boolean);
     const list = await this.marketService.getTickers(requestedSymbols, exchange);
     return ok({ list });
@@ -30,30 +31,20 @@ export class MarketController {
   // 获取 K 线数据，支持指定周期、交易所和历史根数
   @Get('klines')
   async getKlines(
-    @Query('symbol') symbol = 'BTC-USDT-SWAP',
-    @Query('interval') interval = '5m',
-    @Query('exchange') exchange = 'okx',
-    @Query('limit') limit?: string,
+    @Query() { symbol = 'BTC-USDT-SWAP', interval = '5m', exchange = 'okx', limit }: CandlesQuery,
   ) {
     const list = await this.marketService.getKlines(
       symbol,
       interval,
       exchange,
-      this.parseLimit(limit),
+      limit,
     );
     return ok({ symbol, interval, list });
   }
 
-  // 把 limit 查询参数转成正整数；非法值交给 service 使用默认根数
-  private parseLimit(value?: string): number | undefined {
-    if (value === undefined || value === '') return undefined;
-    const parsed = Number(value);
-    return Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : undefined;
-  }
-
   // 获取订单簿深度数据
   @Get('depth')
-  async getDepth(@Query('symbol') symbol = 'BTC-USDT-SWAP', @Query('exchange') exchange = 'okx') {
+  async getDepth(@Query() { symbol = 'BTC-USDT-SWAP', exchange = 'okx' }: MarketQuery) {
     const result = await this.marketService.getDepth(symbol, 20, exchange);
     if (result) return ok(result);
     return ok({ symbol, bids: [], asks: [] });
@@ -61,7 +52,7 @@ export class MarketController {
 
   // 获取最新成交记录
   @Get('trades')
-  async getTrades(@Query('symbol') symbol = 'BTC-USDT-SWAP', @Query('exchange') exchange = 'okx') {
+  async getTrades(@Query() { symbol = 'BTC-USDT-SWAP', exchange = 'okx' }: MarketQuery) {
     const list = await this.marketService.getTrades(symbol, exchange);
     return ok({ symbol, list });
   }

@@ -4,6 +4,10 @@ cd "$(dirname "$0")/.."
 rustup target add aarch64-apple-ios-sim
 bash ios/build.sh simulator
 mkdir -p output/previews
+# Build the shared visibility check once, before the simulators compete for resources.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+xcrun swiftc ios/verify-preview.swift -o "$work/visible"
 hinge build-helper
 for kind in 'Pro Max' 'Duo'; do
   id=$(xcrun simctl list devices available -j | jq -r --arg kind "$kind" '
@@ -11,7 +15,7 @@ for kind in 'Pro Max' 'Duo'; do
   if [[ -z "$id" ]]; then echo "No $kind simulator available" >&2; exit 1; fi
   test -n "$id"
   xcrun simctl bootstatus "$id" -b
-  xcrun simctl list devices | grep -F "$id"
+  echo "Booted $kind ($id)"
   for attempt in {1..8}; do
     if xcrun simctl install "$id" output/iphonesimulator/OKXNative.app; then break; fi
     sleep 5
@@ -27,10 +31,10 @@ for kind in 'Pro Max' 'Duo'; do
   sleep 12
   if [[ "$kind" == Duo ]]; then
     unset SIMCTL_CHILD_OKX_DUO_TEST_DIR
-    bash ios/duo.sh "$id" "$pid" "$probe"
+    bash ios/duo.sh "$id" "$pid" "$probe" "$work/visible"
   else
     xcrun simctl io "$id" screenshot output/previews/Pro-Max.png
-    xcrun swift ios/verify-preview.swift output/previews/Pro-Max.png
+    "$work/visible" output/previews/Pro-Max.png
   fi
   if ! ps -p "$pid" -o comm= | grep -q 'OKXNative'; then
     tail -n 50 /tmp/okx.stderr || true

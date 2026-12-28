@@ -1,5 +1,5 @@
 import { DATA_DIR } from '../../common/data-dir';
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { RequestContextService } from '../auth/request-context.service';
@@ -46,6 +46,7 @@ interface PersistedAccount {
 export class AccountStore {
   private readonly logger = new Logger(AccountStore.name);
   private accounts = new Map<string, StoredAccount>();
+  private readonly unassigned: Partial<PersistedAccount>[] = [];
   private readonly filePath: string;
 
   constructor(
@@ -65,7 +66,21 @@ export class AccountStore {
 
       for (const item of arr) {
         if (!item?.id) continue;
-        const userId = item.userId || 'u_demo';
+        const userId = item.userId;
+        if (!userId) {
+          // Keep unassigned records in encrypted backups, never in the active account map.
+          const { apiKey, apiSecret, passphrase, ...saved } = item;
+          const aad = 'unassigned:' + item.id + ':';
+          if (apiKey !== undefined || apiSecret !== undefined || passphrase !== undefined) {
+            saved.apiKeyCipher = this.cryptoService.encrypt(apiKey ?? '', aad + 'apiKey');
+            saved.apiSecretCipher = this.cryptoService.encrypt(apiSecret ?? '', aad + 'apiSecret');
+            saved.passphraseCipher = this.cryptoService.encrypt(passphrase ?? '', aad + 'passphrase');
+            needsRewrite = true;
+          }
+          this.unassigned.push(saved);
+          this.logger.warn('旧版 API 账户缺少用户标识，已隔离，请重新绑定');
+          continue;
+        }
         const aadBase = `${item.id}:${userId}:${item.exchange || 'okx'}`;
         try {
           if (item.apiKeyCipher && item.apiSecretCipher && item.passphraseCipher) {
@@ -150,7 +165,7 @@ export class AccountStore {
         };
       });
       const tmp = `${this.filePath}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(arr, null, 2), { encoding: 'utf-8', mode: 0o600 });
+      fs.writeFileSync(tmp, JSON.stringify([...arr, ...this.unassigned], null, 2), { encoding: 'utf-8', mode: 0o600 });
       try {
         fs.renameSync(tmp, this.filePath);
       } catch {
@@ -168,6 +183,11 @@ export class AccountStore {
   }
 
   set(id: string, account: StoredAccount) {
+    const userId = this.context.userId();
+    const existing = this.accounts.get(id);
+    if (account.userId !== userId || (existing && existing.userId !== userId)) {
+      throw new ForbiddenException('无权修改该账户');
+    }
     this.accounts.set(id, {
       ...account,
       apiKeyMasked: account.apiKeyMasked || this.cryptoService.mask(account.apiKey),
@@ -183,6 +203,7 @@ export class AccountStore {
   }
 
   delete(id: string) {
+    if (!this.get(id)) throw new ForbiddenException('无权删除该账户');
     this.accounts.delete(id);
     this.save();
   }
