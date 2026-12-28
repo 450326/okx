@@ -17,11 +17,33 @@ impl Account {
         for r in rows {
             // availEq and margin credit are not cash. Never count borrowed funds.
             let amount = dec(&r["availBal"]).min(dec(&r["cashBal"])).max(D::ZERO);
-            self.cash.insert(s(&r["ccy"]), amount);
+            let coin = s(&r["ccy"]);
+            self.cash.insert(coin.clone(), amount);
+            if !coin.is_empty() {
+                let read = |key: &str| s(&r[key]).parse::<D>().ok();
+                self.coins.insert(
+                    coin,
+                    CurrencyBalance {
+                        equity: read("eq"),
+                        cash: read("cashBal"),
+                        available: read("availBal"),
+                        frozen: read("frozenBal"),
+                        usd: read("eqUsd"),
+                        cost: read("openAvgPx").filter(|n| *n > D::ZERO),
+                        pnl: read("spotUpl"),
+                        pnl_ratio: read("spotUplRatio"),
+                        mark: None,
+                    },
+                );
+            }
         }
         self.spot_loaded = true;
     }
     fn spot_rows(&mut self, rows: &[V], server: bool, pending: bool) {
+        if pending {
+            self.spot_orders_loaded = true;
+            self.orders_partial |= rows.len() >= 100;
+        }
         for r in rows.iter().take(100) {
             if !server && r["tdMode"] != "cash" {
                 continue;
@@ -56,6 +78,10 @@ impl Account {
             let status = s(&r[if server { "status" } else { "state" }]);
             let item = Item {
                 id: id.clone(),
+                market: format!("1:{symbol}"),
+                order_type: s(&r[if server { "orderType" } else { "ordType" }]),
+                attached_stops: super::has_stops(r),
+                position: None,
                 title: symbol.clone(),
                 caption: caption.clone(),
                 detail: if pending {
@@ -142,6 +168,18 @@ impl Session {
                         if let Some(coin) = s(&row["symbol"]).strip_suffix("-USDT") {
                             a.cash
                                 .insert(coin.to_string(), dec(&row["qty"]).max(D::ZERO));
+                            let read = |key: &str| s(&row[key]).parse::<D>().ok();
+                            a.coins.insert(
+                                coin.into(),
+                                CurrencyBalance {
+                                    cash: read("qty"),
+                                    cost: read("avgCost"),
+                                    mark: read("markPrice"),
+                                    pnl: read("unrealizedPnl"),
+                                    pnl_ratio: read("roe"),
+                                    ..Default::default()
+                                },
+                            );
                         }
                     }
                     a.spot_loaded = true;
@@ -301,6 +339,28 @@ mod tests {
         o.cross = false;
         o.leverage = 2;
         assert!(cash_body(&o, true, "t", &inst).is_err());
+    }
+    #[test]
+    fn activity_data_preserves_optional_balances_and_order_identity() {
+        let mut a = Account::default();
+        a.load_cash(&[json!({"ccy":"ETH","eq":"1.5","cashBal":"1.2","availBal":"1.1",
+            "openAvgPx":"2310","spotUpl":"-20","spotUplRatio":"-0.03","eqUsd":"3010","frozenBal":""})]);
+        let c = &a.coins["ETH"];
+        assert_eq!(c.equity, Some(D::new(15, 1)));
+        assert!(c.frozen.is_none());
+        assert_eq!(c.pnl, Some(D::from(-20)));
+        assert_eq!(c.cost, Some(D::from(2310)));
+        assert_eq!(a.cash["ETH"], D::new(11, 1));
+        a.spot_rows(
+            &[json!({"instId":"ETH-USDT","ordId":"987","tdMode":"cash",
+            "ordType":"post_only","side":"buy","sz":"1","px":"2100",
+            "attachAlgoOrds":[{"tpTriggerPx":"2200"}]})],
+            false,
+            true,
+        );
+        assert!(a.spot_orders_loaded && a.orders[0].attached_stops);
+        assert_eq!(a.orders[0].market, "1:ETH-USDT");
+        assert_eq!(a.orders[0].order_type, "post_only");
     }
     #[test]
     fn cash_does_not_include_margin_credit_and_receipts_keep_units() {

@@ -128,10 +128,9 @@ fn verified(data: &[u8], key: &[u8]) -> Result<Vec<u8>> {
     Ok(raw)
 }
 
-fn inspect(data: &[u8], key: &[u8], installed: &str, suffix: &str) -> Result<Option<Release>> {
+fn signed_index(data: &[u8], key: &[u8]) -> Result<Index> {
     let index: Index = serde_json::from_slice(&verified(data, key)?).context(BAD)?;
     let remote = Version::parse(&index.version).context(BAD)?;
-    let local = Version::parse(installed).context(BAD)?;
     ensure!(
         remote.build.is_empty()
             && remote.major >= 2
@@ -140,6 +139,21 @@ fn inspect(data: &[u8], key: &[u8], installed: &str, suffix: &str) -> Result<Opt
             && !index.notes.chars().any(char::is_control),
         BAD
     );
+    Ok(index)
+}
+
+// Read-only fallback for the home feed. The published notes do not confer
+// permission to install anything or change the updater's version checks.
+pub(crate) fn published_notes() -> Result<(String, String)> {
+    let key = B64.decode(PUBLIC_KEY.trim()).context(BAD)?;
+    let index = signed_index(include_bytes!("../../updates/agent.json"), &key)?;
+    Ok((index.version, index.notes))
+}
+
+fn inspect(data: &[u8], key: &[u8], installed: &str, suffix: &str) -> Result<Option<Release>> {
+    let index = signed_index(data, key)?;
+    let remote = Version::parse(&index.version).context(BAD)?;
+    let local = Version::parse(installed).context(BAD)?;
     if remote <= local || (local.pre.is_empty() && !remote.pre.is_empty()) {
         return Ok(None);
     }

@@ -101,12 +101,12 @@ export component OrderFields inherits VerticalLayout {
         Btn {title:"平仓管理";blocked:!root.ticket.has-position || root.busy;hit=>{root.action("ticket-close","");}}
     }
     if root.swap: HorizontalLayout {
-        height:43px;spacing:5px;
+        height:43px;spacing:root.tight ? 3px : 5px;
         Btn {title:root.cross ? "全仓" : "逐仓"; size:12px;active:true;hit=>{root.cross=!root.cross;}}
         Field {width:root.tight ? 64px : 80px;value<=>root.gear;hint:"杠杆";pad:"gear";}
         Caption {width:12px;caption:"×";}
         if root.mode<2: Btn {
-            width:root.tight ? 58px : 78px;title:"高倍模拟";size:12px;active:root.high-leverage;danger:root.high-leverage;
+            width:root.tight ? 68px : 78px;title:"危险⚠️杠杠";size:12px;active:root.high-leverage;danger:true;
             hit=>{root.action("leverage","");}
         }
     }
@@ -122,7 +122,7 @@ export component OrderFields inherits VerticalLayout {
             title:n+"×"; active:root.gear==n+""; size:12px;danger:true;hit=>{root.gear=n;}
         }
     }
-    if root.high-leverage && root.mode<2: Caption {min-height:20px;wrap:word-wrap;color:Colors.minus;caption:"高倍模拟，价格轻微波动即可强平。";}
+    if root.high-leverage && root.mode<2: Caption {min-height:20px;wrap:word-wrap;color:Colors.minus;caption:"危险⚠️杠杠，价格轻微波动即可强平。";}
     HorizontalLayout {
         height:34px;spacing:4px;
         Btn {title:root.sell ? "市价卖出" : "市价委托";active:!root.limit-order;hit=>{root.limit-order=false;}}

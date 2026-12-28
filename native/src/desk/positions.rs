@@ -150,7 +150,11 @@ impl Desk {
     pub(super) fn refresh_confirmation(&mut self, ui: &MainWindow) -> bool {
         let ttl = match self.prompt {
             Some(
-                Prompt::Position(_) | Prompt::Risk(_) | Prompt::Entry(_) | Prompt::Cancel { .. },
+                Prompt::Position(_)
+                | Prompt::Risk(_)
+                | Prompt::Entry(_)
+                | Prompt::Cancel { .. }
+                | Prompt::Utility(_),
             ) => 30,
             Some(Prompt::EditStops(_)) => 120,
             _ => return true,

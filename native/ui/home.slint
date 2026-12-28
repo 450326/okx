@@ -1,0 +1,150 @@
+import { ScrollView } from "std-widgets.slint";
+import { Row, Label, Caption, Btn, Colors, Locale, Editing } from "controls.slint";
+
+export struct HomeInfo {
+    cap: string, volume: string, dominance: string, cap-change: string, volume-change: string,
+    provider: string, timestamp: string, unit: string, cached: bool, loading: bool, stale-news: bool, throttled: bool,
+    featured: [Row], items: [Row],
+}
+
+component Metric inherits Rectangle {
+    in property <string> title;
+    in property <string> value;
+    in property <string> delta;
+    in property <bool> btc;
+    in property <bool> compact;
+    min-width: 0px;
+    horizontal-stretch: 1;
+    Caption { x:0px; y:0px; width:parent.width; caption: root.title; height: 16px; font-size: root.compact ? 10px : 11px; }
+    Label { x:0px; width:parent.width; caption: root.value; literal: true; y: 16px; height: root.compact ? 18px : 23px;
+        font-size: root.width < 98px ? 12px : root.width < 121px ? 14px : 16px; font-weight: 700; }
+    Label {
+        x:0px; width:parent.width; y: root.compact ? 34px : 39px; height: 17px; caption: root.btc ? "Bitcoin" : root.delta;
+        font-size: root.compact ? 10px : 12px; font-weight: 600; literal: true;
+        color: root.btc ? (Colors.light ? #a05a00 : #ffb961)
+            : root.delta.starts-with("-") ? Colors.minus : root.delta.starts-with("+") ? Colors.plus : Colors.dim;
+    }
+}
+
+component Overview inherits HorizontalLayout {
+    in property <HomeInfo> info;
+    in property <bool> compact;
+    height: compact ? 51px : 56px; spacing: 6px;
+    Metric { title:"总市值"; value:root.info.cap; delta:root.info.cap-change; compact:root.compact; }
+    Metric { title:"24H 成交额"; value:root.info.volume; delta:root.info.volume-change; compact:root.compact; }
+    Metric { title:"BTC 市值占比"; value:root.info.dominance; btc:true; compact:root.compact; }
+}
+
+component Badge inherits Rectangle {
+    in property <string> title;
+    property <color> ink: title=="活动" ? (Colors.light ? #965100 : #ffbb63)
+        : title=="更新" ? Colors.accent : Colors.dim;
+    width: Locale.language==0 ? 36px : 55px;
+    height: 19px; border-radius: 5px; background: ink.transparentize(0.87);
+    Label { caption:root.title; font-weight:650; color: root.ink; horizontal-alignment:center; font-size:10px; }
+}
+
+export component HomeStrip inherits Rectangle {
+    in property <HomeInfo> info;
+    in property <length> room;
+    callback open();
+    private property <int> count: min(info.featured.length, room >= 338px ? 3 : room >= 275px ? 2 : 0);
+    private property <bool> mini: room < 149px;
+    height: mini ? 36px : count == 0 ? 89px : 101px + count*26px;
+    border-radius:12px; background: area.pressed ? Colors.line : Colors.panel;
+    HorizontalLayout {
+        x:10px; y:root.mini ? 2px : 0px; height: 32px; width:parent.width - 20px; spacing:5px;
+        Label { caption:"行情概况"; font-weight:700; font-size:13px; }
+        Caption { caption: root.info.unit+(root.info.cached ? " · 缓存" : ""); font-size:10px; min-width:0px; }
+        Rectangle { horizontal-stretch: 1; }
+        Caption { caption: root.info.loading ? "更新中" : root.count>0 && root.width>340px && Locale.language==0 ? "公告 · 查看更多" : "公告"; color:Colors.accent; font-size:11px; }
+        Label { caption:"›"; font-size:17px; color:Colors.accent; width:10px; }
+    }
+    if !mini: Overview {
+        x:10px; y:30px; width:parent.width - 20px; compact:root.count==0; info:root.info;
+    }
+    if root.count>0: Rectangle { x:10px; y:91px; width:parent.width - 20px; height:1px; background:Colors.line; }
+    for item[i] in root.info.featured: Rectangle {
+        visible:i<root.count; x:10px; y:95px + i*26px; width:parent.width - 20px; height:26px;
+        HorizontalLayout {
+            spacing:7px;
+            Badge { title:item.name; y:3px; }
+            Label { caption:item.value; literal:true; font-size:12px; min-width:0px; horizontal-stretch:1; }
+        }
+    }
+    area := TouchArea { mouse-cursor:pointer; clicked=>{Editing.finish();root.open();} }
+    accessible-role:button;
+    accessible-label:Locale.translate("行情概况",Locale.language)+" · "+Locale.translate("公告",Locale.language);
+    accessible-action-default=>{root.open();}
+}
+
+export component Bulletins inherits Rectangle {
+    in property <HomeInfo> info;
+    in-out property <int> category: 0;
+    callback close();
+    callback refresh();
+    callback visit(string);
+    private property <[string]> tabs:["全部","活动","更新","公告"];
+    private property <bool> empty: root.category==0 ? root.info.items.length==0
+        : ((root.info.featured.length<1 || root.info.featured[0].name!=root.tabs[root.category])
+        && (root.info.featured.length<2 || root.info.featured[1].name!=root.tabs[root.category])
+        && (root.info.featured.length<3 || root.info.featured[2].name!=root.tabs[root.category]));
+    background:Colors.panel; border-radius:16px; border-width:1px; border-color:Colors.line;
+    TouchArea {}
+    VerticalLayout {
+        padding:13px; spacing:7px;
+        HorizontalLayout {
+            height:36px; spacing:4px;
+            Label {caption:"行情概况"; font-size:17px; font-weight:700; horizontal-stretch:1;}
+            Btn {width:68px;bare:true;title:root.info.loading ? "更新中" : "刷新"; blocked:root.info.loading || root.info.throttled; size:12px; hit=>{root.refresh();}}
+            Btn {width:38px;title:"×";size:22px;bare:true;accessible-label:Locale.translate("关闭",Locale.language);hit=>{root.close();}}
+        }
+        if root.height>=350px: Overview {info:root.info;}
+        if root.height>=350px: Caption {
+            height:18px; caption: root.info.timestamp!="" ?
+                root.info.provider+" · "+root.info.unit+" · "+root.info.timestamp+(root.info.cached ? " · 缓存" : "")
+                : root.info.loading ? "更新中" : "行情概况暂不可用";
+        }
+        Rectangle { height:1px; background:Colors.line; }
+        HorizontalLayout {
+            height:27px;
+            Label { caption:"公告"; font-size:16px; font-weight:700; }
+            if root.info.stale-news: Caption {caption:"公告未刷新";horizontal-alignment:right;}
+        }
+        HorizontalLayout {
+            height:34px; spacing:4px;
+            for tab[i] in root.tabs: Btn { title:tab; size:12px;active:i==root.category;bare:true;hit=>{root.category=i;} }
+        }
+        ScrollView {
+            min-height: 20px; vertical-stretch:1;
+            horizontal-scrollbar-policy:always-off;
+            property <int> selected:root.category;
+            changed selected => { self.content-y=0px; }
+            VerticalLayout {
+                alignment:start; padding-right:5px;
+                if root.empty: Caption {height:66px;horizontal-alignment:center;caption:root.info.loading ? "更新中" : "暂无相关公告";}
+                for item in root.info.items: Rectangle {
+                    property <bool> shown:root.category==0 || item.name==root.tabs[root.category];
+                    visible:shown; height:shown ? card.preferred-height + 20px : 0px;
+                    background:hit.pressed ? Colors.line : transparent;
+                    card := VerticalLayout {
+                        y:10px; spacing:5px;
+                        HorizontalLayout {
+                            height:19px; spacing:8px;
+                            Badge {title:item.name;}
+                            Caption {caption:item.meta;literal:true;horizontal-stretch:1;min-width:0px;}
+                            if item.key!="": Caption {caption:"›";font-size:17px;}
+                        }
+                        Label {caption:item.value; literal:true; font-size:14px; font-weight:600; wrap:word-wrap; height:self.preferred-height;}
+                        if item.detail!="": Caption {caption:item.detail; literal:true; font-size:12px; wrap:word-wrap; height:self.preferred-height;}
+                    }
+                    Rectangle {y:parent.height - 1px; height:1px; background:Colors.line;}
+                    hit := TouchArea {enabled:item.key!="";mouse-cursor:pointer;clicked=>{root.visit(item.key);}}
+                    accessible-role:button;
+                    accessible-label:item.value;
+                    accessible-action-default=>{if item.key!="" {root.visit(item.key);} }
+                }
+            }
+        }
+    }
+}

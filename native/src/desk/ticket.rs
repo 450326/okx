@@ -421,8 +421,8 @@ impl Desk {
             1
         };
         if leverage > 50 {
-            ensure!(mode < 2, "直连不支持高倍模拟");
-            ensure!(ui.get_high_leverage(), "请先开启高倍模拟");
+            ensure!(mode < 2, "直连不支持危险⚠️杠杠");
+            ensure!(ui.get_high_leverage(), "请先开启危险⚠️杠杠");
         }
         let limit = if ui.get_limit_order() {
             Some(number(&field("limit-price", ui.get_limit_price())).context("请输入委托价格")?)
@@ -537,6 +537,12 @@ impl Desk {
             view.buy = Default::default();
             view.short = Default::default();
         }
+        if self.tick().is_some_and(|t| t.kind() == Kind::Swap) && !ui.get_tool_cooldown().is_empty()
+        {
+            view.buy.valid = false;
+            view.short.valid = false;
+            view.error = ui.get_tool_cooldown();
+        }
         if ui.get_ticket() != view {
             ui.set_ticket(view);
         }
@@ -601,6 +607,9 @@ impl Desk {
     }
 
     pub(super) fn prepare(&mut self, ui: &MainWindow, long: bool) -> Result<()> {
+        if self.tick().is_some_and(|t| t.kind() == Kind::Swap) {
+            self.ensure_open_allowed()?;
+        }
         let t = self.ticket(ui, false)?;
         let input = number(&ui.get_quantity())?;
         let q = t.estimate_input(input, long)?;
@@ -712,7 +721,7 @@ impl Desk {
         };
         self.start_confirmation(ui, 30, high || t.mode == 3);
         if high {
-            text.push_str("\n高倍模拟，价格轻微波动即可强平。");
+            text.push_str("\n危险⚠️杠杠，价格轻微波动即可强平。");
             ui.set_risk(true);
             ui.set_dialog("高倍风险确认 1/2".into());
             self.prompt = Some(Prompt::Risk(ready));
@@ -874,6 +883,8 @@ pub(super) fn exercise(
         assert_eq!(ui.get_order_unit(), COST);
         assert_eq!(ui.get_quantity(), "75");
     }
+    super::trade_activity::exercise(d, ui, snap, tap);
+    assert_eq!(ui.get_quantity(), "75");
     d.action(ui, "order", "long").unwrap();
     assert!(ui.get_details().contains("预计占用"));
     d.book.balance = D::from(50);
@@ -887,6 +898,21 @@ pub(super) fn exercise(
     d.action(ui, "confirm", "").unwrap();
     assert_eq!(d.book.positions[0].order.qty, D::new(1, 1));
     assert!(ui.get_ticket().has_position);
+    ui.set_trade_filter(crate::TradeFilter {
+        assets: true,
+        ..Default::default()
+    });
+    d.render(ui);
+    assert_eq!(ui.get_trade_feed().positions, 1);
+    ui.window().set_size(LogicalSize::new(390., 1320.));
+    snap("trade-position");
+    ui.window().set_size(LogicalSize::new(390., 844.));
+    let id = d.book.positions[0].order.id.to_string();
+    assert!(d.action(ui, "activity-cancel", &id).is_err());
+    d.action(ui, "activity-manage", &id).unwrap();
+    assert_eq!(ui.get_dialog(), "市价平仓");
+    d.action(ui, "dismiss", "").unwrap();
+    ui.set_trade_filter(Default::default());
     d.action(ui, "ticket-close", "").unwrap();
     assert!(ui.get_need_amount() && ui.get_dialog() == "市价平仓");
     d.action(ui, "dismiss", "").unwrap();
@@ -911,6 +937,17 @@ pub(super) fn exercise(
     d.action(ui, "order", "long").unwrap();
     d.action(ui, "confirm", "").unwrap();
     let bought = d.book.positions[0].order.qty;
+    ui.set_trade_filter(crate::TradeFilter {
+        assets: true,
+        holdings: 2,
+        ..Default::default()
+    });
+    d.render(ui);
+    let assets = ui.get_trade_feed();
+    assert_eq!(assets.positions, 0);
+    assert_eq!(assets.cards.row_count(), 2);
+    assert_eq!(assets.cards.row_data(1).unwrap().title, "XAAPL/USDT");
+    ui.set_trade_filter(Default::default());
     d.action(ui, "spot-side", "sell").unwrap();
     d.action(ui, "order-unit", "0").unwrap();
     d.action(ui, "size", "50").unwrap();

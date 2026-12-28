@@ -98,6 +98,10 @@ pub fn setup(ui: &MainWindow) {
             "done" => match field.as_str() {
                 "chain-amount" => ui.set_chain_amount(value.into()),
                 "watch-price" => ui.set_watch_price(value.into()),
+                "tool-amount" => ui.set_tool_amount(value.into()),
+                "tool-entry" => ui.set_tool_entry(value.into()),
+                "tool-exit" => ui.set_tool_exit(value.into()),
+                "tool-gear" => ui.set_tool_gear(value.into()),
                 "quantity" => ui.set_quantity(value.into()),
                 "gear" => ui.set_gear(value.into()),
                 "tp" => ui.set_tp(value.into()),
@@ -121,7 +125,7 @@ pub fn setup(ui: &MainWindow) {
                     k,
                     matches!(
                         field.as_str(),
-                        "gear" | "ai-gear" | "ai-limit" | "ai-interval"
+                        "gear" | "tool-gear" | "ai-gear" | "ai-limit" | "ai-interval"
                     ),
                 );
                 ui.set_draft(value.into());

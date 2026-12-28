@@ -12,8 +12,8 @@
 数量（基础币）	Quantity (coin)	数量（通貨）	수량 (코인)
 杠杆	Leverage	レバレッジ	레버리지
 倍	×	倍	배
-高倍模拟	High lev.	高倍率	고배율
-高倍模拟，价格轻微波动即可强平。	Even a small price move can liquidate this position.	わずかな値動きで強制決済される可能性があります。	작은 가격 변동에도 강제 청산될 수 있습니다.
+危险⚠️杠杠	⚠️ High lev.	⚠️ 高倍率	⚠️ 고배율
+危险⚠️杠杠，价格轻微波动即可强平。	Even a small price move can liquidate this position.	わずかな値動きで強制決済される可能性があります。	작은 가격 변동에도 강제 청산될 수 있습니다.
 止盈价（选填）	Take profit (opt.)	利確価格（任意）	익절가 (선택)
 止损价（选填）	Stop loss (opt.)	損切価格（任意）	손절가 (선택)
 开多	Long	ロング	롱
@@ -123,7 +123,7 @@ OKX 模拟盘	OKX demo	OKX 練習	OKX 모의
 以	See	確認	확인
 实际成交为准	fills for details	の約定を参照	실제 체결 기준
 预计占用	Est. cost	必要額	예상 비용
-开启高倍模拟	Enable high leverage	高倍率を有効化	고배율 모의 시작
+开启危险⚠️杠杠	Enable high leverage	高倍率を有効化	고배율 모의 시작
 仅限模拟盘。100 / 500 / 1000 / 2000× 下可能瞬间损失全部保证金。	Demo only. At 100 / 500 / 1000 / 2000×, all margin can be lost instantly.	練習専用。100 / 500 / 1000 / 2000倍では証拠金を瞬時に失う恐れがあります。	모의 전용. 100 / 500 / 1000 / 2000배에서 증거금 전액을 즉시 잃을 수 있습니다.
 高倍风险确认 1/2	Leverage risk 1/2	リスク確認 1/2	고배율 위험 1/2
 最终确认 2/2	Final check 2/2	最終確認 2/2	최종 확인 2/2
@@ -143,7 +143,7 @@ OKX 模拟盘	OKX demo	OKX 練習	OKX 모의
 将先保存快照，然后清除当前模拟仓位、委托和流水，恢复 10,000 USDT。	Back up the book, clear demo positions, orders and history, and restore 10,000 USDT.	台帳を保存し、練習用の建玉・注文・履歴を消去して10,000 USDTに戻します。	백업 후 모의 포지션, 주문, 내역을 지우고 10,000 USDT로 초기화합니다.
 请输入有效数字	Enter a valid number	数値を入力してください	유효한 숫자를 입력하세요
 数量或价格超出范围	Size or price out of range	数量または価格が範囲外です	수량 또는 가격 범위 초과
-常规杠杆 1–50×，高倍模拟可选 100 / 500 / 1000 / 2000×	Use 1–50× or 100 / 500 / 1000 / 2000× in high leverage demo	通常は1〜50倍、高倍率は100 / 500 / 1000 / 2000倍	기본 1–50배, 고배율 모의 100 / 500 / 1000 / 2000배
+常规杠杆 1–50×，危险⚠️杠杠仅限模拟盘，可选 100 / 500 / 1000 / 2000×	Use 1–50× or 100 / 500 / 1000 / 2000× in high leverage demo	通常は1〜50倍、高倍率は100 / 500 / 1000 / 2000倍	기본 1–50배, 고배율 모의 100 / 500 / 1000 / 2000배
 现货及预测仅支持全额买入	Full payment required	現物・予測は全額購入のみ	현물과 예측은 전액 매수만 가능
 概率须在 0 至 1 之间	Probability must be between 0 and 1	確率は0から1まで	확률은 0과 1 사이
 订单金额过小	Order too small	注文金額が少なすぎます	주문 금액이 너무 작습니다
@@ -166,8 +166,8 @@ OKX 模拟盘	OKX demo	OKX 練習	OKX 모의
 账户为只读，无法下单	Read-only account	閲覧専用です	읽기 전용 계좌
 联网账户仅支持 OKX 永续合约，请切换市场	Switch to OKX perpetuals	OKX 無期限に切り替えてください	OKX 무기한으로 전환하세요
 请输入有效杠杆倍数	Enter valid leverage	倍率を入力してください	레버리지를 입력하세요
-直连不支持高倍模拟	No demo leverage in direct mode	直接接続では高倍率を使用できません	직접 연결 시 고배율 모의 불가
-请先开启高倍模拟	Enable high leverage in demo first	先に高倍率を有効にしてください	고배율 모의를 먼저 켜세요
+直连不支持危险⚠️杠杠	No demo leverage in direct mode	直接接続では高倍率を使用できません	직접 연결 시 고배율 모의 불가
+请先开启危险⚠️杠杠	Enable high leverage in demo first	先に高倍率を有効にしてください	고배율 모의를 먼저 켜세요
 账户为只读，无法操作	Read-only account	閲覧専用です	읽기 전용 계좌
 记录已更新	Record changed	記録を更新しました	기록 갱신됨
 请先刷新并确认账户状态	Refresh the account first	口座を更新してください	계좌를 먼저 갱신하세요
@@ -970,3 +970,218 @@ Solana 兑换钱包	Solana swaps	Solana 交換用	Solana 교환
 请先完成输入	Finish editing first	先に入力を完了してください	먼저 입력을 완료하세요
 实盘委托将提交至 OKX，成交后无法撤回。	This sends a live order to OKX. Fills cannot be reversed.	OKXに本番注文を送信します。約定後は取り消せません。	OKX에 실거래 주문을 전송합니다. 체결 후에는 취소할 수 없습니다.
 返回修改	Edit	修正	수정
+常用功能	Quick tools	よく使う機能	자주 쓰는 기능
+教学中心	Guides	使い方	사용 안내
+关闭	Close	閉じる	닫기
+交易设置	Trade setup	取引設定	거래 설정
+交易记录	History	取引履歴	거래 내역
+当前委托	Orders	注文中	미체결 주문
+指标设置	Indicators	指標設定	지표 설정
+添加自选	Add star	お気に入り	관심 추가
+移除自选	Unstar	登録解除	관심 해제
+市场资讯	News	ニュース	시장 뉴스
+链上交易	On-chain	オンチェーン	온체인 거래
+点数量框右侧的单位切换下单方式，提交前核对预计占用和可用余额。	Tap the unit next to the amount to change order sizing. Check the estimated cost and available balance before submitting.	数量欄の右側で単位を切り替え、注文前に必要額と利用可能残高を確認します。	수량 옆의 단위를 눌러 주문 방식을 바꾸세요. 주문 전 예상 비용과 사용 가능 잔액을 확인하세요.
+当前委托显示未成交的挂单。打开交易记录，点选一笔记录查看明细。	Open Orders to see pending orders. In History, select a record to view its details.	未約定の注文は「注文中」で確認できます。取引履歴の項目を選ぶと詳細が表示されます。	미체결 주문을 확인하거나 거래 내역에서 항목을 눌러 세부 정보를 확인하세요.
+仓位	Positions	建玉	포지션
+查看更多	Show more	もっと見る	더 보기
+撤单	Cancel order	注文取消	주문 취소
+当前交易品种	This market	現在の銘柄のみ	현재 종목만
+高级限价委托	Advanced limit	高度な指値注文	고급 지정가
+管理仓位	Manage position	建玉管理	포지션 관리
+和资产	& assets	と資産	및 자산
+计划委托	Trigger orders	トリガー注文	예약 주문
+链上资产	On-chain	オンチェーン資産	온체인 자산
+买卖	Trade	売買	매매
+全部委托	All orders	すべての注文	전체 주문
+筛选	Filter	絞り込み	필터
+委托	Orders	注文	주문
+现货资产	Spot assets	現物資産	현물 자산
+限价 | 市价	Limit | Market	指値 | 成行	지정가 | 시장가
+移动止盈止损	Trailing stops	トレーリング注文	트레일링 스탑
+止盈止损	TP/SL	利確・損切	익절/손절
+更多工具	More	その他	더 보기
+合约分析	Futures data	先物分析	선물 분석
+合约冷静期	Cooldown	取引休止	거래 휴식
+计算器	Calculator	電卓	계산기
+精选策略	Strategies	戦略	추천 전략
+模拟交易	Demo trading	デモ取引	모의 거래
+市场信息	Market info	市場情報	시장 정보
+输入数量或金额后查看预估手续费。	Enter a size or amount to see the estimated fee.	数量や金額を入力すると手数料の目安が表示されます。	수량 또는 금액을 입력하면 예상 수수료가 표시됩니다.
+小额兑换	Convert dust	少額交換	소액 전환
+一键还债	Repay	一括返済	일괄 상환
+预警	Alerts	アラート	알림
+在交易账户中选择模拟盘。打开此页不会切换账户。	Select a demo account in trading accounts. Opening this page keeps your current account.	取引口座でデモを選択します。このページを開くだけでは口座は変わりません。	거래 계좌에서 모의 거래를 선택하세요. 이 화면을 열어도 계좌가 변경되지 않습니다.
+资金划转	Transfer	資金振替	자금 이체
+币种权益	Equity	通貨別資産	통화 자산
+标记价 (USDT)	Mark (USDT)	マーク (USDT)	표시가 (USDT)
+标记价格	Mark price	マーク価格	표시 가격
+部分钱包余额或估值暂不可用。	Some wallet balances or estimates are unavailable.	一部の残高・評価額を取得できません。	일부 잔액 또는 평가액을 불러올 수 없습니다.
+参考价 (USD)	Price (USD)	参考値 (USD)	참고가 (USD)
+仓位数据不完整，请刷新。	Some positions are unavailable. Refresh to retry.	建玉の情報が不完全です。更新してください。	일부 포지션을 불러오지 못했습니다. 새로고침하세요.
+成本价	Cost	取得単価	원가
+成本价 (USD)	Cost (USD)	取得値 (USD)	원가 (USD)
+成本价 (USDT)	Cost (USDT)	取得値 (USDT)	원가 (USDT)
+当前账户未接入此类委托。	This account does not provide these orders.	この口座ではこの注文種別を取得できません。	이 계좌는 해당 주문을 지원하지 않습니다.
+估值 (USD)	Value (USD)	評価額 (USD)	평가액 (USD)
+仅显示关联止盈止损，独立策略委托未接入。	Attached TP/SL only. Standalone algo orders are unavailable.	連動する利確・損切のみ表示します。独立したアルゴ注文は未対応です。	연동된 익절 및 손절만 표시됩니다. 독립 전략 주문은 지원되지 않습니다.
+请刷新现货持仓	Refresh spot holdings.	現物保有高を更新してください。	현물 보유량을 새로고침하세요.
+委托数据不完整，请刷新。	Some orders are unavailable. Refresh to retry.	注文情報が不完全です。更新してください。	일부 주문을 불러오지 못했습니다. 새로고침하세요.
+现货余额暂不可用，请刷新。	Spot balances unavailable. Refresh to retry.	現物残高を取得できません。更新してください。	현물 잔액을 불러오지 못했습니다. 새로고침하세요.
+暂无仓位	No open positions	建玉なし	포지션 없음
+暂无符合条件的资产	No matching assets	該当する資産はありません	해당 자산 없음
+暂无委托	No open orders	未約定の注文はありません	미체결 주문 없음
+账户数据已过期，请刷新。	Account data is out of date. Refresh to continue.	口座情報を更新してください。	계좌 정보를 새로고침하세요.
+正在更新链上余额…	Updating wallet balances…	ウォレット残高を更新中…	온체인 잔액 업데이트 중…
+最新价 (USDT)	Last (USDT)	現在値 (USDT)	현재가 (USDT)
+1 小时	1 h	1 時間	1시간
+4 小时	4 h	4 時間	4시간
+24 小时	24 h	24 時間	24시간
+7 天	7 days	7 日	7일
+本机预警	Alerts on this device	この端末のアラート	이 기기 알림
+币种和可划转余额	Currency and transferable amount	通貨と振替可能額	통화 및 이체 가능 잔액
+标的数量	Base quantity	原資産数量	기초 자산 수량
+触发价格	Trigger price	発動価格	알림 가격
+待还本息	Debt including interest	元利返済額	상환 원리금
+兑换币种和数量	Asset and amount to convert	交換する通貨と数量	전환 통화 및 수량
+兑换为	Convert to	交換先	받을 통화
+还款币种和可用余额	Payment asset and available balance	返済通貨と利用可能残高	상환 통화 및 사용 가능 잔액
+划转金额	Transfer amount	振替額	이체 금액
+开仓价	Entry price	新規価格	진입가
+平仓价	Exit price	決済価格	청산가
+切换方向	Reverse	方向を切り替え	방향 변경
+取消选择	Cancel selection	選択を取り消す	선택 취소
+向上突破	Rises to	上昇到達	상향 돌파
+向下跌破	Falls to	下落到達	하향 돌파
+正在读取账户…	Loading balances…	残高を取得中…	계좌 조회 중…
+做多	Long	ロング	롱
+做空	Short	ショート	숏
+本机所有账户禁止新增合约开仓。手动、AI、远程均生效，期间无法提前解除。已有挂单仍可能成交，可撤单或平仓。	Block new manual, AI and remote futures positions on all accounts on this device. This cannot be undone early. Existing orders may fill. You can still cancel orders or close positions.	この端末の全口座で手動・AI・遠隔の先物新規注文を停止します。途中解除はできません。発注済みの注文は約定する場合があり、取消と決済は可能です。	이 기기의 모든 계좌에서 수동, AI, 원격 선물 신규 진입을 차단합니다. 조기 해제할 수 없습니다. 기존 주문은 체결될 수 있고 취소 및 청산은 가능합니다.
+合约冷静期内禁止开仓	New futures positions are blocked during cooldown	クールダウン中は新規建てできません	휴식 기간에는 선물 신규 진입이 차단됩니다
+回报保存失败，请核对 OKX 记录	Receipt not saved. Check your OKX history.	結果の保存に失敗しました。OKX 履歴をご確認ください	결과 저장 실패. OKX 내역을 확인하세요
+价格预警	Price alert	価格アラート	가격 알림
+监测中	Watching	監視中	감시 중
+结果未知，请先核对 OKX 记录	Unknown result. Check your OKX history first.	結果が不明です。OKX 履歴をご確認ください	결과 불명. 먼저 OKX 내역을 확인하세요
+开启合约冷静期	Start futures cooldown	先物クールダウンを開始	선물 휴식 기간 시작
+请选择永续合约	Select a perpetual swap	無期限先物を選択してください	무기한 계약을 선택하세요
+无可划转余额	No transferable balance	振替可能残高なし	이체 가능한 잔액 없음
+无效操作	Invalid action	無効な操作	잘못된 작업
+向上预警须高于最新价，向下预警须低于最新价	Set a rising alert above the last price or a falling alert below it.	上昇は現在値より高く、下落は低く設定してください	상승 알림은 현재가보다 높게, 하락 알림은 낮게 설정하세요
+已触发	Triggered	発動済み	발동됨
+已有相同预警	Alert already exists	同じアラートがあります	같은 알림이 있습니다
+预警记录保存失败	Could not save alert history	履歴を保存できません	알림 기록 저장 실패
+账户或交易品种已变化，请重新打开	Account or market changed. Reopen this tool.	口座または銘柄が変更されました。開き直してください	계좌나 종목이 변경되었습니다. 다시 여세요
+最多设置 32 条预警	Up to 32 alerts	最大 32 件です	알림은 최대 32개입니다
+RSI 以最近 14 次收盘变化计算，区间位置按高低点计算。	RSI uses 14 closing changes. Range uses highs and lows.	RSI は直近 14 回の終値変化、位置は高安値で計算します。	RSI는 최근 14회 종가 변화, 구간 위치는 고가와 저가 기준입니다.
+按当前行情卖出整笔不超过 10 USDT 的现货，按本地模拟手续费结算。	Sell the entire spot lot worth up to 10 USDT at the current price with local paper fees.	10 USDT 以下の現物を現在値で全額売却し、ローカル模擬手数料を適用します。	10 USDT 이하 현물 포지션을 현재가로 전량 매도하며 로컬 모의 수수료가 적용됩니다.
+按开平各 0.05% 估算，不含资金费、滑点和强平。仅供测算。	Uses 0.05% per side. Excludes funding, slippage and liquidation.	往復各 0.05% で試算。資金調達料、スリッページ、強制決済は含みません。	진입과 청산 각각 0.05%를 적용하며 펀딩비, 슬리피지, 강제 청산은 제외합니다.
+按市价卖出不超过 10 USDT 的整笔股票代币，成交以服务器回报为准。	Sell the whole stock token lot up to 10 USDT at market. Check the server fill.	10 USDT 以下の株式トークンを成行で全額売却します。サーバーの約定結果をご確認ください。	10 USDT 이하 주식 토큰을 시장가로 전량 매도합니다. 서버 체결 결과를 확인하세요.
+本机全部账户	All accounts on this device	この端末の全口座	이 기기의 모든 계좌
+当前模拟账户没有借贷负债。	This paper account has no loans.	この模擬口座に借入はありません。	이 모의 계좌에는 부채가 없습니다.
+短期均线高于长期均线时持有，反之退出。	Hold while the fast MA is above the slow MA. Otherwise exit.	短期線が長期線を上回る間は保有し、下回ると決済します。	단기 이평선이 장기 이평선보다 높을 때 보유하고 아니면 청산합니다.
+服务器模拟账户没有独立资金账户。可使用本地模拟或 OKX 账户。	Server paper accounts have no funding account. Switch to local paper or OKX.	サーバー模擬口座に資金口座はありません。ローカル模擬または OKX をご利用ください。	서버 모의 계좌에는 별도 자금 계좌가 없습니다. 로컬 모의 또는 OKX를 사용하세요.
+合约冷静期已开启	Futures cooldown started	先物クールダウンを開始しました	선물 휴식 시작
+核对兑换	Review conversion	交換内容を確認	전환 검토
+核对还款	Review repayment	返済内容を確認	상환 검토
+核对划转	Review transfer	振替内容を確認	이체 검토
+核对冷静期	Review cooldown	停止期間を確認	휴식 기간 검토
+划转金额最多八位小数	Use up to 8 decimal places	小数点以下 8 桁まで	소수점 8자리까지 가능
+计算盈亏	Calculate P&L	損益を計算	손익 계산
+交易可用	Trading available	取引可能額	거래 가능
+交易账户 · 整笔兑换，到账按实际成交计算。	Convert the entire eligible balance in trading. Final amount depends on fills.	取引口座の対象残高を全額交換します。受取額は約定によります。	거래 계좌의 해당 잔액을 전액 전환합니다. 실제 체결 기준입니다.
+整笔兑换，到账按实际成交计算。	Convert in full at execution price.	全額交換。受取額は約定によります。	전액 전환하며 실제 체결 기준입니다.
+结果待核对，请勿重复提交	Check the result before retrying	結果をご確認ください。再送しないでください	결과를 확인하고 중복 제출하지 마세요
+仅使用选定币种，可能发生兑换或部分偿还。	Only the selected asset is used. Conversion or partial repayment may occur.	選択通貨のみ使用し、交換または一部返済となる場合があります。	선택 통화만 사용하며 전환이나 일부 상환이 발생할 수 있습니다.
+仅限本人资金账户和交易账户互转，不使用借款。	Between your funding and trading accounts only. No borrowing.	本人の資金口座と取引口座間のみ。借入は使いません。	본인 자금 계좌와 거래 계좌 간에만 이체하며 차입하지 않습니다.
+仅做多，下一根开盘成交，末根收盘退出。买卖各计 0.05%，不含滑点及资金费。历史回测不会下单。	Long only. Next open to final close, 0.05% per side. No slippage or funding. Backtests place no orders.	買いのみ。次の始値で約定し、最後の終値で決済。片道 0.05%。滑りと資金調達料は除外。実際の発注はありません。	롱 전용. 다음 시가 체결, 마지막 종가 청산. 편도 0.05%, 슬리피지와 펀딩비 제외. 주문하지 않습니다.
+快速 EMA 高于慢速 EMA 时持有，反之退出。	Hold while the fast EMA is above the slow EMA. Otherwise exit.	短期 EMA が長期 EMA を上回る間だけ保有します。	단기 EMA가 장기 EMA보다 높을 때만 보유합니다.
+没有可偿还的负债	No debt to repay	返済対象なし	상환할 부채 없음
+请核对币种和金额，提交后无法撤回。	Check assets and amounts. Submission cannot be undone.	通貨と金額をご確認ください。送信後の取消はできません。	통화와 금액을 확인하세요. 제출 후 취소할 수 없습니다.
+请核对上一笔资金操作	Verify your previous transaction	前回の取引をご確認ください	이전 자금 거래를 확인하세요
+请刷新账户	Refresh account	口座を更新してください	계좌를 새로고침하세요
+请选择目标币种	Select currency	通貨を選択してください	통화를 선택하세요
+确认超时，请重新核对	Confirmation expired. Review again.	確認期限切れです。再度ご確認ください	확인 시간이 만료되었습니다. 다시 검토하세요
+确认已在交易所核实结果。此操作不会重复提交。	Confirm you checked the exchange result. This does not resubmit.	取引所での結果確認を記録します。再送はしません。	거래소에서 결과를 확인했음을 기록합니다. 다시 제출하지 않습니다.
+上一笔资金操作尚未核实，请先核对账户余额和记录。	Check your last transaction and balance before continuing.	前回の結果が不明です。残高と履歴をご確認ください。	계속하기 전에 이전 거래 내역과 잔액을 확인하세요.
+收盘低于下轨时入场，回到中轨时退出。	Enter below the lower band at close. Exit on return to the middle band.	終値が下限を下回ると入り、中央線に戻ると決済します。	종가가 하단 아래일 때 진입하고 중심선에 돌아오면 청산합니다.
+刷新分析	Refresh analysis	分析を更新	분석 새로고침
+添加价格预警	Add price alert	価格アラートを追加	가격 알림 추가
+未提交	Not submitted	未送信	미제출
+无可用余额	No available balance	利用可能残高なし	사용 가능 잔액 없음
+线性合约 · 数量按标的币输入，结果以 USDT 计。	Linear contract. Enter base units for results in USDT.	線形先物。原資産の数量を入力し、USDT で試算します。	선형 계약. 기초 자산 수량을 입력하면 USDT로 계산합니다.
+已核对记录	I checked the records	履歴を確認済み	내역 확인 완료
+已记录人工核对	Verification recorded	手動確認を記録しました	확인 기록 저장됨
+已人工核对	Manually verified	手動確認済み	수동 확인 완료
+已有挂单仍可能成交。仅约束本机，其他设备与交易所不受限制。确认后无法提前解除。	Existing orders may fill. Other devices and the exchange are unaffected. Cannot end early.	発注済みの注文は約定する場合があります。他端末と取引所は対象外です。途中解除できません。	기존 주문은 체결될 수 있습니다. 다른 기기와 거래소에는 적용되지 않습니다. 조기 해제할 수 없습니다.
+应用运行且收到行情时触发一次。记录保存在本机，最多 32 条。	Triggers once while the app receives prices. Up to 32 local alerts.	アプリが価格を受信すると一度だけ発動。端末に最大 32 件保存します。	앱에서 시세 수신 시 한 번 발동합니다. 기기에 최대 32개를 저장합니다.
+余额或报价已变化，请刷新	Balance or price changed. Refresh.	残高または価格が変わりました。更新してください	잔액 또는 가격 변동. 새로고침하세요
+暂停手动、AI 和远程新增合约开仓。现货、平仓与撤单不受影响。	Block manual, AI and remote futures entries. Spot, closing and cancellation still work.	手動・AI・遠隔の先物新規建てを停止。現物と決済と取消は可能です。	수동, AI, 원격 선물 진입을 차단합니다. 현물, 청산, 취소는 가능합니다.
+暂无符合条件的小额资产，请刷新行情和余额。	No eligible assets. Refresh prices and balances.	対象の少額資産なし。相場と残高を更新してください。	대상 소액 자산이 없습니다. 시세와 잔액을 갱신하세요.
+暂无可用目标币种	No target asset available	交換先通貨なし	대상 통화 없음
+正在提交，请勿重复操作	Submitting. Do not retry.	送信中。再送しないでください	제출 중. 다시 시도하지 마세요
+重新回测	Run backtest	再テスト	다시 테스트
+最近 20 根已收盘 K 线 · 波动率按单根对数收益计算。	Last 20 closed candles. Volatility uses log returns per bar.	直近 20 本の確定足。変動率は足ごとの対数収益率です。	최근 마감 봉 20개. 변동성은 봉별 로그 수익률 기준입니다.
+20 周期低点	20-bar low	20 本安値	20봉 저가
+20 周期高点	20-bar high	20 本高値	20봉 고가
+24H 成交额	24h turnover	24 時間売買代金	24시간 거래대금
+24H 涨跌	24h change	24 時間騰落率	24시간 등락
+K 线数据不足	Too few candles	足データ不足	봉 데이터 부족
+K 线数据异常	Invalid candles	足データ異常	봉 데이터 오류
+保证金收益率	Return on margin	証拠金収益率	증거금 수익률
+单周期波动率	Volatility per bar	足ごとの変動率	봉별 변동성
+杠杆范围 1–2000	Leverage range 1–2000	レバレッジ範囲 1–2000	레버리지 범위 1–2000
+回测净收益	Net return	純収益率	순수익률
+金额超出范围	Amount out of range	金額が範囲外です	금액 범위 초과
+金额精度无效	Invalid precision	金額精度が無効です	금액 정밀도 오류
+名义价值	Notional	想定元本	명목 가치
+偏离 MA20	Gap to MA20	MA20 乖離	MA20 이격
+请输入整数杠杆	Enter whole leverage	整数で入力してください	레버리지를 정수로 입력하세요
+区间位置	Range position	レンジ内の位置	구간 위치
+胜率	Win rate	勝率	승률
+双边手续费	Round-trip fees	往復手数料	왕복 수수료
+完成交易	Closed trades	完了取引	완료 거래
+无效周期	Invalid interval	無効な足種	잘못된 주기
+样本 K 线	Candles tested	対象ローソク足	표본 봉
+预估净盈亏	Est. net P&L	推定純損益	예상 순손익
+指标无效	Invalid indicator	無効な指標	잘못된 지표
+至少需要 30 根已收盘 K 线，请刷新	Refresh for at least 30 closed candles	更新して確定足を 30 本以上取得してください	마감 봉이 30개 이상 필요합니다. 새로고침하세요
+最大回撤	Max drawdown	最大下落率	최대 낙폭
+币种信息异常	Invalid asset	通貨情報異常	잘못된 통화
+币种信息重复，请刷新	Duplicate asset. Refresh.	通貨重複。更新してください	통화 중복. 새로고침하세요
+兑换成交	Converted	交換完了	전환 체결
+兑换处理中	Converting	交換中	전환 중
+兑换回报待核对	Verify conversion	交換結果を確認してください	전환 결과 확인 필요
+兑换失败，请核对余额	Conversion failed. Check balance.	交換失敗。残高をご確認ください	전환 실패. 잔액을 확인하세요
+还款币种	Repay with	返済通貨	상환 통화
+还款回报待核对	Verify repayment	返済結果を確認してください	상환 결과 확인 필요
+还款已受理	Repayment accepted	返済受付済み	상환 접수됨
+请核对剩余负债	Check remaining debt	残債をご確認ください	남은 부채를 확인하세요
+划转回报待核对	Verify transfer	振替結果を確認してください	이체 결과 확인 필요
+划转已受理	Transfer accepted	振替受付済み	이체 접수됨
+回报待核对	Verify result	結果をご確認ください	결과 확인 필요
+交易账户 → 资金账户	Trading → Funding	取引口座 → 資金口座	거래 계좌 → 자금 계좌
+金额无效	Invalid amount	無効な金額	잘못된 금액
+仅支持现货兑换	Spot only	現物のみ	현물 전용
+可划转余额不足	Insufficient transferable balance	振替可能額不足	이체 가능 잔액 부족
+目标币种或余额已变化，请刷新	Currency or balance changed. Refresh.	通貨または残高が変わりました。更新してください	통화 또는 잔액 변동. 새로고침하세요
+请选择 OKX 账户	Select an OKX account	OKX 口座を選択してください	OKX 계좌를 선택하세요
+请选择不同币种	Choose different currencies	別の通貨を選択してください	다른 통화를 선택하세요
+请选择现货	Select spot	現物を選択してください	현물을 선택하세요
+无效的划转方向	Invalid transfer direction	無効な振替方向	잘못된 이체 방향
+余额精度无效	Invalid balance precision	残高精度が無効です	잔액 정밀도 오류
+资金列表格式错误	Invalid balance list	残高リスト形式異常	잔액 목록 오류
+资金请求无效	Invalid funds request	無効な資金操作	잘못된 자금 요청
+资金账户 → 交易账户	Funding → Trading	資金口座 → 取引口座	자금 계좌 → 거래 계좌
+最多使用	Available to use	利用可能額	사용 가능 금액
+行情概况	Market overview	市況概況	시장 개요
+总市值	Market cap	時価総額	총 시가총액
+BTC 市值占比	BTC share	BTC 占有率	BTC 점유율
+活动	Events	イベント	이벤트
+更新	Update	更新	업데이트
+公告	Notices	お知らせ	공지
+缓存	Cached	キャッシュ	캐시
+行情概况暂不可用	Market statistics unavailable	市場データを取得できません	시장 정보를 가져올 수 없습니다
+暂无相关公告	No matching notices	該当するお知らせなし	해당 공지 없음
+公告未刷新	Notices not refreshed	お知らせ未更新	공지 갱신 실패
+请刷新公告	Refresh notices	お知らせを更新してください	공지를 새로고침하세요
+请先打开公告	Open notices first	お知らせを開いてください	먼저 공지를 여세요

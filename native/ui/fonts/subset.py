@@ -15,6 +15,8 @@ out = Path(__file__).resolve().parent
 native = out.parents[1]
 sources = [*native.glob('src/**/*.rs'), *native.glob('ui/*.slint'), *native.glob('ui/*.tsv'), native.parent / 'updates/market-views.json', native.parent / 'updates/content.json']
 chars = {ord(c) for p in sources for c in p.read_text(encoding='utf-8') if ord(c) >= 128}
+# VS16 selects emoji presentation. Only the base symbol needs a standalone glyph.
+chars.discard(0xfe0f)
 chars.update(range(32, 127))
 # Model text is dynamic. Include common simplified Chinese in the regular face.
 regular = chars.copy()

@@ -71,7 +71,7 @@ impl Order {
         number(&price.to_string())?;
         ensure!(
             self.valid_leverage(),
-            "常规杠杆 1–50×，高倍模拟可选 100 / 500 / 1000 / 2000×"
+            "常规杠杆 1–50×，危险⚠️杠杠仅限模拟盘，可选 100 / 500 / 1000 / 2000×"
         );
         ensure!(
             self.kind == Kind::Swap || (self.long && self.leverage == 1 && !self.cross),
@@ -147,6 +147,9 @@ pub struct Record {
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Book {
     pub balance: D,
+    // A separate paper funding pocket. It cannot collateralize orders or positions.
+    #[serde(default, skip_serializing_if = "D::is_zero")]
+    pub funding: D,
     pub fees: D,
     pub realized: D,
     pub positions: Vec<Position>,
@@ -160,6 +163,7 @@ impl Default for Book {
     fn default() -> Self {
         Self {
             balance: D::from(10_000),
+            funding: D::ZERO,
             fees: D::ZERO,
             realized: D::ZERO,
             positions: vec![],
@@ -171,6 +175,50 @@ impl Default for Book {
     }
 }
 impl Book {
+    pub(crate) fn transfer(&mut self, amount: D, into_trading: bool) -> Result<()> {
+        number(&amount.to_string())?;
+        ensure!(amount.scale() <= 8, "划转金额最多八位小数");
+        let available = if into_trading {
+            self.funding
+        } else {
+            self.free()
+        };
+        ensure!(amount <= available, "可划转余额不足");
+        let change = if into_trading { amount } else { -amount };
+        let next = self
+            .balance
+            .checked_add(change)
+            .ok_or_else(|| anyhow::anyhow!("金额超出范围"))?;
+        let funding = self
+            .funding
+            .checked_sub(change)
+            .ok_or_else(|| anyhow::anyhow!("金额超出范围"))?;
+        ensure!(
+            funding >= D::ZERO && next - self.balance == change && self.funding - funding == change,
+            "金额精度无效"
+        );
+        self.sequence = self
+            .sequence
+            .checked_add(1)
+            .ok_or_else(|| anyhow::anyhow!("账本超出限制"))?;
+        self.funding = funding;
+        self.balance = next;
+        self.history.push(Record {
+            time: now(),
+            id: self.sequence,
+            market: "USDT".into(),
+            note: if into_trading {
+                "资金账户 → 交易账户"
+            } else {
+                "交易账户 → 资金账户"
+            }
+            .into(),
+            change,
+            balance: self.balance,
+            receipt: None,
+        });
+        Ok(())
+    }
     pub fn frozen(&self) -> D {
         self.pending
             .iter()

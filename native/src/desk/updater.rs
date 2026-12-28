@@ -24,6 +24,12 @@ pub(super) struct Updater {
 }
 
 impl Updater {
+    pub(super) fn verified_notes(&self) -> Option<(&str, &str)> {
+        self.release
+            .as_ref()
+            .map(|r| (r.version.as_str(), r.notes.as_str()))
+    }
+
     pub fn init(&mut self, ui: &MainWindow, store: &Store) {
         ui.set_app_version(VERSION.into());
         ui.set_update_button(

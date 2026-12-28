@@ -10,6 +10,13 @@ import "fonts/TradeSans-Bold.ttf";
 
 import { Editing, Row, Colors, Locale, Label, Caption, Btn, Field, TabItem } from "controls.slint";
 import { OrderFields, SideEstimate, TicketEstimate } from "ticket.slint";
+import { TradeMore, TradeTool, TradeTools } from "trade-tools.slint";
+import { TradeUtility, UtilityView } from "trade-utility.slint";
+export { UtilityView }
+import { HomeInfo, HomeStrip, Bulletins } from "home.slint";
+export { HomeInfo }
+import { TradeActivity, TradePicker, TradeFeed, TradeFilter, TradeMetric, TradeCard } from "trade-activity.slint";
+export { TradeFeed, TradeFilter, TradeMetric, TradeCard }
 export { Editing, Row, Colors, Locale, SideEstimate, TicketEstimate }
 import { SettingsPage, SettingsMenu } from "settings.slint";
 export { SettingsPage }
@@ -124,6 +131,27 @@ export component MainWindow inherits Window {
     in property <TicketEstimate> ticket;
     in-out property <int> order-unit;
     in-out property <bool> unit-picker;
+    in-out property <TradeFilter> trade-filter;
+    in property <TradeFeed> trade-feed;
+    in-out property <int> trade-picker;
+    changed trade-filter => { if root.page == 1 { root.action("filter", ""); } }
+    out property <bool> trade-tools-open;
+    out property <string> trade-tool-detail;
+    in property <UtilityView> tool-view;
+    in property <string> tool-message;
+    in property <string> tool-cooldown;
+    in-out property <string> tool-amount;
+    in-out property <string> tool-entry;
+    in-out property <string> tool-exit;
+    in-out property <string> tool-gear;
+    private property <bool> trade-work: root.trade-tool-detail != "" && root.trade-tool-detail != "市场信息"
+        && root.trade-tool-detail != "手续费" && root.trade-tool-detail != "模拟交易";
+    function back-tool() {
+        Editing.finish();
+        if root.trade-work && root.tool-view.picking!=0 { root.action("tool-pick","0"); }
+        else { root.trade-tool-detail = ""; }
+    }
+    changed trade-tools-open => { root.trade-tool-detail = ""; }
     in-out property <bool> sell-spot;
     in property <bool> stock-spot;
     private property <int> unit-draft;
@@ -156,6 +184,8 @@ export component MainWindow inherits Window {
     in-out property <bool> home-all;
     in-out property <bool> show-test;
     in-out property <string> home-total:"—";
+    in property <HomeInfo> home-info;
+    out property <bool> bulletins-open;
     in-out property <string> home-local;
     in-out property <string> home-remote;
     in-out property <string> test-total:"—";
@@ -188,7 +218,10 @@ export component MainWindow inherits Window {
     changed minimized => { if root.desktop && root.minimized { root.suspend-wallet(); } }
     public function suspend-wallet() { root.action("suspend",""); }
     public function clear-private-fields() {
+        root.bulletins-open=false;
+        root.trade-picker = 0;
         Editing.finish();
+        root.trade-tools-open = false;
         if root.pad-target!="" { root.pad-key("cancel"); }
         root.secret=""; root.code=""; root.personal-pass="";
         root.ai-key=""; root.ai-pass=""; root.ai-again="";
@@ -221,7 +254,11 @@ export component MainWindow inherits Window {
     public function navigate-back() {
         if root.pad-target != "" { root.pad-key("cancel"); }
         else if root.editing-text || Editing.letters!=0 { Editing.finish(); }
+        else if root.bulletins-open { root.bulletins-open=false; }
         else if root.unit-picker { root.unit-picker = false; }
+        else if root.trade-picker != 0 { root.trade-picker = 0; }
+        else if root.trade-tools-open && root.trade-tool-detail != "" { root.back-tool(); }
+        else if root.trade-tools-open { root.trade-tools-open = false; }
         else if root.show-license { root.show-license = false; }
         else if root.show-sort { root.show-sort = false; }
         else if root.position-review { root.action("position-revise",""); }
@@ -249,9 +286,11 @@ export component MainWindow inherits Window {
         else if root.search != "" { root.search = ""; }
         else { root.action("dismiss", ""); }
     }
-    changed page => { root.unit-picker=false; Editing.finish(); root.pad-target = ""; root.valuation-open = false; root.news-open = false; }
+    changed page => { root.bulletins-open=false; root.trade-tools-open=false; root.trade-picker=0; root.unit-picker=false; Editing.finish(); root.pad-target = ""; root.valuation-open = false; root.news-open = false; }
     changed dialog => {
         Editing.finish();
+        root.trade-picker = 0;
+        root.trade-tools-open = false;
         risk-delay.running = root.risk || root.guarded;
         if root.risk || root.guarded { risk-delay.restart(); }
     }
@@ -276,6 +315,46 @@ export component MainWindow inherits Window {
         if root.settings-page != target || target==SettingsPage.overview {
             root.action("close-center","");
             root.settings-page=target;
+        }
+    }
+    function open-trade-history() {
+        root.account-search = "";
+        root.action("tab", "2");
+        if !root.desktop { root.action("page", "2"); }
+    }
+    function choose-trade-tool(tool: TradeTool) {
+        if root.trade-tools-open && root.page == 1 && root.dialog == "" {
+            root.trade-tools-open = false;
+            if tool == TradeTool.settings {
+                root.action("page", "4");
+                if root.page == 4 { root.open-settings(SettingsPage.account); }
+            } else if tool == TradeTool.sizing {
+                root.unit-draft = root.order-unit;
+                root.unit-picker = true;
+            } else if tool == TradeTool.funds {
+                root.action("page", "3");
+                if root.page == 3 { root.action("funds-open", ""); }
+            } else if tool == TradeTool.history {
+                root.open-trade-history();
+            } else if tool == TradeTool.positions || tool == TradeTool.orders {
+                root.account-search = "";
+                root.action("tab", tool == TradeTool.orders ? "1" : "0");
+                if !root.desktop { root.action("page", "2"); }
+            } else if tool == TradeTool.indicators {
+                root.show-indicators = !root.show-indicators;
+            } else if tool == TradeTool.favorite {
+                root.action("star", "");
+            } else if tool == TradeTool.analysis {
+                root.action("ai-open", "0");
+            } else if tool == TradeTool.news {
+                root.action("news-open", "");
+            } else if tool == TradeTool.chain {
+                root.action("chain-open", "");
+            } else if tool == TradeTool.equity {
+                root.action("valuation", "open");
+            } else if tool == TradeTool.refresh {
+                root.action("refresh", "");
+            }
         }
     }
     in-out property <int> source;
@@ -517,10 +596,10 @@ export component MainWindow inherits Window {
     property <length> modal-width: root.desktop ? 500px : min(430px, root.right-col);
     property <length> modal-x: root.desktop ? (root.width - root.modal-width)/2 : pane.x + root.right-x + (root.right-col - root.modal-width) / 2;
     out property <bool> can-switch-page: root.desktop && !root.editing-text && root.dialog=="" && root.history-details==""
-        && !root.ai-open && !root.rc-open && !root.valuation-open && !root.news-open && !root.show-archives
+        && !root.ai-open && !root.rc-open && !root.valuation-open && !root.news-open && !root.bulletins-open && !root.show-archives
         && !root.funds-open && !root.chain-open && !root.personal-open && root.wallet-flow==0
         && root.watch-page==0 && root.wallet-page==0 && !root.show-sort && !root.show-license
-        && !root.unit-picker && root.pad-target=="";
+        && !root.unit-picker && !root.trade-tools-open && root.trade-picker==0 && root.pad-target=="";
     // A text field or dismissed overlay can leave no focused item. Restore
     // capture for desktop shortcuts and Back without focusing an input.
     property <int> edit-revision: Editing.revision;
@@ -562,7 +641,7 @@ export component MainWindow inherits Window {
                 height: 50px; spacing: 10px;
                 Label { caption: ["行情","交易","持仓","资产","设置"][root.page]; width: pane.width < 860px ? 78px : 100px; font-size: 20px; font-weight: 700; }
                 if root.page <= 1: HorizontalLayout {
-                    width: min(536px, pane.width - (root.rc-active ? (pane.width<860px ? 372px : 494px) : 352px)); spacing: 3px;
+                    width: min(536px, pane.width - (root.rc-active ? (pane.width<860px ? 372px : 494px) : 352px) - (root.page==1 && pane.width>=860px ? 50px : 0px)); spacing: 3px;
                     for src[i] in root.sources: Btn {
                         height: 34px; y: 8px; title: src; active: root.source==i; bare:true;
                         size: pane.width < 870px ? 11px : 13px;
@@ -573,7 +652,8 @@ export component MainWindow inherits Window {
                 if root.page<=1: Btn { width:52px; height:34px; y:8px; title:"链上"; active:true; hit=>{root.action("chain-open","");} }
                 Btn { width:48px; height:34px; y:8px; title:"新闻"; bare:true; hit=>{root.action("news-open","");} }
                 if root.rc-active: Btn { width:84px; height:34px; y:8px; title:"紧急切断"; danger:true; primary:true; hit=>{root.action("rc-cut","");} }
-                if !root.rc-active || pane.width>=860px: Btn { width:56px; height:34px; y:8px; title:"刷新"; hit=>{root.action("refresh","");} }
+                if (!root.rc-active && root.page!=1) || pane.width>=860px: Btn { width:56px; height:34px; y:8px; title:"刷新"; hit=>{root.action("refresh","");} }
+                if root.page==1: TradeMore { y: 6px; hit => { root.trade-tools-open = true; } }
             }
             if !root.desktop: HorizontalLayout {
                 height: 39px; spacing: 8px;
@@ -585,10 +665,13 @@ export component MainWindow inherits Window {
                 }
                 Label { caption: ["行情","交易","持仓","资产","设置"][root.page]; font-size: pane.width < 335px ? 17px : 21px; font-weight: 700; }
                 if root.mode==3 && !root.editing-text: Label {width:49px;caption:"实盘";font-weight:700;color:Colors.minus;horizontal-alignment:center;}
-                if root.page<=1 && !root.editing-text: Btn {width:root.language==2 ? 76px : 54px;y:3px;height:32px;title:"链上";active:true;hit=>{root.action("chain-open","");}}
+                if root.page<=1 && !root.editing-text && (root.page==0 || (!root.rc-active && root.mode!=3) || pane.width>=386px): Btn {
+                    width:root.language==2 ? 76px : 54px;y:3px;height:32px;title:"链上";active:true;hit=>{root.action("chain-open","");}
+                }
                 if root.editing-text: Btn { width: 60px; height: 38px; title: "完成"; primary: true; hit => { Editing.finish(); } }
                 if root.rc-active:Btn {width:74px;height:34px;title:"紧急切断";danger:true;primary:true;hit=>{root.action("rc-cut","");}}
-                if !root.rc-active && !root.editing-text: Btn { width: 42px; y:3px; height: 32px; title: "刷新"; bare: true; hit => { root.action("refresh",""); } }
+                if !root.rc-active && !root.editing-text && (root.page!=1 || pane.width>=330px): Btn { width: 42px; y:3px; height: 32px; title: "刷新"; bare: true; hit => { root.action("refresh",""); } }
+                if root.page==1 && !root.editing-text: TradeMore { hit => { root.trade-tools-open = true; } }
             }
             if !root.desktop: HorizontalLayout {
                 height: 19px; spacing: 6px;
@@ -698,6 +781,11 @@ export component MainWindow inherits Window {
                             height: 38px; spacing: 6px;
                             for title[i] in ["当前持仓","挂单","历史记录"]: Btn { title: title; active: root.tab==i; hit => { root.action("tab",i); } }
                         }
+                        if root.page==0 && root.search=="" && !root.only-stars && !root.editing-text && pane.height>=390px: HomeStrip {
+                            info:root.home-info;
+                            room: pane.height - (root.home-all ? 400px : root.desktop ? 242px : 369px);
+                            open=>{root.bulletins-open=true;}
+                        }
                         if root.page==0 && root.desktop && root.left-col >= 430px && root.source!=4: HorizontalLayout {
                             height: 27px; spacing: 7px; padding-right: 10px;
                             Caption { caption:"交易对"; }
@@ -763,7 +851,7 @@ export component MainWindow inherits Window {
                     x:root.right-x; width:root.right-col; height:parent.height;
                     caption:"选择交易对";horizontal-alignment:center;font-size:15px;
                 }
-                if root.show-chart: ScrollView {
+                if root.show-chart: ticket-scroll := ScrollView {
                     x: root.page==0 ? root.right-x : 0px;
                     width: root.page==0 ? root.right-col : root.left-col - root.book-width - (root.depth-column ? 12px : 0px);
                     y:0px; height: root.desktop ? root.plot-space : parent.height;
@@ -914,6 +1002,14 @@ export component MainWindow inherits Window {
                                 price:root.price;rising:root.rising;stacked:true;
                             }
                         }
+                        if root.page==1 && !root.wide: TradeActivity {
+                            feed: root.trade-feed; filter <=> root.trade-filter; picker <=> root.trade-picker;
+                            action(key,arg) => {
+                                root.action(key,arg);
+                                if key == "activity-spot" && root.sell-spot { ticket-scroll.content-y = 0px; }
+                            }
+                            history => { root.open-trade-history(); }
+                        }
                         if root.desktop && root.page==0: DepthBook {
                             height:176px; levels:root.levels; bids:root.bid-sizes; asks:root.ask-sizes;
                         }
@@ -938,7 +1034,7 @@ export component MainWindow inherits Window {
                     rows:root.rows; tab:root.tab; local:root.mode==0; dock:true;
                     action(key,arg)=>{root.action(key,arg);}
                 }
-                if root.wide && root.page==1: ScrollView {
+                if root.wide && root.page==1: rail-scroll := ScrollView {
                     x: root.right-x; width: root.right-col;
                     VerticalLayout {
                         spacing: 8px;
@@ -969,6 +1065,14 @@ export component MainWindow inherits Window {
                             show-stops <=> root.show-stops;
                             choose-unit=>{root.unit-draft=root.order-unit;root.unit-picker=true;}
                             action(key,arg)=>{root.action(key,arg);}
+                        }
+                        TradeActivity {
+                            feed: root.trade-feed; filter <=> root.trade-filter; picker <=> root.trade-picker;
+                            action(key,arg) => {
+                                root.action(key,arg);
+                                if key == "activity-spot" && root.sell-spot { rail-scroll.content-y = 0px; }
+                            }
+                            history => { root.open-trade-history(); }
                         }
                         if root.desktop && !root.depth-column: DepthBook {
                             height:clamp(root.work-height - 435px,150px,188px); levels:root.levels; bids:root.bid-sizes; asks:root.ask-sizes;
@@ -1304,6 +1408,63 @@ export component MainWindow inherits Window {
                     hit=>{root.action("page",i);}
                 }
             }
+        }
+    }
+    if root.trade-picker != 0 && root.page == 1: Rectangle {
+        background: #0008;
+        TouchArea { clicked => { root.trade-picker = 0; } }
+        TradePicker {
+            picker <=> root.trade-picker; filter <=> root.trade-filter; positions: root.trade-feed.positions;
+            x: root.modal-x; width: root.modal-width; height: min(pane.height, self.preferred-height);
+            y: pane.y + (pane.height - self.height) * (root.desktop ? 0.5 : 1);
+        }
+    }
+    if root.bulletins-open && root.page==0: Rectangle {
+        background:#0008;
+        TouchArea {clicked=>{root.bulletins-open=false;}}
+        Bulletins {
+            info:root.home-info;
+            width:root.desktop ? min(570px,pane.width) : min(480px,root.left-col);
+            height:min(675px,pane.height);
+            x: root.desktop ? pane.x+(pane.width - self.width)/2 : pane.x+(root.left-col - self.width)/2;
+            y: pane.y+(pane.height - self.height)/(root.desktop ? 2 : 1);
+            close=>{root.bulletins-open=false;}
+            refresh=>{root.action("home-refresh","");}
+            visit(key)=>{
+                if key=="update" {
+                    root.bulletins-open=false;
+                    root.action("page","4");
+                    if root.page==4 { root.open-settings(SettingsPage.updates); }
+                } else {root.action("home-notice", key);}
+            }
+        }
+    }
+    if root.trade-tools-open && root.page==1: Rectangle {
+        background: root.desktop ? #0004 : #0008;
+        TouchArea { clicked => { root.trade-tools-open = false; } }
+        if !root.trade-work: TradeTools {
+            desktop: root.desktop; starred: root.star; indicators: root.show-indicators; swap: root.swap;
+            detail <=> root.trade-tool-detail; ticket: root.ticket;
+            symbol: root.symbol; price: root.price; status: root.status;
+            width: root.desktop ? 400px : min(440px, root.right-col);
+            height: min(self.preferred-height, pane.height - (root.desktop ? 54px : 0px));
+            x: root.desktop ? pane.x + pane.width - self.width : pane.x + root.right-x + (root.right-col - self.width) / 2;
+            y: root.desktop ? pane.y + 54px : pane.y + pane.height - self.height;
+            dismiss => { root.trade-tools-open = false; }
+            choose(tool) => { root.choose-trade-tool(tool); }
+            work(title) => { root.trade-tool-detail = title; root.action("tool-open",title); }
+        }
+        if root.trade-work: TradeUtility {
+            width: root.desktop ? 444px : min(460px, root.right-col);
+            height: min(root.trade-tool-detail=="计算器" || root.trade-tool-detail=="合约分析" ? 664px : 610px, pane.height - (root.desktop ? 54px : 0px));
+            x: root.desktop ? pane.x + pane.width - self.width : pane.x + root.right-x + (root.right-col - self.width) / 2;
+            y: root.desktop ? pane.y + 54px : pane.y + pane.height - self.height;
+            title: root.trade-tool-detail; view: root.tool-view; message: root.tool-message;
+            amount <=> root.tool-amount; entry <=> root.tool-entry; exit <=> root.tool-exit; gear <=> root.tool-gear;
+            busy: root.busy; cooldown: root.tool-cooldown;
+            back => { root.back-tool(); }
+            close => {root.trade-tools-open=false;}
+            action(op,arg) => {root.action("tool-"+op,arg);}
         }
     }
     if root.ai-open: Rectangle {
@@ -2127,7 +2288,7 @@ export component MainWindow inherits Window {
                 padding:12px;spacing:6px;
                 HorizontalLayout {
                     height:36px;
-                    Label {caption:root.pad-target=="watch-price" ? "参考单价（USD）" : root.pad-target=="quantity" ? root.ticket-label : root.pad-target=="gear" || root.pad-target=="ai-gear" ? "杠杆" : (root.pad-target=="tp" || root.pad-target=="edit-tp") ? "止盈价" : (root.pad-target=="sl" || root.pad-target=="edit-sl") ? "止损价" : root.pad-target=="limit-price" ? "委托价格" : root.pad-target=="amount" ? (root.margin-edit ? "追加金额" : "平仓数量")+"  "+root.position-unit : "数量";font-weight:700;}
+                    Label {caption:root.pad-target=="tool-entry" ? "开仓价" : root.pad-target=="tool-exit" ? "平仓价" : root.pad-target=="tool-gear" ? "杠杆" : root.pad-target=="tool-amount" ? (root.trade-tool-detail=="预警" ? "触发价格" : root.trade-tool-detail=="资金划转" ? "划转金额" : "标的数量") : root.pad-target=="watch-price" ? "参考单价（USD）" : root.pad-target=="quantity" ? root.ticket-label : root.pad-target=="gear" || root.pad-target=="ai-gear" ? "杠杆" : (root.pad-target=="tp" || root.pad-target=="edit-tp") ? "止盈价" : (root.pad-target=="sl" || root.pad-target=="edit-sl") ? "止损价" : root.pad-target=="limit-price" ? "委托价格" : root.pad-target=="amount" ? (root.margin-edit ? "追加金额" : "平仓数量")+"  "+root.position-unit : "数量";font-weight:700;}
                     Btn {width:70px;bare:true;title:"取消";hit=>{root.pad-key("cancel");}}
                 }
                 Label {height:42px; caption:root.draft=="" ? "—" : root.draft;horizontal-alignment:right;font-size:23px;}
@@ -2156,7 +2317,7 @@ export component MainWindow inherits Window {
                 }
                 for row in [["1","2","3"],["4","5","6"],["7","8","9"],[".","0","delete"]]: HorizontalLayout {
                     spacing:6px;
-                    for key in row: Btn {title:key=="delete" ? "删除" : key=="." && (root.pad-target=="gear" || root.pad-target=="ai-gear" || root.pad-target=="ai-limit" || root.pad-target=="ai-interval") ? "00" : key;size:18px;active:true;hit=>{root.pad-key(key);}}
+                    for key in row: Btn {title:key=="delete" ? "删除" : key=="." && (root.pad-target=="gear" || root.pad-target=="tool-gear" || root.pad-target=="ai-gear" || root.pad-target=="ai-limit" || root.pad-target=="ai-interval") ? "00" : key;size:18px;active:true;hit=>{root.pad-key(key);}}
                 }
                 HorizontalLayout {height:42px;spacing:6px;
                     Btn {title:"清空";hit=>{root.pad-key("clear");}}

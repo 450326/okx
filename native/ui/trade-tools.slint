@@ -1,0 +1,193 @@
+import { ScrollView } from "std-widgets.slint";
+import { Btn, Caption, Colors, Label, Locale } from "controls.slint";
+import { TicketEstimate } from "ticket.slint";
+
+export enum TradeTool { settings, sizing, funds, history, positions, orders, indicators, favorite, analysis, news, chain, equity, refresh }
+
+export component TradeMore inherits Btn {
+    bare: true;
+    width: 40px;
+    height: 38px;
+    accessible-label: Locale.translate("常用功能", Locale.language);
+    for offset in [-8, 0, 8]: Rectangle {
+        x: parent.width / 2 - 2px + offset * 1px;
+        y: parent.height / 2 - 2px;
+        width: 4px; height: 4px; border-radius: 2px;
+        background: Colors.ink;
+    }
+}
+
+component Tool inherits Rectangle {
+    in property <string> title;
+    in property <image> icon;
+    in property <bool> marked;
+    callback hit();
+    accessible-role: button;
+    accessible-label: Locale.translate(root.title, Locale.language);
+    accessible-action-default => { root.hit(); }
+    min-width: 0px;
+    horizontal-stretch: 1;
+    badge := Rectangle {
+        x: (parent.width - self.width) / 2; y: 4px;
+        width: 40px; height: 40px; border-radius: 12px;
+        background: touch.pressed ? Colors.accent.transparentize(0.76)
+            : root.marked || touch.has-hover ? Colors.accent.transparentize(0.89) : Colors.light ? Colors.bg : Colors.line;
+        Image {
+            width: 22px; height: 22px; x: 9px; y: 9px;
+            source: root.icon;
+            colorize: root.marked || touch.has-hover ? Colors.accent : Colors.ink;
+        }
+    }
+    Label {
+        y: badge.y + badge.height + 4px; width: parent.width; height: parent.height - self.y;
+        horizontal-alignment: center; vertical-alignment: top;
+        font-size: parent.width < 76px ? 11px : 12px;
+        wrap: word-wrap; caption: root.title; color: Colors.ink;
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.hit(); } }
+}
+
+component Guide inherits VerticalLayout {
+    in property <string> title;
+    in property <string> detail;
+    spacing: 4px;
+    Label { caption: root.title; font-size: 14px; font-weight: 700; }
+    Caption { caption: root.detail; font-size: 13px; wrap: word-wrap; }
+}
+
+export component TradeTools inherits Rectangle {
+    in property <bool> desktop;
+    in property <bool> starred;
+    in property <bool> indicators;
+    in property <bool> swap;
+    in property <string> symbol;
+    in property <string> price;
+    in property <string> status;
+    in property <TicketEstimate> ticket;
+    in-out property <string> detail;
+    callback choose(TradeTool);
+    callback work(string);
+    callback dismiss();
+    private property <int> section;
+    private property <length> tile-height: root.width < 330px || Locale.language != 0 ? 82px : 76px;
+    private property <length> grip: root.desktop ? 0px : 20px;
+    preferred-height: root.grip + 76px + root.tile-height * 4;
+    border-radius: root.desktop ? 14px : 20px;
+    background: Colors.panel;
+    border-width: root.desktop ? 1px : 0px;
+    border-color: Colors.line;
+    TouchArea {}
+    if !root.desktop: Rectangle {
+        width: 36px; height: 4px; border-radius: 2px;
+        x: (parent.width - self.width) / 2; y: 9px; background: Colors.dim.transparentize(0.5);
+    }
+    if !root.desktop: TouchArea {
+        height: root.grip + 4px;
+        property <length> start;
+        pointer-event(e) => {
+            if e.kind == down { self.start = self.mouse-y; }
+            if e.kind == up && self.mouse-y - self.start > 36px { root.dismiss(); }
+        }
+    }
+    header := HorizontalLayout {
+        y: root.grip + 4px; height: 44px; width: parent.width;
+        padding-left: 8px; padding-right: 6px; spacing: 2px;
+        for name[i] in ["常用功能", "更多工具", "教学中心"]: Btn {
+            width: min(104px, (root.width - 62px) / 3);
+            title: name; size: Locale.language != 0 ? 12px : root.width < 330px ? 14px : 16px;
+            bare: true;
+            Rectangle {
+                x: 12px; y: parent.height - 3px; height: 3px; width: parent.width - 24px;
+                border-radius: 1.5px; background: root.section == i ? Colors.accent : transparent;
+            }
+            hit => { root.section = i; root.detail = ""; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Btn {
+            title: "×"; width: 40px; size: 23px; bare: true;
+            accessible-label: Locale.translate("关闭", Locale.language);
+            hit => { root.dismiss(); }
+        }
+    }
+    rule := Rectangle {
+        x: 14px; y: header.y + header.height; width: parent.width - 28px;
+        height: 1px; background: Colors.line;
+    }
+    if root.section == 0 && root.detail == "": ScrollView {
+        x: 8px; width: root.width - 16px; y: rule.y + 12px; height: root.height - self.y - 8px;
+        horizontal-scrollbar-policy: always-off;
+        content-height: root.tile-height * 4;
+        VerticalLayout {
+            width: root.width - 16px; height: root.tile-height * 4;
+            HorizontalLayout {
+                Tool { title: "交易设置"; icon: @image-url("icons/settings.svg"); hit => { root.choose(TradeTool.settings); } }
+                Tool { title: "计算器"; icon: @image-url("icons/calculator.svg"); hit => { root.work(self.title); } }
+                Tool { title: "资金划转"; icon: @image-url("icons/trade.svg"); hit => { root.work(self.title); } }
+                Tool { title: "交易记录"; icon: @image-url("icons/history.svg"); hit => { root.choose(TradeTool.history); } }
+            }
+            HorizontalLayout {
+                Tool { title: "小额兑换"; icon: @image-url("icons/convert.svg"); hit => { root.work(self.title); } }
+                Tool { title: "一键还债"; icon: @image-url("icons/repay.svg"); hit => { root.work(self.title); } }
+                Tool { title: "合约冷静期"; icon: @image-url("icons/cooldown.svg"); hit => { root.work(self.title); } }
+                Tool { title: "市场信息"; icon: @image-url("icons/info.svg"); hit => { root.detail = self.title; } }
+            }
+            HorizontalLayout {
+                Tool { title: "手续费"; icon: @image-url("icons/percent.svg"); hit => { root.detail = self.title; } }
+                Tool {
+                    title: root.starred ? "移除自选" : "添加自选"; icon: @image-url("icons/favorite.svg"); marked: root.starred;
+                    hit => { root.choose(TradeTool.favorite); }
+                }
+                Tool { title: "精选策略"; icon: @image-url("icons/strategy.svg"); hit => { root.work(self.title); } }
+                Tool { title: "模拟交易"; icon: @image-url("icons/demo.svg"); hit => { root.detail = self.title; } }
+            }
+            HorizontalLayout {
+                Tool { title: "合约分析"; icon: @image-url("icons/markets.svg"); hit => { root.work(self.title); } }
+                Tool { title: "预警"; icon: @image-url("icons/alert.svg"); hit => { root.work(self.title); } }
+                Tool { title: "下单方式"; icon: @image-url("icons/order-size.svg"); hit => { root.choose(TradeTool.sizing); } }
+                Tool { title: "资金汇总"; icon: @image-url("icons/assets.svg"); hit => { root.choose(TradeTool.funds); } }
+            }
+        }
+    }
+    if root.section == 1: VerticalLayout {
+        x: 8px; width: root.width - 16px; y: rule.y + 12px; height: root.tile-height * 2;
+            HorizontalLayout {
+                Tool { title: "当前持仓"; icon: @image-url("icons/positions.svg"); hit => { root.choose(TradeTool.positions); } }
+                Tool { title: "当前委托"; icon: @image-url("icons/orders.svg"); hit => { root.choose(TradeTool.orders); } }
+                Tool { title: "指标设置"; icon: @image-url("icons/candles.svg"); marked: root.indicators; hit => { root.choose(TradeTool.indicators); } }
+                Tool { title: "AI 分析"; icon: @image-url("icons/ai.svg"); hit => { root.choose(TradeTool.analysis); } }
+            }
+            HorizontalLayout {
+                Tool { title: "市场资讯"; icon: @image-url("icons/news.svg"); hit => { root.choose(TradeTool.news); } }
+                Tool { title: "链上交易"; icon: @image-url("icons/chain.svg"); hit => { root.choose(TradeTool.chain); } }
+                Tool { title: "资产估值"; icon: @image-url("icons/equity.svg"); hit => { root.choose(TradeTool.equity); } }
+                Tool { title: "刷新"; icon: @image-url("icons/sync.svg"); hit => { root.choose(TradeTool.refresh); } }
+            }
+    }
+    if root.detail != "": VerticalLayout {
+        x: 18px; width: root.width - 36px; y: rule.y + 14px; height: root.height - self.y - 14px;
+        spacing: 10px;
+        Label { caption: root.detail; font-size: 18px; font-weight: 700; height: 26px; }
+        if root.detail == "市场信息": Guide { title: root.symbol; detail: root.status; }
+        if root.detail == "市场信息": Guide { title: "最新价"; detail: root.price; }
+        if root.detail == "手续费": Guide {
+            title: Locale.translate("预估手续费", Locale.language) + " (USDT)";
+            detail: root.ticket.error != "" ? root.ticket.error : root.ticket.buy.fee == "" ? "输入数量或金额后查看预估手续费。"
+                : root.swap ? "开多 · " + root.ticket.buy.fee + "    开空 · " + (root.ticket.short.fee == "" ? "—" : root.ticket.short.fee)
+                : root.ticket.buy.fee;
+        }
+        if root.detail == "模拟交易": Guide { title: "交易账户"; detail: "在交易账户中选择模拟盘。打开此页不会切换账户。"; }
+        if root.detail == "模拟交易": Btn { title: "交易账户"; height: 42px; active: true; hit => { root.choose(TradeTool.settings); } }
+        Rectangle { vertical-stretch: 1; }
+        Btn { title: "返回"; height: 42px; hit => { root.detail = ""; } }
+    }
+    if root.section == 2: ScrollView {
+        x: 18px; width: root.width - 36px; y: rule.y + 14px; height: root.height - self.y - 12px;
+        horizontal-scrollbar-policy: always-off; content-height: lessons.height;
+        lessons := VerticalLayout {
+            width: root.width - 44px; height: self.preferred-height; spacing: 16px;
+            Guide { title: "下单方式"; detail: "点数量框右侧的单位切换下单方式，提交前核对预计占用和可用余额。"; }
+            if root.swap: Guide { title: "按成本下单 (USDT)"; detail: "成本含预估手续费。调整杠杆时，预算不变，可开数量随之变化。"; }
+            Guide { title: "交易记录"; detail: "当前委托显示未成交的挂单。打开交易记录，点选一笔记录查看明细。"; }
+        }
+    }
+}
