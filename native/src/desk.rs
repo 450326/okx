@@ -4,6 +4,7 @@ mod chain;
 mod funds;
 mod history;
 mod personal;
+mod positions;
 mod remote_control;
 mod ticket;
 mod updater;
@@ -94,12 +95,13 @@ enum Prompt {
     EnableHigh,
     Risk(ticket::Ready),
     Entry(ticket::Ready),
-    Trade(Operation),
+    Position(positions::Draft),
+    Cancel { id: String, account: String },
     Restore(std::path::PathBuf),
     Reset,
     ResetServer,
     Logout,
-    EditStops(String),
+    EditStops(positions::Draft),
 }
 #[derive(Clone)]
 struct NewsCache {
@@ -160,6 +162,7 @@ pub struct Desk {
     panel_epoch: u64,
     hide_at: Option<Instant>,
     confirm_at: Instant,
+    confirm_after: Instant,
     account_at: Option<Instant>,
     fx: Option<(D, i64)>,
     fx_due: Instant,
@@ -260,6 +263,7 @@ impl Desk {
             panel_epoch: 0,
             hide_at: None,
             confirm_at: time,
+            confirm_after: time,
             account_at: None,
             fx,
             fx_due: time,
@@ -732,6 +736,7 @@ impl Desk {
         Ok(())
     }
     pub fn pump(&mut self, ui: &MainWindow) -> Result<()> {
+        self.refresh_confirmation(ui);
         self.chain.pump(ui, &self.store);
         self.addresses.pump(ui, &self.store);
         if std::mem::take(&mut self.chain.settled) {
@@ -825,14 +830,7 @@ impl Desk {
             dirty = true;
         }
         if !self.busy && self.session.as_ref().is_some_and(Session::expired) {
-            self.prompt = None;
-            ui.set_dialog("".into());
-            ui.set_risk(false);
-            ui.set_final_risk(false);
-            ui.set_can_add(false);
-            ui.set_can_edit_stops(false);
-            ui.set_editing_stops(false);
-            ui.set_need_amount(false);
+            self.dismiss_prompt(ui);
             self.disconnect(ui);
             ui.set_history_details("".into());
             ui.set_page(4);
@@ -1400,47 +1398,27 @@ impl Desk {
                 "请刷新现货交易规则"
             );
         }
-        let title = if close {
-            "市价平仓"
-        } else {
-            "撤销委托"
-        };
+        if close {
+            return self.open_position(ui, item.clone(), a.stops.contains_key(key));
+        }
+        let account = self.identity()?;
         ui.set_details(
             format!(
-                "{} · {}\n{}    {}\n{}",
+                "{} · {}\n{}    {}\n此操作无法撤回",
                 ui.get_scope(),
                 item.title,
                 item.caption,
                 item.detail,
-                if close {
-                    "市价操作以实际成交结果为准"
-                } else {
-                    "此操作无法撤回"
-                }
             )
             .into(),
         );
-        ui.set_dialog(title.into());
-        ui.set_can_edit_stops(close && ui.get_mode() < 2 && a.stops.contains_key(key));
-        ui.set_need_amount(close);
-        ui.set_amount("".into());
-        ui.set_can_add(
-            close
-                && ui.get_mode() < 2
-                && (ui.get_mode() == 1
-                    || self.book.positions.iter().any(|p| {
-                        p.order.id.to_string() == key
-                            && !p.order.cross
-                            && p.order.kind == Kind::Swap
-                    })),
-        );
-        let op = if close {
-            Operation::Close(key.into(), None)
-        } else {
-            Operation::Cancel(key.into())
-        };
-        self.confirm_at = Instant::now();
-        self.prompt = Some(Prompt::Trade(op));
+        ui.set_dialog("撤销委托".into());
+        ui.set_confirm_label("确认撤单".into());
+        self.prompt = Some(Prompt::Cancel {
+            id: key.into(),
+            account,
+        });
+        self.start_confirmation(ui, 30, true);
         Ok(())
     }
     fn execute(&mut self, ui: &MainWindow, op: Operation) -> Result<()> {
@@ -1584,7 +1562,32 @@ impl Desk {
         Ok(())
     }
 
+    pub fn suspend_ui(&mut self, ui: &MainWindow) {
+        ui.invoke_clear_private_fields();
+        if self.prompt.is_some() {
+            self.dismiss_prompt(ui);
+        }
+        self.hide_at = None;
+        // Discard a late TOTP setup reply if the user left the security screen.
+        if ui.get_panel() == 4 {
+            self.panel_epoch = self.panel_epoch.wrapping_add(1);
+        }
+        ui.set_setup_secret("".into());
+        if ui.get_login_mode() != 1 {
+            ui.set_login("".into());
+        }
+        if ui.get_wallet_flow() > 0 {
+            self.addresses.lock_wallet(ui);
+        }
+        if ui.get_wallet_page() > 1 {
+            self.chain.wallet_action(ui, "back");
+        }
+    }
     pub fn action(&mut self, ui: &MainWindow, action: &str, arg: &str) -> Result<()> {
+        if action == "suspend" {
+            self.suspend_ui(ui);
+            return Ok(());
+        }
         if !ui.get_history_details().is_empty() && action != "rc-cut" {
             if action == "dismiss" {
                 ui.set_history_details("".into());
@@ -1616,6 +1619,21 @@ impl Desk {
         {
             return Ok(());
         }
+        if self.prompt.is_some()
+            && !matches!(
+                action,
+                "dismiss"
+                    | "confirm"
+                    | "edit-stops"
+                    | "position-margin"
+                    | "position-close"
+                    | "position-all"
+                    | "position-revise"
+                    | "rc-cut"
+            )
+        {
+            bail!("请先完成或取消确认")
+        }
         if action == "personal" {
             return self.personal_action(ui, arg);
         }
@@ -1645,9 +1663,19 @@ impl Desk {
         if ui.get_rc_open() {
             bail!("请先返回主界面")
         }
-        if self.prompt.is_some() && !matches!(action, "dismiss" | "confirm" | "add" | "edit-stops")
-        {
-            bail!("请先完成或取消确认")
+        if matches!(action, "confirm" | "edit-stops") || action.starts_with("position-") {
+            ensure!(self.refresh_confirmation(ui), "确认超时，请重新核对订单");
+            ensure!(!self.busy, "正在同步账户，请稍候");
+            ensure!(ui.get_pad_target().is_empty(), "请先完成输入");
+            if action == "confirm" {
+                ensure!(Instant::now() >= self.confirm_after, "请先核对操作");
+            }
+            if action.starts_with("position-")
+                || (action == "confirm"
+                    && matches!(&self.prompt, Some(Prompt::Position(draft)) if draft.editing()))
+            {
+                return self.position_action(ui, action);
+            }
         }
         if let Some(op) = action.strip_prefix("watch-") {
             ensure!(
@@ -1750,9 +1778,7 @@ impl Desk {
                     | "resend"
                     | "server-reset"
                     | "local"
-                    | "confirm"
                     | "order"
-                    | "add"
                     | "login-mode"
                     | "restore"
                     | "reset"
@@ -1852,21 +1878,13 @@ impl Desk {
                         "仅限模拟盘。100 / 500 / 1000 / 2000× 下可能瞬间损失全部保证金。".into(),
                     );
                     self.prompt = Some(Prompt::EnableHigh);
+                    self.guard_confirmation(ui);
                 }
             }
             "dismiss" => {
-                ui.set_ai_verifying(false);
-                ui.set_ai_pass("".into());
+                self.dismiss_prompt(ui);
                 ui.set_show_archives(false);
                 ui.set_news_open(false);
-                self.prompt = None;
-                ui.set_dialog("".into());
-                ui.set_risk(false);
-                ui.set_final_risk(false);
-                ui.set_need_amount(false);
-                ui.set_can_add(false);
-                ui.set_can_edit_stops(false);
-                ui.set_editing_stops(false);
                 ui.set_flash("".into());
             }
             "page" => {
@@ -2053,10 +2071,12 @@ impl Desk {
                 ui.set_dialog("恢复本地模拟账本".into());
                 ui.set_details(format!("余额 {} USDT · 持仓 {} · 挂单 {}\n恢复前会备份当前账本。仅替换模拟盘，持仓及挂单收到新行情后将重新撮合。", fmt(b.balance, 6), b.positions.len(), b.pending.len()).into());
                 self.prompt = Some(Prompt::Restore(file));
+                self.guard_confirmation(ui);
             }
             "reset" => {
                 ensure!(self.session.is_none(), "请先回到本地模拟");
                 self.prompt = Some(Prompt::Reset);
+                self.guard_confirmation(ui);
                 ui.set_dialog("重置本地模拟盘".into());
                 ui.set_details(
                     "将先保存快照，然后清除当前模拟仓位、委托和流水，恢复 10,000 USDT。".into(),
@@ -2112,6 +2132,7 @@ impl Desk {
                 ui.set_dialog("重置服务器模拟盘".into());
                 ui.set_details("清除服务器模拟仓位、挂单和流水。此操作无法撤销。".into());
                 self.prompt = Some(Prompt::ResetServer);
+                self.guard_confirmation(ui);
             }
             "connect" | "guest" | "submit-form" | "test-host" => {
                 ensure!(self.session.is_none(), "请先退出当前会话");
@@ -2160,10 +2181,15 @@ impl Desk {
                 });
             }
             "edit-stops" => {
-                let Some(Prompt::Trade(Operation::Close(id, _))) = &self.prompt else {
+                let Some(Prompt::Position(draft)) = &self.prompt else {
                     bail!("持仓已关闭")
                 };
-                ensure!(ui.get_mode() < 2 && ui.get_can_edit_stops(), "仅支持合约");
+                ensure!(
+                    ui.get_mode() < 2 && ui.get_can_edit_stops() && ui.get_need_amount(),
+                    "仅支持合约"
+                );
+                draft.validate(self, ui)?;
+                let id = draft.id();
                 let local;
                 let a = if self.session.is_some() {
                     &self.account
@@ -2175,7 +2201,7 @@ impl Desk {
                 let item = a
                     .positions
                     .iter()
-                    .find(|v| v.id == *id)
+                    .find(|v| v.id == id)
                     .context("持仓已关闭")?;
                 let display = |v: Option<D>| {
                     v.map(|d| d.normalize().to_string())
@@ -2188,6 +2214,9 @@ impl Desk {
                 ui.set_can_add(false);
                 ui.set_can_edit_stops(false);
                 ui.set_editing_stops(true);
+                ui.set_amount("".into());
+                ui.set_position_error("".into());
+                ui.set_confirm_label("保存修改".into());
                 ui.set_dialog("修改止盈止损".into());
                 ui.set_details(
                     format!(
@@ -2196,33 +2225,17 @@ impl Desk {
                     )
                     .into(),
                 );
-                self.prompt = Some(Prompt::EditStops(id.clone()));
-                self.confirm_at = Instant::now();
+                self.prompt = Some(Prompt::EditStops(draft.clone()));
+                self.start_confirmation(ui, 120, false);
             }
-            "confirm" | "add" => {
+            "confirm" => {
                 let prompt = self.prompt.take().context("请重新确认操作")?;
-                ui.set_dialog("".into());
-                ui.set_risk(false);
-                ui.set_final_risk(false);
-                ui.set_need_amount(false);
-                ui.set_can_add(false);
-                ui.set_can_edit_stops(false);
-                ui.set_editing_stops(false);
+                self.clear_dialog(ui);
                 match prompt {
-                    Prompt::InstallUpdate => {
-                        ensure!(action == "confirm", "请确认更新");
-                        self.install_update(ui)?;
-                    }
-                    Prompt::Ai(g, step) => {
-                        ensure!(action == "confirm", "无效授权");
-                        self.ai_confirm(ui, g, step)?;
-                    }
-                    Prompt::AiDelete(i) => {
-                        ensure!(action == "confirm", "无效操作");
-                        self.ai_delete(ui, i)?;
-                    }
+                    Prompt::InstallUpdate => self.install_update(ui)?,
+                    Prompt::Ai(g, step) => self.ai_confirm(ui, g, step)?,
+                    Prompt::AiDelete(i) => self.ai_delete(ui, i)?,
                     Prompt::Logout => {
-                        ensure!(action == "confirm", "未知操作");
                         let session = self.session.take().context("请重新登录")?;
                         self.disconnect(ui);
                         self.note(ui, "本地模拟盘已启用");
@@ -2232,36 +2245,26 @@ impl Desk {
                             let _ = sender.send(Update::Logout(session.logout()));
                         });
                     }
-                    Prompt::EditStops(id) => {
-                        ensure!(
-                            action == "confirm"
-                                && ui.get_mode() < 2
-                                && self.confirm_at.elapsed().as_secs() < 120,
-                            "确认超时，请重新核对订单"
-                        );
+                    Prompt::EditStops(draft) => {
+                        draft.validate(self, ui)?;
+                        ensure!(ui.get_mode() < 2, "仅支持合约");
                         self.execute(
                             ui,
                             Operation::Stops(
-                                id,
+                                draft.id().into(),
                                 optional(ui.get_edit_tp())?,
                                 optional(ui.get_edit_sl())?,
                             ),
                         )?;
                     }
                     Prompt::EnableHigh => {
-                        ensure!(
-                            ui.get_mode() < 2 && action == "confirm",
-                            "直连不支持高倍模拟"
-                        );
+                        ensure!(ui.get_mode() < 2, "直连不支持高倍模拟");
                         ui.set_high_leverage(true);
                         ui.set_gear("100".into());
                     }
                     Prompt::Risk(order) => {
                         ensure!(
-                            action == "confirm"
-                                && ui.get_mode() < 2
-                                && ui.get_high_leverage()
-                                && self.confirm_at.elapsed().as_secs() < 30,
+                            ui.get_mode() < 2 && ui.get_high_leverage(),
                             "确认超时，请重新核对订单"
                         );
                         ui.set_risk(true);
@@ -2271,6 +2274,8 @@ impl Desk {
                             format!("{}\n再次确认将提交模拟委托。", ui.get_details()).into(),
                         );
                         self.prompt = Some(Prompt::Entry(order));
+                        self.guard_confirmation(ui);
+                        self.refresh_confirmation(ui);
                     }
                     Prompt::Restore(file) => {
                         ensure!(self.session.is_none(), "请先回到本地模拟");
@@ -2288,25 +2293,15 @@ impl Desk {
                         self.persist(Book::default())?;
                         self.note(ui, "已重置本地模拟账户");
                     }
-                    Prompt::Entry(ready) => {
-                        ensure!(action == "confirm", "请确认委托");
-                        self.submit_entry(ui, ready)?;
-                    }
-                    Prompt::Trade(op) => {
+                    Prompt::Entry(ready) => self.submit_entry(ui, ready)?,
+                    Prompt::Position(draft) => self.submit_position(ui, draft)?,
+                    Prompt::Cancel { id, account } => {
                         ensure!(
-                            self.confirm_at.elapsed().as_secs() < 30,
-                            "确认超时，请重新核对订单"
+                            self.identity()? == account
+                                && ui.get_mode() == self.session.as_ref().map_or(0, |s| s.mode),
+                            "账户或持仓已变化，请重新核对"
                         );
-                        let final_op = match op {
-                            Operation::Close(id, _) if action == "add" => {
-                                Operation::Margin(id, number(&ui.get_amount())?)
-                            }
-                            Operation::Close(id, _) => {
-                                Operation::Close(id, optional(ui.get_amount())?)
-                            }
-                            other => other,
-                        };
-                        self.execute(ui, final_op)?;
+                        self.execute(ui, Operation::Cancel(id))?;
                     }
                 }
             }
@@ -2737,7 +2732,16 @@ mod ui_tests {
         ticket::exercise(&mut desk, &ui, &snap, &tap);
         ui.set_quantity("1".into());
         desk.action(&ui, "language", "0").unwrap();
-        let mut act = |op: &str| desk.action(&ui, op, "long").unwrap();
+        let mut act = |op: &str| {
+            if op == "confirm" {
+                assert!(ui.get_guarded());
+                desk.confirm_after = Instant::now() + Duration::from_millis(800);
+                assert!(desk.action(&ui, op, "long").is_err());
+                assert!(desk.prompt.is_some());
+                desk.confirm_after = Instant::now();
+            }
+            desk.action(&ui, op, "long").unwrap()
+        };
         act("leverage");
         act("dismiss");
         assert!(!ui.get_high_leverage());
@@ -2845,6 +2849,20 @@ mod ui_tests {
         )
         .unwrap();
         assert!(ui.get_code().is_empty() && ui.get_setup_secret().is_empty());
+        ui.set_panel(4);
+        let setup_epoch = desk.panel_epoch;
+        ui.set_setup_secret("hidden".into());
+        desk.suspend_ui(&ui);
+        desk.process(
+            &ui,
+            Update::Center(
+                setup_epoch,
+                Ok(Reply::Setup(zeroize::Zeroizing::new("late".to_owned()))),
+            ),
+        )
+        .unwrap();
+        assert!(ui.get_setup_secret().is_empty());
+        ui.set_panel(0);
         assert!(desk.action(&ui, "inbox", "").is_err());
         assert!(desk.action(&ui, "server-reset", "").is_err());
         assistant::exercise(&mut desk, &ui, &snap);
@@ -3040,6 +3058,25 @@ mod ui_tests {
         assert_eq!(ui.get_rows().row_count(), symbols.len());
         assert!(ui.get_show_chart());
         snap("desktop-markets");
+        platform::update_timers_and_animations();
+        assert!(
+            ui.get_can_switch_page(),
+            "desktop shortcuts should be available outside a dialog"
+        );
+        let shortcut = |digit: &str| {
+            let control: SharedString = platform::Key::Control.into();
+            for text in [control.clone(), digit.into()] {
+                ui.window()
+                    .dispatch_event(platform::WindowEvent::KeyPressed { text });
+            }
+            for text in [digit.into(), control] {
+                ui.window()
+                    .dispatch_event(platform::WindowEvent::KeyReleased { text });
+            }
+        };
+        shortcut("5");
+        assert_eq!(chosen.borrow().0, "page");
+        assert_eq!(chosen.borrow().1, "4");
         tap(56., 136.);
         assert_eq!(chosen.borrow().0, "page");
         assert_eq!(chosen.borrow().1, "1");
@@ -3067,6 +3104,8 @@ mod ui_tests {
         assert!(ui.get_can_edit_stops());
         assert_eq!(desk.book.positions.len(), 1);
         snap("desktop-confirm");
+        shortcut("5");
+        assert_eq!(chosen.borrow().0, "select", "a dialog owns navigation");
         desk.action(ui, "dismiss", "").unwrap();
         desk.action(ui, "tab", "1").unwrap();
         assert_eq!(ui.get_rows().row_count(), desk.book.pending.len());

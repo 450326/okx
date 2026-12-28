@@ -32,6 +32,7 @@ struct Quote {
 }
 
 pub(super) struct Ready {
+    account: String,
     order: Order,
     sale: Option<u64>,
     mode: i32,
@@ -649,7 +650,8 @@ impl Desk {
         }
         if o.kind == Kind::Swap {
             text.push_str(&format!(
-                "\n{}× · 保证金 {} USDT",
+                "\n{} · {}× · 保证金 {} USDT",
+                if o.cross { "全仓" } else { "逐仓" },
                 o.leverage,
                 exact(q.margin)
             ));
@@ -691,15 +693,16 @@ impl Desk {
                     "\nOKX 全额现货 · USDT 结算，不使用杠杆。"
                 },
             );
-            if t.mode == 3 {
-                text.push_str("\n实盘委托将提交至 OKX，成交后无法撤回。");
-            }
+        }
+        if t.mode == 3 {
+            text.push_str("\n实盘委托将提交至 OKX，成交后无法撤回。");
         }
         if t.mode != 0 {
             text.push_str("\n按 0.05% 估算，实际以成交为准。");
         }
         let high = o.high_leverage;
         let ready = Ready {
+            account: self.identity()?,
             submitted_qty: t.quantity(o.qty)?,
             order: o,
             sale: t.sale,
@@ -707,7 +710,7 @@ impl Desk {
             unit: t.unit,
             input,
         };
-        self.confirm_at = Instant::now();
+        self.start_confirmation(ui, 30, high || t.mode == 3);
         if high {
             text.push_str("\n高倍模拟，价格轻微波动即可强平。");
             ui.set_risk(true);
@@ -729,7 +732,8 @@ impl Desk {
         let t = self.ticket(ui, false)?;
         let mut o = ready.order;
         ensure!(
-            t.mode == ready.mode
+            self.identity()? == ready.account
+                && t.mode == ready.mode
                 && t.unit == ready.unit
                 && t.sale == ready.sale
                 && t.order.market == o.market
@@ -877,6 +881,7 @@ pub(super) fn exercise(
     assert!(d.book.positions.is_empty());
     d.book.balance = D::from(100);
     d.action(ui, "order-unit", "1").unwrap();
+    ui.set_cross(false);
     ui.set_quantity("10".into());
     d.action(ui, "order", "long").unwrap();
     d.action(ui, "confirm", "").unwrap();
@@ -886,6 +891,7 @@ pub(super) fn exercise(
     assert!(ui.get_need_amount() && ui.get_dialog() == "市价平仓");
     d.action(ui, "dismiss", "").unwrap();
     assert_eq!(d.book.positions[0].order.qty, D::new(1, 1));
+    super::positions::exercise(d, ui, snap);
     d.book.positions.clear();
     d.book.balance = D::from(100);
     let mut spot = d.tick().unwrap().clone();

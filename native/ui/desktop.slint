@@ -5,12 +5,13 @@ component NavItem inherits Rectangle {
     in property <image> icon;
     in property <string> title;
     in property <bool> active;
+    in property <bool> notice;
     callback hit();
     height: 42px;
     border-radius: 8px;
     background: root.active ? Colors.accent.transparentize(0.88) : nav-touch.has-hover ? Colors.line : transparent;
     accessible-role: button;
-    accessible-label: Locale.translate(root.title, Locale.language);
+    accessible-label: Locale.translate(root.title, Locale.language) + (root.notice ? " · " + Locale.translate("有更新", Locale.language) : "");
     accessible-action-default => { Editing.finish(); root.hit(); }
     HorizontalLayout {
         padding-left: root.width > 100px ? 13px : 5px; spacing: 10px;
@@ -25,6 +26,7 @@ component NavItem inherits Rectangle {
             horizontal-alignment: root.width > 100px ? left : center;
         }
     }
+    if root.notice: Rectangle {x:parent.width - 12px;y:6px;width:7px;height:7px;border-radius:4px;background:Colors.minus;}
     nav-touch := TouchArea { mouse-cursor:pointer; clicked => { Editing.finish(); root.hit(); } }
 }
 
@@ -57,7 +59,10 @@ export component DesktopNav inherits Rectangle {
         NavItem { title: "AI 分析"; icon: @image-url("icons/ai.svg"); hit => { root.action("ai-open","0"); } }
         NavItem { title: "远程控制"; icon: @image-url("icons/remote.svg"); active: root.online; hit => { root.action("rc-open",""); } }
         Rectangle { vertical-stretch: 1; }
-        NavItem { title: root.has-update ? "有更新" : "设置"; icon: @image-url("icons/settings.svg"); active: root.page == 4 || root.has-update; hit => { root.action("page","4"); } }
+        if root.height>=620px && root.width>=125px: Caption {
+            height:22px;caption:"Ctrl + 1 – 5";literal:true;horizontal-alignment:center;
+        }
+        NavItem { title: "设置"; icon: @image-url("icons/settings.svg"); active: root.page == 4; notice:root.has-update; hit => { root.action("page","4"); } }
     }
 }
 

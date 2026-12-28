@@ -805,3 +805,8 @@ iPhone Duo 全屏包验证完成
 - 优化 native/ios/smoke.sh，在启动模拟器前只编译一次可见性检查程序，Pro Max 与 Duo 共用。由 simctl bootstatus 确认开机后直接执行安装，省去额外枚举全部模拟器的等待。
 2026.12.28
 - PR #25 本地验证通过。3 项 Duo 离线测试、两组历史七帧回放和模拟采集通过，内屏配错外屏图片会拒绝。2 个 Bash 脚本语法、工作流解析和上传条件、版本校验与 4 项版本测试均通过。Windows 无 Xcode，真实切屏结果由新一轮 macOS CI 验证。
+2026.12.28
+- 四端持仓管理。native/src/desk/positions.rs、desk.rs、desk/ticket.rs 与 session.rs 分开校验平仓数量和追加逐仓保证金的 USDT 金额，留空不提交。全平仅填充当前仓位，核对页显示操作后的剩余数量或可用额。提交使用核对值，再检查账户、仓位和权限。超时或重复点击会拦截，2000 倍模拟委托保留两次风险确认。
+- 四端界面。native/ui/app.slint、controls.slint、desktop.slint、personal.slint、messages.tsv 和 native/src/input.rs 更新安全区弹窗、倒计时、键盘超额提示、返回修改、密码显隐与无障碍标签。手机底栏增加图标，设置保留原名并显示更新圆点。桌面 Ctrl + 1 至 5 切页，输入及弹窗中禁用。README.md 补充未发布操作说明。
+- 敏感信息。native/src/lib.rs、desk.rs、remote/scanner.rs、android/OKXActivity.java 和 Slint 处理手机暂停与桌面最小化，清除敏感输入、关闭钱包备份、拒收迟到的两步验证密钥，取消未提交的手动确认。Android 扩展敏感界面截屏保护。已发出的交易不撤回。
+- 本地验证。Windows 构建、隔离目录启动与建库、cargo fmt --check 通过。Rust 库及核心测试 93 项通过、9 项忽略，包含高倍两次确认、空值、过量、仓位变更、重复提交、返回修改、桌面快捷键和切后台。版本检查与 4 项版本测试、3 项 Duo 离线测试、四语言字体覆盖、Android API 36 Java 编译与 JNI 方法名核对通过。检查小屏、横屏、Duo 和桌面渲染。未进行实盘交易、其他三端整包构建或真机验证，未改版本号或更新源。

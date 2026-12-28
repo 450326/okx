@@ -38,29 +38,61 @@ export component Label inherits Text {
     vertical-alignment: center;
 }
 export component Caption inherits Label { color: Colors.dim; font-size: 11px; }
+
+export component TabItem inherits Rectangle {
+    in property <string> title;
+    in property <image> icon;
+    in property <bool> active;
+    in property <bool> notice;
+    callback hit();
+    min-width: 1px;
+    accessible-role: button;
+    accessible-label: Locale.translate(root.title, Locale.language) + (root.notice ? " · " + Locale.translate("有更新", Locale.language) : "");
+    accessible-action-default => { Editing.finish(); root.hit(); }
+    border-radius:10px;
+    background: touch.pressed ? Colors.line : root.active ? Colors.accent.transparentize(0.9) : transparent;
+    property <color> ink: root.active ? Colors.accent : Colors.dim;
+    Image {x:(parent.width - self.width)/2;y:4px;width:20px;height:20px;source:root.icon;colorize:root.ink;}
+    Label {y:26px;height:17px; width:parent.width;caption:root.title;color:root.ink;
+        font-size:Locale.language==1 && root.width<65px ? 10px : 12px;
+        font-weight:root.active ? 700 : 500;horizontal-alignment:center;}
+    if root.notice: Rectangle {width:7px;height:7px;x:parent.width/2 + 10px;y:3px;border-radius:4px;background:Colors.minus;}
+    touch := TouchArea {mouse-cursor:pointer;clicked=>{Editing.finish();root.hit();}}
+}
+
 export component Btn inherits Rectangle {
     in property <string> title;
     in property <bool> active;
     in property <bool> primary;
     in property <bool> danger;
     in property <bool> blocked;
-    opacity: root.blocked ? 0.48 : 1;
+    opacity: root.blocked && !root.primary ? 0.64 : 1;
     in property <bool> bare;
     in property <length> size: 13px;
     callback hit();
+    accessible-role: button;
+    accessible-label: Locale.translate(root.title, Locale.language);
+    accessible-enabled: !root.blocked;
+    accessible-action-default => { root.activate(); }
+    function activate() {
+        if !root.blocked { Editing.finish(); root.hit(); }
+    }
     min-width: 16px;
     preferred-height: 38px;
     border-radius: 8px;
-    background: box.pressed ? Colors.line : box.has-hover && !root.blocked && !primary && !active ? Colors.line : primary ? (danger ? Colors.minus : Colors.accent) : active ? Colors.line : bare ? transparent : Colors.card;
+    property <color> brand: root.danger ? Colors.minus : Colors.accent;
+    background: root.primary && root.blocked ? Colors.line
+        : root.primary ? (box.pressed ? root.brand.darker(15%) : box.has-hover ? root.brand.brighter(6%) : root.brand)
+        : box.pressed || box.has-hover || root.active ? Colors.line : root.bare ? transparent : Colors.card;
     Label {
         x: 2px; width: parent.width - 4px;
         caption: root.title;
         font-size: root.size;
         font-weight: root.active || root.primary ? 700 : 500;
-        color: root.primary ? (Colors.light ? white : #0c1415) : root.danger ? Colors.minus : root.active ? Colors.accent : root.bare ? Colors.dim : Colors.ink;
+        color: root.blocked ? Colors.dim : root.primary ? (Colors.light ? white : #0c1415) : root.danger ? Colors.minus : root.active ? Colors.accent : root.bare ? Colors.dim : Colors.ink;
         horizontal-alignment: center;
     }
-    box := TouchArea { mouse-cursor: pointer; clicked => { if (!root.blocked) { Editing.finish(); root.hit(); } } }
+    box := TouchArea { enabled: !root.blocked; mouse-cursor: pointer; clicked => { root.activate(); } }
 }
 export component Field inherits Rectangle {
     in-out property <string> value <=> edit.text;
@@ -89,6 +121,7 @@ export component Field inherits Rectangle {
         TouchArea { mouse-cursor:text; clicked=>{edit.focus();} }
     }
     edit := TextInput {
+        accessible-label: Locale.translate(root.hint, Locale.language);
         x: 11px; y: root.show-hint ? 14px : 0px;
         width: max(1px,parent.width - (root.done ? 82px : 22px) - (root.eye ? 40px : 0px));
         height: parent.height - self.y;

@@ -948,3 +948,25 @@ Solana 兑换钱包	Solana swaps	Solana 交換用	Solana 교환
 确认后将公开地址添加到本机地址簿，并发送给相应网络查询余额。移除地址不会删除钱包。	Confirm to save this public address locally and send it to the network provider for balance checks. Removing an address keeps the wallet.	確認すると公開アドレスを端末に保存し、残高照会先に送信します。アドレスを削除してもウォレットは残ります。	확인하면 공개 주소를 기기에 저장하고 잔액 조회 서비스에 보냅니다. 주소를 제거해도 지갑은 유지됩니다.
 添加并查看收款码	Add & show QR code	追加して受取QRを表示	추가하고 QR 보기
 备份网络不匹配，请切换主网或测试网	Wrong network. Switch between mainnet and testnet.	バックアップと異なります。メインネットとテストネットを切り替えてください。	백업의 네트워크가 다릅니다. 메인넷 또는 테스트넷으로 전환하세요.
+追加逐仓保证金	Add margin	分離証拠金を追加	격리 증거금 추가
+平仓数量	Close size	決済数量	청산 수량
+可平数量	Available to close	決済可能数量	청산 가능 수량
+平仓后剩余	Remaining size	決済後の数量	청산 후 수량
+追加金额	Amount to add	追加額	추가 금액
+追加后可用	Available after	追加後の残高	추가 후 잔액
+改为平仓	Close position	決済に戻る	청산으로 전환
+核对平仓	Review close	決済の確認	청산 검토
+核对追加	Review margin	追加額の確認	증거금 검토
+确认追加	Add margin	追加を確定	추가 확인
+确认全平	Close in full	全決済を確定	전체 청산 확인
+确认平仓	Close position	決済を確定	청산 확인
+确认撤单	Cancel order	注文を取り消す	주문 취소 확인
+保存修改	Save changes	変更を保存	변경 저장
+超出可平数量	Exceeds the available position	決済可能数量を超えています	청산 가능한 수량을 초과합니다
+账户或持仓已变化，请重新核对	Account or position changed. Review again.	口座またはポジションが変わりました。再確認してください。	계좌 또는 포지션이 변경되었습니다. 다시 확인하세요.
+请先核对操作	Review the action first	操作を確認してください	작업을 먼저 확인하세요
+请重新核对账户权限	Check account permissions	口座の権限を再確認してください	계좌 권한을 다시 확인하세요
+请输入追加金额	Enter an amount to add	追加額を入力してください	추가 금액을 입력하세요
+请先完成输入	Finish editing first	先に入力を完了してください	먼저 입력을 완료하세요
+实盘委托将提交至 OKX，成交后无法撤回。	This sends a live order to OKX. Fills cannot be reversed.	OKXに本番注文を送信します。約定後は取り消せません。	OKX에 실거래 주문을 전송합니다. 체결 후에는 취소할 수 없습니다.
+返回修改	Edit	修正	수정

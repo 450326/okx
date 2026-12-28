@@ -54,17 +54,14 @@ public final class OKXActivity extends NativeActivity {
     private FrameLayout overlay;
     private Dialog scannerWindow;
     private final AtomicBoolean back = new AtomicBoolean();
-    private final AtomicBoolean pausedWallet = new AtomicBoolean();
-    private volatile boolean walletVisible;
+    private final AtomicBoolean suspended = new AtomicBoolean();
     public void protectWallet() {
-        walletVisible = true;
         runOnUiThread(() -> getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE));
     }
     public void unprotectWallet() {
-        walletVisible = false;
         runOnUiThread(() -> getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE));
     }
-    public boolean takeWalletPause() { return pausedWallet.getAndSet(false); }
+    public boolean takeSuspend() { return suspended.getAndSet(false); }
     private boolean requested;
     private boolean asking;
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -295,7 +292,10 @@ public final class OKXActivity extends NativeActivity {
     }
     @Override protected void onPause() {
         if (requested && !asking) stop(1);
-        if (walletVisible) pausedWallet.set(true);
+        // The Rust event loop may sleep until resume. Consume this before
+        // processing any queued wallet replies or confirmation actions.
+        back.set(false);
+        suspended.set(true);
         super.onPause();
     }
     @Override protected void onDestroy() {

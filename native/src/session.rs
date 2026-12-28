@@ -114,6 +114,7 @@ pub struct Account {
     pub(crate) spot_loaded: bool,
     pub(crate) history_time: std::collections::HashMap<String, i64>,
     pub(crate) exposure: Vec<Exposure>,
+    pub(crate) isolated: std::collections::HashSet<String>,
     pub(crate) incomplete: bool,
     pub equity: D,
     pub available: D,
@@ -505,6 +506,9 @@ impl Session {
                             format!("{instrument}|{}|{qty}|{}", s(&r["mgnMode"]), s(&r["posId"]));
                     }
                     if server {
+                        if r["marginMode"] == "isolated" {
+                            a.isolated.insert(item.id.clone());
+                        }
                         let price = |key: &str| -> Result<Option<D>> {
                             if r[key].is_null() || r[key] == "" {
                                 return Ok(None);
