@@ -79,10 +79,11 @@ impl Store {
     pub(crate) fn check_book(b: &Book) -> Result<()> {
         use rust_decimal::Decimal as D;
         ensure!(
-            b.positions.len() + b.pending.len() <= 200
+            b.positions.len() + b.pending.len() + b.listed.len() <= 200
                 && b.sequence < u64::MAX
                 && b.funding >= D::ZERO
                 && b.funding.scale() <= 8
+                && b.reset_balance.is_none_or(Book::valid_capital)
                 && b.balance.checked_add(b.funding).is_some(),
             "账本超出限制"
         );
@@ -96,7 +97,25 @@ impl Store {
                     .all(|(ts, _)| (0..253402300800).contains(ts)),
             "权益历史无效"
         );
+        b.check_listed()?;
         for pos in &b.positions {
+            ensure!(!pos.order.market.starts_with("D:"), "模拟合约持仓无效");
+            if pos.order.market.starts_with("5:") {
+                ensure!(
+                    (crate::book::share::valid_order(&pos.order)
+                        || crate::book::share::valid_contract(&pos.order))
+                        && pos.margin > D::ZERO
+                        && pos.margin <= D::from(1_000_000_000_000_000_000u64)
+                        && pos.mark <= D::from(1_000_000_000u64)
+                        && pos.entry <= D::from(1_000_000_000u64)
+                        && b.positions
+                            .iter()
+                            .filter(|p| p.order.market == pos.order.market)
+                            .count()
+                            == 1,
+                    "A 股模拟持仓无效"
+                );
+            }
             ensure!(
                 pos.order.qty > D::ZERO
                     && pos.entry > D::ZERO

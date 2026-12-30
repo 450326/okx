@@ -66,6 +66,87 @@ component Metric inherits HorizontalLayout {
 component Notice inherits Caption {
     wrap:word-wrap; height:self.preferred-height+4px; font-size:12px;
 }
+component SwapAmounts inherits VerticalLayout {
+    in property <ChainInfo> info;
+    in property <bool> paper;
+    in-out property <string> amount;
+    callback act(string,string);
+    private property <bool> quoted: root.info.seconds>0 && root.info.quoted==root.amount;
+    private property <bool> locked: root.info.waiting || root.info.sending || root.info.loading;
+    spacing:8px;
+    HorizontalLayout {
+        height:41px;spacing:5px;
+        for title[i] in ["买入","卖出"]: Btn {
+            title:title; primary:root.info.sell==(i==1); danger:i==1; blocked:root.locked;
+            hit=>{root.act("side",i);}
+        }
+    }
+    Rectangle {
+        height:108px;border-radius:13px;background:Colors.panel;
+        VerticalLayout {
+            spacing:4px;padding:10px;
+            HorizontalLayout {
+                height:18px;spacing:5px;
+                Caption {caption:"支付"; horizontal-stretch:1;}
+                Caption {caption:"可用";horizontal-alignment:right;horizontal-stretch:0;}
+                Label {caption:root.info.balance;literal:true;horizontal-alignment:right; horizontal-stretch:0;max-width:205px;}
+            }
+            HorizontalLayout {
+                height:43px;spacing:6px;
+                Field {value<=>root.amount;hint:"输入支付数量";pad:root.paper ? "share-amount" : "chain-amount";}
+                if root.paper: Btn {title:"全部"; width:41px; size:11px;bare:true;blocked:root.locked;hit=>{root.act("max","");}}
+                Label {caption:root.info.pay-unit; literal:true; width:root.paper && root.info.sell ? 99px : 72px; font-weight:700;horizontal-alignment:right;}
+            }
+            HorizontalLayout {
+                height:19px;
+                Caption {caption:"预计到账";width:35%;}
+                Label {caption:root.quoted ? root.info.receive : "—";literal:true;horizontal-alignment:right;font-weight:700;color:Colors.accent;}
+            }
+        }
+    }
+    if root.quoted: VerticalLayout {
+        spacing:3px;
+        Metric {title:"最低到账";value:root.info.minimum;}
+        if !root.paper: Metric {title:"价格影响";value:root.info.impact;}
+        Metric {title:root.paper ? "预估手续费" : "网络费与租金";value:root.info.fee;}
+        Metric {title:"报价有效期";value:root.info.seconds+" s";}
+    }
+}
+
+export component ShareSwap inherits VerticalLayout {
+    in property <ChainInfo> info;
+    in property <bool> usdt;
+    in-out property <string> amount;
+    callback act(string,string);
+    private property <bool> quoted: root.info.seconds>0 && root.info.quoted==root.amount;
+    spacing:7px;
+    HorizontalLayout {
+        height:26px;spacing:4px;
+        Label {caption:root.info.selected.symbol; literal:true;font-weight:700;font-size:15px;}
+        Label {caption:root.info.selected.price;literal:true;horizontal-alignment:right;font-size:13px;}
+    }
+    HorizontalLayout {
+        height:32px;spacing:5px;
+        Caption {caption:root.info.sell ? "到账币种" : "支付币种";width:90px;}
+        for coin[i] in ["USDC","USDT"]: Btn {
+            title:coin;active:root.usdt==(i==1);size:13px;blocked:root.info.sending;
+            hit=>{root.act("cash",i);}
+        }
+    }
+    SwapAmounts {
+        info:root.info;amount<=>root.amount;paper:true;
+        act(op,arg)=>{root.act(op,arg);}
+    }
+    if root.info.note!="": Notice {caption:root.info.note;color:root.info.error ? Colors.minus : Colors.dim;}
+    Btn {
+        height:45px;primary:true;danger:root.quoted && root.info.sell;
+        title:root.quoted ? "确认模拟兑换" : "获取交易报价";
+        blocked:!root.info.ready || root.info.sending || root.amount=="";
+        hit=>{root.act(root.quoted ? "review" : "quote","");}
+    }
+    Notice {caption:"本地模拟 · USDC 与 USDT 按 1:1 共用余额，滑点上限 0.5%。不涉及真实资金。";}
+}
+
 component Swap inherits Rectangle {
     in property <ChainInfo> info;
     in-out property <string> amount;
@@ -115,41 +196,9 @@ component Swap inherits Rectangle {
             }
             if root.info.venue!=2:VerticalLayout {
                 spacing:9px;
-                HorizontalLayout {
-                    height:41px;spacing:5px;
-                    for title[i] in ["买入","卖出"]: Btn {
-                        title:title; primary:root.info.sell==(i==1); danger:i==1; blocked:root.locked;
-                        hit=>{root.act("side",i);}
-                    }
-                }
-                Rectangle {
-                    height:108px;border-radius:13px;background:Colors.panel;
-                    VerticalLayout {
-                        spacing:4px;padding:10px;
-                        HorizontalLayout {
-                            height:18px;
-                            Caption {caption:"支付";width:60px;}
-                            Caption {caption:"可用";horizontal-alignment:right;}
-                            Label {caption:root.info.balance;literal:true;horizontal-alignment:right; width:min(root.width*0.60,self.preferred-width + 8px);}
-                        }
-                        HorizontalLayout {
-                            height:43px;spacing:6px;
-                            Field {value<=>root.amount;hint:"输入支付数量";pad:"chain-amount";}
-                            Label {caption:root.info.pay-unit; literal:true; width:72px; font-weight:700;horizontal-alignment:right;}
-                        }
-                        HorizontalLayout {
-                            height:19px;
-                            Caption {caption:"预计到账";width:35%;}
-                            Label {caption:root.quoted ? root.info.receive : "—";literal:true;horizontal-alignment:right;font-weight:700;color:Colors.accent;}
-                        }
-                    }
-                }
-                if root.quoted: VerticalLayout {
-                    spacing:3px;
-                    Metric {title:"最低到账";value:root.info.minimum;}
-                    Metric {title:"价格影响";value:root.info.impact;}
-                    Metric {title:"网络费与租金";value:root.info.fee;}
-                    Metric {title:"报价有效期";value:root.info.seconds+" s";}
+                SwapAmounts {
+                    info:root.info;amount<=>root.amount;
+                    act(op,arg)=>{root.act(op,arg);}
                 }
                 HorizontalLayout {
                     height:36px;spacing:8px;

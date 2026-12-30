@@ -17,6 +17,17 @@ pub fn query_symbol(tick: &crate::market::Tick, stock: bool) -> Option<String> {
     if tick.source == 4 {
         return None;
     }
+    if tick.source == crate::market::ASHARE {
+        let id = tick.symbol();
+        crate::market::ashare::group(id)?;
+        let market = match &id[..2] {
+            "sh" => "SS",
+            "sz" => "SZ",
+            "bj" => "BJ",
+            _ => return None,
+        };
+        return Some(format!("{}.{market}", &id[2..]));
+    }
     let base = tick.label.split('/').next()?.trim().to_ascii_uppercase();
     let base = if stock && tick.source == 1 {
         base.strip_prefix('X').unwrap_or(&base).to_owned()
@@ -228,13 +239,69 @@ fn parse_feed(xml: &str, fallback_source: &str, clean_google_title: bool) -> Vec
     out
 }
 
+// Never send an index number to the company disclosure endpoint: 000001 alone
+// could refer to either Shanghai Composite or the Shenzhen-listed Ping An Bank.
+fn disclosure_market(id: &str) -> Option<&'static str> {
+    match crate::market::ashare::group(id)? {
+        2 => Some("SHA"),
+        3 => Some("SZA"),
+        4 => Some("BJA"),
+        _ => None,
+    }
+}
+fn filings(id: &str, raw: &str) -> Option<Vec<Article>> {
+    let exchange = disclosure_market(id)?;
+    let code = &id[2..];
+    let doc: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let items = doc["data"]["list"].as_array()?;
+    let rows = items
+        .iter()
+        .filter_map(|item| {
+            let matches = item["codes"].as_array()?.iter().any(|c| {
+                c["stock_code"] == code
+                    && c["ann_type"]
+                        .as_str()
+                        .is_some_and(|tags| tags.split(',').any(|tag| tag == exchange))
+            });
+            let key = item["art_code"].as_str()?;
+            let digits = key.strip_prefix("AN")?;
+            let title = item["title"].as_str()?.trim();
+            if !matches
+                || !(10..=24).contains(&digits.len())
+                || !digits.bytes().all(|n| n.is_ascii_digit())
+                || title.is_empty()
+                || title.chars().count() > 360
+                || title.chars().any(char::is_control)
+            {
+                return None;
+            }
+            let stamp = item["display_time"].as_str()?.get(..19)?;
+            let local = chrono::NaiveDateTime::parse_from_str(stamp, "%Y-%m-%d %H:%M:%S").ok()?;
+            Some(Article {
+                title: title.into(),
+                link: format!("https://data.eastmoney.com/notices/detail/{code}/{key}.html"),
+                published: local.and_utc().timestamp() - 8 * 3600,
+                source: "东方财富 · 公司公告".into(),
+                summary: String::new(),
+            })
+        })
+        .take(8)
+        .collect::<Vec<_>>();
+    (!rows.is_empty()).then_some(rows)
+}
 /// Fetch the current pair's public RSS headlines. Yahoo is the fast primary
 /// source; Google News RSS is only tried when Yahoo returns no usable items.
 pub fn fetch(tick: &crate::market::Tick, stock: bool) -> Result<(String, Vec<Article>)> {
     let symbol = query_symbol(tick, stock).context("当前市场不支持相关新闻检索")?;
     let client = agent();
+    let mainland = tick.source == crate::market::ASHARE;
+    let region = if mainland {
+        "region=CN&lang=zh-CN"
+    } else {
+        "region=US&lang=en-US"
+    };
     let yahoo_url = format!(
-        "https://feeds.finance.yahoo.com/rss/2.0/headline?s={}&region=US&lang=en-US",
+        "https://feeds.finance.yahoo.com/rss/2.0/headline?s={}&{region}",
         url_encode(&symbol)
     );
     let mut yahoo_ok = false;
@@ -253,13 +320,24 @@ pub fn fetch(tick: &crate::market::Tick, stock: bool) -> Result<(String, Vec<Art
         Err(e) => last_error = Some(e),
     }
     let base = tick.label.split('/').next().unwrap_or(&tick.label);
-    let query = if stock {
+    let query = if mainland {
+        if tick.label == tick.symbol() {
+            symbol.clone()
+        } else {
+            tick.label.clone()
+        }
+    } else if stock {
         format!("{base} stock")
     } else {
         format!("{base} crypto")
     };
+    let locale = if mainland {
+        "hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+    } else {
+        "hl=en-US&gl=US&ceid=US:en"
+    };
     let google_url = format!(
-        "https://news.google.com/rss/search?q={}&hl=en-US&gl=US&ceid=US:en",
+        "https://news.google.com/rss/search?q={}&{locale}",
         url_encode(&query)
     );
     let mut google_ok = false;
@@ -276,6 +354,19 @@ pub fn fetch(tick: &crate::market::Tick, stock: bool) -> Result<(String, Vec<Art
         }
         Err(e) if last_error.is_none() => last_error = Some(e),
         Err(_) => {}
+    }
+    if mainland && disclosure_market(tick.symbol()).is_some() {
+        let code = &tick.symbol()[2..];
+        let url = format!(
+            "https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1\
+             &page_size=8&page_index=1&ann_type=A&stock_list={code}"
+        );
+        if let Some(items) = download(&client, &url)
+            .ok()
+            .and_then(|raw| filings(tick.symbol(), &raw))
+        {
+            return Ok(("东方财富 · 公司公告".into(), items));
+        }
     }
     if yahoo_ok {
         Ok(("Yahoo Finance RSS".into(), Vec::new()))
@@ -395,6 +486,17 @@ mod tests {
     }
 
     #[test]
+    fn mainland_disclosures_cannot_cross_exchanges_or_supply_links() {
+        let payload = r#"{"data":{"list":[{"codes":[{"stock_code":"000001","ann_type":"A,SZA"}],"art_code":"AN202612141832701395","title":"公司公告","display_time":"2026-12-14 18:36:08:646"}]}}"#;
+        assert!(filings("sh000001", payload).is_none());
+        assert!(filings("sz000002", payload).is_none());
+        assert!(filings("sz000001", &payload.replace("AN2026", "AN../")).is_none());
+        assert!(filings("sz000001", &payload.replace("SZA", "SHA")).is_none());
+        assert!(filings("sz000001", payload).unwrap()[0]
+            .link
+            .ends_with("/000001/AN202612141832701395.html"));
+    }
+    #[test]
     fn maps_pairs_and_rejects_prediction_markets() {
         let tick = |label: &str, source: usize| crate::market::Tick {
             key: format!("{source}:{label}"),
@@ -434,5 +536,16 @@ mod tests {
             Some("BTC-USD")
         );
         assert_eq!(query_symbol(&tick("Yes · event?", 4), false), None);
+        for (id, code) in [
+            ("sh600519", "600519.SS"),
+            ("sz000001", "000001.SZ"),
+            ("sh000001", "000001.SS"),
+            ("sz399001", "399001.SZ"),
+            ("bj920047", "920047.BJ"),
+        ] {
+            let mut t = tick("中文", 5);
+            t.key = format!("5:{id}");
+            assert_eq!(query_symbol(&t, true).as_deref(), Some(code));
+        }
     }
 }

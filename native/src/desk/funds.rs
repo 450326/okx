@@ -167,6 +167,7 @@ impl Display {
                 "测试网"
             }
             .into(),
+            ..Default::default()
         });
         if let Some(group) = item {
             self.rows.extend(test_rows(group));
@@ -196,6 +197,7 @@ impl Display {
             up: missing,
             value: usd(value).into(),
             detail: if missing { "估值不完整" } else { "" }.into(),
+            ..Default::default()
         });
         if let Some(group) = item {
             for h in &group.holdings {

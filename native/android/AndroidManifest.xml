@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.okx.trading.nativeapp" android:versionCode="20014" android:versionName="2.5.1">
+    package="com.okx.trading.nativeapp" android:versionCode="20016" android:versionName="2.6.4">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>

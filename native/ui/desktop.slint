@@ -34,6 +34,7 @@ export component DesktopNav inherits Rectangle {
     in property <int> page;
     in property <bool> online;
     in property <bool> has-update;
+    in property <bool> mainland;
     callback action(string, string);
     background: Colors.panel;
     Rectangle { x: parent.width - 1px; width: 1px; background: Colors.line; }
@@ -51,7 +52,7 @@ export component DesktopNav inherits Rectangle {
         }
         Rectangle { height: 9px; }
         for title[i] in ["行情","交易","持仓","资产"]: NavItem {
-            title: title; active: root.page == i;
+            title: root.mainland && i==1 ? "详情" : title; active: root.page == i;
             icon: [@image-url("icons/markets.svg"), @image-url("icons/trade.svg"), @image-url("icons/positions.svg"), @image-url("icons/assets.svg")][i];
             hit => { root.action("page",i); }
         }

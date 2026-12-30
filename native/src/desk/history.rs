@@ -35,6 +35,27 @@ fn local_detail(r: &Record, name: &str) -> String {
     );
     if let Some(v) = &r.receipt {
         let o = &v.order;
+        if let Some(fill) = &v.exchange {
+            let unit = fill.cash.symbol();
+            let _ = writeln!(
+                out,
+                "A 股模拟兑换 · {}\n支付    {} {}\n实际到账    {} {}\n最低到账    {} {}",
+                if fill.sell { "卖出" } else { "买入" },
+                fill.pay,
+                fill.input(&o.market),
+                fill.receive,
+                fill.output(&o.market),
+                fill.minimum,
+                fill.output(&o.market)
+            );
+            let _ = writeln!(out,"成交价    {} {unit}\n参考行情    {} CNY\n参考汇率    1 USD ≈ {} CNY\n手续费    {} {unit}",
+                v.price.unwrap_or_default(),fill.cny,fill.rate,v.fee);
+            if fill.sell {
+                let _ = writeln!(out, "卖出净收益    {} {unit}", r.change);
+            }
+            let _ = write!(out, "本地模拟 · USDC 与 USDT 按 1:1 共用余额");
+            return out;
+        }
         let closed = v.entry.is_some();
         let side = match (o.kind, o.long, closed) {
             (Kind::Swap, true, false) => "开多",
@@ -90,6 +111,13 @@ fn local_detail(r: &Record, name: &str) -> String {
                 let _ = writeln!(out, "{key}    {value} USDT");
             }
         }
+    } else if r.market == "USDT" || crate::derivatives::valid_record(&r.market) {
+        let _ = write!(
+            out,
+            "交易账户变动    {} USDT\n交易账户余额    {} USDT",
+            r.change, r.balance
+        );
+        return out;
     } else {
         out.push_str("旧版记录，仅显示已保存信息。\n");
     }

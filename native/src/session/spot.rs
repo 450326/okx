@@ -95,6 +95,9 @@ impl Account {
             if pending {
                 self.orders.push(item);
             } else {
+                if server {
+                    self.fills.extend(Fill::simulated(r, &item.market, true));
+                }
                 self.receipts.insert(
                     id.clone(),
                     order_receipt(r, server, &symbol, &raw, &caption),
@@ -394,5 +397,8 @@ mod tests {
         );
         assert!(a.receipts["XAAPL-USDT|spot_1"].contains("0.3 XAAPL"));
         assert!(a.history_time["XAAPL-USDT|spot_1"] > 0);
+        assert_eq!(a.fills.len(), 1);
+        assert!(!a.fills[0].buy);
+        assert_eq!(a.fills[0].market, "1:XAAPL-USDT");
     }
 }

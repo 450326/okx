@@ -1,10 +1,12 @@
 //! Private requests are session-only. Never send exchange secrets to a configurable URL.
+mod fills;
 use crate::{
     book::{fmt, Kind, Order},
     market::{client, dec, encoded, response, s, OKX},
 };
 use anyhow::{bail, ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
+pub(crate) use fills::Fill;
 use hmac::{Hmac, Mac};
 use rust_decimal::Decimal as D;
 use serde_json::{json, Value as V};
@@ -111,10 +113,28 @@ pub(crate) struct PositionData {
     pub spot: bool,
     pub quantity: D,
     pub entry: Option<D>,
+    pub liquidation: Option<D>,
     pub mark: Option<D>,
     pub margin: Option<D>,
     pub pnl: Option<D>,
     pub ratio: Option<D>,
+}
+
+impl PositionData {
+    fn from_snapshot(r: &V, server: bool, quantity: D) -> Self {
+        let read = |k: &str| s(&r[k]).parse::<D>().ok();
+        Self {
+            quantity,
+            entry: read(if server { "entryPrice" } else { "avgPx" }),
+            liquidation: read(if server { "liquidationPrice" } else { "liqPx" })
+                .filter(|p| *p > D::ZERO),
+            mark: read(if server { "markPrice" } else { "markPx" }),
+            margin: read("margin"),
+            pnl: read(if server { "unrealizedPnl" } else { "upl" }),
+            ratio: read(if server { "roe" } else { "uplRatio" }),
+            ..Default::default()
+        }
+    }
 }
 
 fn has_stops(r: &V) -> bool {
@@ -155,6 +175,7 @@ pub(crate) struct Exposure {
 }
 #[derive(Default)]
 pub struct Account {
+    pub(crate) fills: Vec<Fill>,
     pub(crate) cash: std::collections::HashMap<String, D>,
     pub(crate) coins: std::collections::BTreeMap<String, CurrencyBalance>,
     pub(crate) spot_orders_loaded: bool,
@@ -186,6 +207,18 @@ pub enum Operation {
     Margin(String, D),
     Stops(String, Option<D>, Option<D>),
     Sync,
+}
+impl Operation {
+    pub(crate) fn check_market(&self) -> Result<()> {
+        let key = match self {
+            Self::Open(order) | Self::Spot { order, .. } => &order.market,
+            Self::Close(id, _) | Self::Cancel(id) | Self::Margin(id, _) | Self::Stops(id, ..) => id,
+            Self::Sync => return Ok(()),
+        };
+        ensure!(!key.starts_with("D:"), "期货期权仅支持专用模拟账本");
+        ensure!(!key.starts_with("5:"), crate::market::READ_ONLY);
+        Ok(())
+    }
 }
 mod spot;
 fn order_receipt(r: &V, server: bool, instrument: &str, id: &str, summary: &str) -> String {
@@ -566,16 +599,7 @@ impl Session {
                     gain: pnl >= D::ZERO,
                 };
                 if kind == 0 {
-                    let read = |key: &str| s(&r[key]).parse::<D>().ok();
-                    item.position = Some(PositionData {
-                        quantity: qty.abs(),
-                        entry: read(if server { "entryPrice" } else { "avgPx" }),
-                        mark: read(if server { "markPrice" } else { "markPx" }),
-                        margin: read("margin"),
-                        pnl: read(if server { "unrealizedPnl" } else { "upl" }),
-                        ratio: read(if server { "roe" } else { "uplRatio" }),
-                        ..Default::default()
-                    });
+                    item.position = Some(PositionData::from_snapshot(r, server, qty.abs()));
                     item.detail = format!(
                         "均价 {}",
                         s(&r[if server { "entryPrice" } else { "avgPx" }])
@@ -616,6 +640,9 @@ impl Session {
                     }
                     a.orders.push(item)
                 } else {
+                    if server {
+                        a.fills.extend(Fill::simulated(r, &item.market, false));
+                    }
                     let detail = order_receipt(r, server, &instrument, &item.id, &item.caption);
                     item.id = format!("{}|{}", instrument, item.id);
                     a.history_time
@@ -653,6 +680,7 @@ impl Session {
         guard: Option<&Protection>,
         before_post: Option<&dyn Fn() -> Result<()>>,
     ) -> Result<String> {
+        op.check_market()?;
         ensure!(self.writable, "只读模式。交易需要单向持仓和交易权限");
         if let Some(g) = guard {
             let Operation::Open(o) = op else {

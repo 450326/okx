@@ -825,3 +825,41 @@ iPhone Duo 全屏包验证完成
 2026.12.28
 - iOS 验证。native/ios/verify-duo.py 修复 Duo 开合命令超时回读，分开请求角度与检查姿态。命令超时后读取实际角度，等待至少 30 秒仍未到位时最多补发一次。达到目标后必须看到新帧，继续校验进程、屏幕、布局、搜索内容、下单草稿和截图。
 - native/ios/test_duo.py 补充命令超时、屏幕延迟、角度卡住、姿态读取超时和命令异常回归测试。本机 8 项通过，使用历史记录离线重放两次展开超时及 7 个状态通过，版本和差异检查通过。新的 Xcode 模拟器结果以 PR #26 的检查为准。仅修改测试脚本，客户端、安装包版本和应用更新源未变。
+2026.12.29
+- A 股行情。native/src/market.rs、market/ashare.rs 和 desk/ashares.rs 增加第六个行情来源。沪深北按交易所和代码区分，主要指数、选中标的和自选优先刷新。全市场每页 100 条、每批最多 3 页，东方财富分页失败后由新浪从首页重拉，重点报价缺失时由腾讯和新浪补齐。缺价、零价和无效记录跳过，尾页核对总数，失败保留缓存并重试。
+- K 线与五档。native/src/market/ashare/bars.rs、depth.rs 适配 1 分钟至日线 7 个周期，4 小时按上海交易日合并小时线，支持腾讯备用数据。新浪与腾讯提供五档，东方财富参与核对买一和卖一。按时间、方向、档位取中位价并要求至少两源同价，手数换成股数后核对，冲突和缺失数据留空，指数不生成盘口。
+- 浏览和新闻。native/src/desk.rs、screener.rs、news.rs、desk/assistant.rs 兼容旧版五组偏好，新增 A 股缓存和沪深北、指数分组、中文名称和代码搜索、自选、成交额与涨跌排序。区分同代码指数和个股，按市场匹配 Yahoo 新闻，支持中文新闻及个股公告回退。AI 上下文采用人民币与当日指标，不附带账户订单。
+- 只读与布局。native/src/desk/ticket.rs、session.rs、book.rs 和 desk.rs 对 A 股禁用交易并拦截下单和持仓处理。native/ui/app.slint、desktop.slint、controls.slint、messages.tsv、fonts/subset.py、两份 TradeSans 字体和 native/src/desk/funds.rs 适配股票代码、中文名称、成交额、详情和五档，覆盖窄屏、展开和桌面布局。
+- 版本。按 next small hot 规划 updates/versions.json 内容版 2.5.2，updates/content.json 添加四语帮助并在本地签名更新 updates/catalog.json。行情和只读逻辑需要新版原生客户端，应用安装版本仍为 2.5.1，未切换安装包更新源。
+- 验证。native/src/market/ashare/tests.rs、desk/ashares.rs 等覆盖主备切换、停牌缺价、午休和收盘时间、离线保留、来源切换、自选、迁移和交易拦截。Windows 开发构建、cargo fmt --check、cargo test --locked 常规 117 项、另跑 3 项 A 股联网测试、版本检查和 4 项版本测试通过。实测约 37 秒加载 5581 只有效股票和 7 个指数，沪深北样本均返回五档，贵州茅台 7 个周期和 8 条新闻可用。复查 Slint 手机、折叠屏、桌面截图，未在其他平台真机验证。Clippy 仍有交易工具原有的 3 条警告。仅在本地构建测试，未打包、推送或发布。
+2026.12.29
+- 本地模拟资金。native/src/book.rs、book/capital.rs、desk/capital.rs、desk.rs、store.rs 和 native/ui/app.slint 在设置的交易账户页提供模拟总余额修改。新账本仍默认 10,000 USDT，允许设置 0 至 10 亿 USDT，最多 8 位小数。总额含交易账户和资金账户，不含浮动盈亏。仅调整交易账户，保留资金账户、持仓、挂单和流水，不能动用持仓、挂单和全仓浮亏占用。核对预计可用额并确认后保存，之后重置采用自定金额。历史账本不会自动改额。
+- A 股本地模拟兑换。native/src/book/share.rs、book.rs、desk/share_swap.rs、chain/swap.rs 和 market.rs 支持用 USDC 或 USDT 买入沪深北模拟代币，卖出时按代币数量选择到账币种。人民币报价按美元参考汇率折算，两种币按 1:1 共用一份模拟余额。固定支付数量，单边费率 0.05%，沿用 45 秒报价和 0.5% 滑点规则。支持合并买入、部分及全部卖出，确认前核对账户、币种、金额、行情时效和最低到账。仅本地模拟，指数及联网交易账户仍只读，不调用签名或实盘接口。
+- 持仓与同步。native/src/market/ashare.rs、desk/ashares.rs、desk.rs、desk/history.rs、desk/tools/cash.rs、desk/positions.rs、desk/personal.rs 及 desk/personal/account.rs 优先刷新持有的股票，用折算后的价格计算持仓盈亏。点持仓进入卖出，历史展示实际到账、费用、兑换币种与汇率。同步账户按写入权限保存模拟总额、划转流水和模拟持仓，避免重复扣款和串用其他账户的余额。
+- UI 与帮助。native/ui/app.slint、chain.slint、messages.tsv、TradeSans 两份字体、native/src/input.rs 与 README.md 增加四语文案、模拟余额及兑换输入、预先提示余额差额和确认窗口。此前只读帮助 2.5.2 已签名，新增模拟买卖及改余额的帮助按 next small hot 规划为 2.5.3，更新 updates/content.json、versions.json 和本地签名 catalog.json。原生功能须新版客户端，安装包版本仍为 2.5.1，安装包更新源未改。
+- 验证。book/capital.rs、book/share.rs、desk/capital.rs、desk/share_swap.rs、desk/personal/tests.rs 等覆盖金额范围、保留占用、余额持久化及账号隔离、重置、两币买卖、报价过期和重复确认等。Windows 开发构建、cargo fmt --check、cargo test --locked 常规 124 项、另跑 A 股联网 3 项、版本检查及 4 项版本测试通过。联网读取 5581 只股票和 7 个指数，完成 100 USDC 买入 SH600519x 后卖回 USDT 的模拟往返并核对两条回执。复查 Slint 手机、小屏、折叠屏及桌面截图，未做其他平台真机测试。Clippy 仍有交易工具原有的 3 条警告。仅在 P 盘本地开发测试，未上传代码、打包或发布。
+2026.12.29
+- A 股模拟合约。native/src/book.rs、book/share.rs、desk/share_swap.rs、desk/ticket.rs、desk/positions.rs、desk/trade_activity.rs、desk.rs 和 native/ui/app.slint、ticket.slint 保留 USDC / USDT 现货兑换，增加独立合约仓位。每张对应 1 股，行情与图表保持人民币，保证金和委托按汇率折算 USDT。可调杠杆、开多开空、限价挂单、部分平仓和止盈止损沿用本地账本规则，极高杠杆须经风险确认。指数及联网账户不可下单。
+- 全球期货期权。native/src/derivatives.rs、derivatives/feeds.rs、book/listed.rs 接入 Deribit USDC 线性到期合约、台指月度期货和期权、CME 美国股指近季期货参考行情。可自行输入 Massive 行情密钥查询美股标准期权和部分美国股指、黄金、原油期货，密钥仅用于本次查询，不保存或同步。按来源、到期日、类型、行权价、乘数和报价时间核对合约，不自动换月。
+- 模拟交易与界面。native/src/lib.rs、desk/listed.rs、input.rs 和 native/ui/derivatives.slint 新增行情列表、筛选、持仓和确认页。期货逐仓 1、5、10、20、50 倍，期权全额买入看涨或看跌、卖出已有持仓，支持部分平仓。按需刷新快照，刷新时检查强平，到期手动输入标的价格模拟现金结算。余额、费用、可用额、持仓和历史接入同一模拟账本。手机从列表进入详情，桌面与折叠内屏双栏。README.md、messages.tsv 及 TradeSans 字体同步说明和文案。
+- 隔离与存储。native/src/market.rs、session.rs、store.rs、desk/history.rs、desk/personal.rs 和 desk/personal/account.rs 校验本地专用标识和持仓，隔离常规订单和交易所通道。旧账本缺少期货期权时按空仓读取。提交前复核账户、可写权、持仓、数量、行情时效和资金，确认限时 30 秒。
+- 验证。desk/ashares.rs、desk/share_swap.rs、desk/listed.rs、desk/personal/tests.rs、derivatives/tests.rs 等覆盖模拟开平、整数手数、止盈和强平、到期结算、越权、过期、重复确认、账户重登及持仓恢复。Windows 开发构建、cargo fmt --check、cargo test --locked 常规 131 项、另跑联网 4 项、版本检查与版本测试 4 项通过。A 股联网收到 5581 只股票和 7 个指数，核对五档与 7 个周期，SH600519x 完成现货及 10 倍多空往返。三个公开源各类合约均完成模拟开平，CME 两次分别返回 4 和 3 个有效报价。Massive 使用模拟响应，未用付费密钥联调。复查 320、390、760 和 1320 宽度 Slint 截图。Clippy 仍有交易工具原有的 3 条警告，未做其他平台真机验证。仅在 P 盘本地开发，未上传、打包、发布或切换更新源。
+2026.12.30
+- 按普通安装包更新规则规划 OKX AI Agent 2.6.3。更新 native/Cargo.toml、Cargo.lock、AndroidManifest.xml、Info.plist 和 updates 版本记录，保留原应用更新源及发布身份。
+- native/src/derivatives.rs、derivatives/feeds.rs、live.rs 及 desk/listed.rs 将列表快照和可成交行情分开。选中合约及已有持仓自动获取 Deribit 实时标记价、台期所盘中成交价和授权的 Massive 美股期权、美国期货实时买卖中间价。检查来源时间、接收时间、合约和乱序，超过 3 秒或检测到断线暂停模拟成交，重连后重新校验。旧报价不触发逐仓强平。
+- native/src/derivatives/settle.rs、book/listed.rs、desk.rs 和 desk/listed.rs 在可写的本地模拟账户中自动查询到期交割价或结算数据。美股期权按未复权收盘价计算内在价值。台期所按合约月份和到期日查官方表格及 JSON。关闭详情后继续检查，启动后补查，缺价保留持仓并重试，验证身份、仓位快照和重复回包。未连接实盘或券商。
+- native/ui/derivatives.slint、app.slint、src/input.rs、内嵌字体和 README.md 更新行情状态、密钥会话说明、自动结算提示和操作说明，移除手填结算价。美国合约需要实时及结算数据权限，未用付费密钥联调。部分到期时间按常规日历估算，不承诺零网络延迟。
+- 验证通过 cargo fmt --check、cargo test --locked 常规 136 项、另跑期货期权 4 项联网测试、版本检查和 4 项版本测试。Slint 截图覆盖 320、375、390、393、402、414、428、430、440、760、1320 宽度，含 iPhone 普通、Pro 和 Pro Max 代表尺寸。未逐台真机验证。
+- 四端本地构建到 native/output/agent-2.6.3。Windows x64 安装包解包与程序一致，独立数据目录启动并正常退出，另有便携 ZIP。Linux x64 压缩包验证 ELF、依赖、可执行权限及解压一致性。Android arm64-v8a APK 验证签名、与 2.5.1 证书一致、16 KB 对齐及包内动态库，本次未提供 32 位 ARM。Linux 和 Android 未实机运行。
+- macos26 本机虚拟机使用 Xcode 26.5、iOS SDK 26.5 和 Rust 1.100.1，按普通 iPhone 兼容测试要求仅在临时构建副本中调整 SDK 检查。自签用未签名 IPA 已核验 arm64、最低 iOS 15.0、iPhone 设备族、内嵌字体、包内文件及传回哈希。Duo 全屏版留待 SDK 27.1 以上环境，正式构建脚本未变。虚拟机已正常关机，临时传输进程和盘符已关闭。五份本地交付文件逐项重算 SHA-256 一致。未推送、上传或发布。
+2026.12.30
+- OKX AI Agent 2.6.4。按 next small app 规划本次原生小更新，修改 native/Cargo.toml、Cargo.lock、android/AndroidManifest.xml、ios/Info.plist 与 updates/versions.json。沿用 2.5.3 内容和原安装包更新源，保留 2.6.3 本机安装包。
+- 修复 #27。native/src/chart.rs、chart/overlay.rs、market.rs、book.rs、native/ui/chart.slint 与 app.slint 按实际成交时间和方向显示买入 B、卖出 S，支持现货及合约开平。同柱同向合并，桌面悬停可看成交价。开仓均价随盈亏变色，逐仓模拟按账本维持保证金规则估算强平价，联网采用返回的有效强平价。价位纳入纵轴，点价填限价沿用同一坐标。A 股模拟代币、合约分开展示并换算为人民币价位。
+- native/src/session.rs、session/fills.rs、session/spot.rs、desk.rs、desk/listed.rs、desk/personal.rs 和 desk/share_swap.rs 读取模拟回执和联网仓位。OKX 直连按当前产品独立查询最近 3 天最多 100 笔成交，使用 fillTime，忽略过期请求回包。查询失败不影响账户和委托。成交、平仓、切换账户或产品及账本恢复后更新图表。更新 docs/windows-parity.md 的 trade 对照与验收说明。
+- iPhone Duo。native/ui/app.slint 和 chart.slint 按图表尺寸定位标记，外屏有持仓或成交时保留预览，展开后分栏，价格标签避让成交标记。native/src/duo_probe.rs、desk.rs、native/ios/verify-duo.py 和 test_duo.py 增加内外屏栏宽、折叠中线、草稿和图表回归，兼容旧验收记录。
+- 本地验证。Windows 开发构建、cargo fmt --check、cargo test --locked --offline 常规 145 项、另跑 1 项五个公开行情源联网测试、Duo 离线测试 9 项、版本检查及 4 项版本测试通过。复查 Slint 外屏 466 × 678、内屏 669 × 951 和 951 × 669、桌面图表截图。Clippy 仍有原期货和交易工具的 4 条警告。OKX 私有接口使用样例，未用真实账户。本机 iOS SDK 26.5 低于 Duo 全屏要求 27.1。尚未推送、回传安装包、运行本版 iOS 模拟器、真机验收或发布。
+2026.12.30
+- 继续同一次 2.6.4 安装包规划。native/src/derivatives/catalog.rs、desk/listed.rs、desk.rs 和 native/ui/derivatives.slint 将期货、看涨和看跌默认入口改为全部市场，按来源分批、交错显示，忽略切换前及重复回包。分市场可查询代码、翻页、筛选。单独标识仅供查看的快照，不能进入下单或持仓。
+- native/src/derivatives.rs、derivatives/china.rs、feeds.rs、live.rs、settle.rs 接入中金所股指期货和股指期权、沪深标准 ETF 期权本地模拟。合约规格、人民币汇率、最新价、同合约逐笔成交时间及价格需同时通过校验，保留 3 秒时效。到期按当日标的未复权收盘价模拟现金结算，股指采用常规第三个周五，缺价保留持仓。增加商品、国债和海外快照，目录失败回查主要品种及具体代码。美股公开期权可带入 Massive，增加 RTY、M2K、YM、MYM 期货规格。没有连接券商。
+- README.md、native/ui/messages.tsv 及内嵌中英日韩字体补充市场、价格单位、查询方法与权限边界。商品、国债、连续合约及非标准 ETF 期权仅查行情。未使用付费密钥或在境内开盘时验证逐笔实盘，商品合约及所有海外交易所模拟成交尚未覆盖。
+- 验证。公开行情联网测试覆盖 12 个市场及方向组合，东方财富目录断开后以批量报价回查成功。Windows 常规 Rust 测试 147 项通过，另有 18 项联网等默认跳过。首轮并行 UI 测试等远控回执超时，限制为两个测试线程后全量通过。Duo 离线 9 项、版本 4 项、版本一致性、格式检查通过，Clippy 保留已有 4 条警告。复核手机、宽屏与双栏渲染。

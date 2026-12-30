@@ -1,4 +1,7 @@
 //! Local paper ledger. No exchange credentials or network calls in this module.
+mod capital;
+pub mod listed;
+pub(crate) mod share;
 use anyhow::{bail, ensure, Result};
 use rust_decimal::Decimal as D;
 use serde::{Deserialize, Serialize};
@@ -67,6 +70,11 @@ impl Order {
         (self.qty * price * self.fee_rate(maker)).round_dp(8)
     }
     pub fn validate(&self, price: D) -> Result<()> {
+        ensure!(!self.market.starts_with("D:"), "期货期权仅支持专用模拟账本");
+        ensure!(
+            !self.market.starts_with("5:") || share::valid_contract(self),
+            crate::market::READ_ONLY
+        );
         number(&self.qty.to_string())?;
         number(&price.to_string())?;
         ensure!(
@@ -114,18 +122,42 @@ impl Position {
         (change * self.order.qty).round_dp(8)
     }
     fn maintenance(&self) -> D {
+        self.maintenance_for(self.mark * self.order.qty)
+    }
+    fn maintenance_for(&self, notional: D) -> D {
         // Paper-only high tiers use half of initial margin as maintenance.
         // A flat 0.5% would liquidate 500–2000x at an unchanged price.
-        let notional = self.mark * self.order.qty;
         if self.order.high_leverage {
             notional / (D::from(self.order.leverage) * D::from(2))
         } else {
             notional * D::new(5, 3)
         }
     }
+    // Display only. Solve margin + PnL = maintenance at the candidate price.
+    // Cross liquidation depends on the whole account, not a fixed position price.
+    pub(crate) fn isolated_liquidation(&self) -> Option<D> {
+        let o = &self.order;
+        if o.kind != Kind::Swap || o.cross || !o.valid_leverage() || o.qty <= D::ZERO {
+            return None;
+        }
+        let rate = self.maintenance_for(D::ONE);
+        let per_unit = self.margin.checked_div(o.qty)?;
+        let price = if o.long {
+            self.entry
+                .checked_sub(per_unit)?
+                .checked_div(D::ONE - rate)?
+        } else {
+            self.entry
+                .checked_add(per_unit)?
+                .checked_div(D::ONE + rate)?
+        };
+        (price > D::ZERO).then_some(price)
+    }
 }
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Receipt {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) exchange: Option<share::Exchange>,
     pub order: Order,
     pub price: Option<D>,
     pub entry: Option<D>,
@@ -147,12 +179,16 @@ pub struct Record {
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Book {
     pub balance: D,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset_balance: Option<D>,
     // A separate paper funding pocket. It cannot collateralize orders or positions.
     #[serde(default, skip_serializing_if = "D::is_zero")]
     pub funding: D,
     pub fees: D,
     pub realized: D,
     pub positions: Vec<Position>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub listed: Vec<listed::Holding>,
     pub pending: Vec<Order>,
     pub history: Vec<Record>,
     #[serde(default)]
@@ -163,10 +199,12 @@ impl Default for Book {
     fn default() -> Self {
         Self {
             balance: D::from(10_000),
+            reset_balance: None,
             funding: D::ZERO,
             fees: D::ZERO,
             realized: D::ZERO,
             positions: vec![],
+            listed: vec![],
             pending: vec![],
             history: vec![],
             equity_samples: vec![],
@@ -229,19 +267,23 @@ impl Book {
             .sum()
     }
     pub fn used(&self) -> D {
-        self.positions.iter().map(|p| p.margin).sum()
+        self.positions.iter().map(|p| p.margin).sum::<D>() + self.listed_reserve()
     }
     pub fn pnl(&self) -> D {
-        self.positions.iter().map(Position::pnl).sum()
+        self.positions.iter().map(Position::pnl).sum::<D>()
+            + self.listed.iter().map(listed::Holding::pnl).sum::<D>()
     }
-    pub fn free(&self) -> D {
+    fn committed(&self) -> D {
         let loss: D = self
             .positions
             .iter()
             .filter(|p| p.order.cross)
             .map(|p| p.pnl().min(D::ZERO))
             .sum();
-        (self.balance - self.frozen() - self.used() + loss).max(D::ZERO)
+        self.frozen() + self.used() - loss
+    }
+    pub fn free(&self) -> D {
+        (self.balance - self.committed()).max(D::ZERO)
     }
     pub fn equity(&self) -> D {
         self.balance + self.pnl()
@@ -281,6 +323,7 @@ impl Book {
     fn record(&mut self, o: &Order, note: String, delta: D) {
         self.record_event(
             Receipt {
+                exchange: None,
                 order: o.clone(),
                 price: None,
                 entry: None,
@@ -310,7 +353,7 @@ impl Book {
         let price = order.limit.unwrap_or(mark);
         order.validate(price)?;
         ensure!(
-            self.positions.len() + self.pending.len() < 200,
+            self.positions.len() + self.pending.len() + self.listed.len() < 200,
             "本地持仓和挂单总数已达上限"
         );
         self.compatible(&order)?;
@@ -368,6 +411,9 @@ impl Book {
             .find(|p| p.order.market == o.market)
         {
             let qty = p.order.qty + o.qty;
+            if share::underlying(&o.market).is_some() {
+                number(&qty.normalize().to_string())?;
+            }
             p.entry = ((p.entry * p.order.qty + price * o.qty) / qty).round_dp(12);
             p.order.qty = qty;
             p.mark = price;
@@ -385,6 +431,7 @@ impl Book {
         self.fees += fee;
         self.record_event(
             Receipt {
+                exchange: None,
                 order: o.clone(),
                 price: Some(price),
                 entry: None,
@@ -455,12 +502,30 @@ impl Book {
             .position(|p| p.order.id == id)
             .ok_or_else(|| anyhow::anyhow!("持仓已变更"))?;
         let mut p = self.positions[i].clone();
+        ensure!(
+            !p.order.market.starts_with("5:") || share::valid_contract(&p.order),
+            "请通过 A 股模拟兑换卖出"
+        );
         let size = qty.unwrap_or(p.order.qty);
+        ensure!(
+            share::underlying(&p.order.market).is_none() || size.fract().is_zero(),
+            "合约数量须为整张"
+        );
         ensure!(
             size > D::ZERO && size <= p.order.qty && price > D::ZERO,
             "平仓数量或价格无效"
         );
-        let released = (p.margin * size / p.order.qty).round_dp(8);
+        let released = if size == p.order.qty {
+            p.margin
+        } else {
+            (p.margin * size / p.order.qty).round_dp(8)
+        };
+        if size < p.order.qty && share::underlying(&p.order.market).is_some() {
+            ensure!(
+                released > D::ZERO && released < p.margin,
+                "剩余仓位过小，请调整数量或全部平仓"
+            );
+        }
         if size == p.order.qty {
             self.positions.remove(i);
         } else {
@@ -482,6 +547,7 @@ impl Book {
         p.order.limit = None;
         self.record_event(
             Receipt {
+                exchange: None,
                 order: p.order,
                 price: Some(price),
                 entry: Some(p.entry),
@@ -494,6 +560,10 @@ impl Book {
         Ok(())
     }
     pub fn mark(&mut self, market: &str, price: D) -> Result<()> {
+        ensure!(
+            !market.starts_with("5:") || share::underlying(market).is_some(),
+            crate::market::READ_ONLY
+        );
         number(&price.to_string())?;
         for p in self
             .positions
@@ -521,6 +591,7 @@ impl Book {
             }
         }
         let cross_equity = self.balance
+            - self.listed_reserve()
             - self
                 .positions
                 .iter()

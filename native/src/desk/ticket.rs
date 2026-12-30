@@ -60,7 +60,10 @@ fn down(n: D, step: D) -> D {
 
 impl Ticket {
     fn uses_lots(&self) -> bool {
-        self.order.kind == Kind::Swap && (self.mode >= 2 || self.unit == LOTS)
+        self.order.kind == Kind::Swap
+            && (self.mode >= 2
+                || self.unit == LOTS
+                || share::underlying(&self.order.market).is_some())
     }
 
     fn rule(&self) -> Result<ContractRule> {
@@ -337,13 +340,30 @@ fn unit_key(ui: &MainWindow) -> String {
 }
 
 pub(super) fn supports_unit(source: i32, unit: i32) -> bool {
+    if source == market::ASHARE as i32 {
+        return matches!(unit, LOTS | VALUE | COST);
+    }
     matches!(unit, COINS | VALUE)
         || (unit == LOTS && source == 0)
         || (unit == COST && matches!(source, 0 | 2))
 }
 
 impl Desk {
+    fn ensure_ticket_market(&self, ui: &MainWindow) -> Result<()> {
+        if self.share_contract(ui) && !ui.get_sell_spot() {
+            return Ok(());
+        }
+
+        ensure!(
+            ui.get_source() != market::ASHARE as i32
+                && !self.selected.starts_with("5:")
+                && !self.tick().is_some_and(|t| t.source == market::ASHARE),
+            market::READ_ONLY
+        );
+        Ok(())
+    }
     fn trading_funds(&self, ui: &MainWindow) -> Result<(D, Option<u64>)> {
+        self.ensure_ticket_market(ui)?;
         let t = self.tick().context("选择交易对")?;
         ensure!(t.source == ui.get_source() as usize, CHANGED);
         let mode = ui.get_mode();
@@ -400,6 +420,7 @@ impl Desk {
     }
 
     fn ticket(&self, ui: &MainWindow, preview: bool) -> Result<Ticket> {
+        self.ensure_ticket_market(ui)?;
         let t = self.current(&self.selected)?;
         let mode = ui.get_mode();
         let (available, sale) = self.trading_funds(ui)?;
@@ -410,7 +431,8 @@ impl Desk {
                 original
             }
         };
-        let kind = t.kind();
+        let stock = self.share_contract(ui);
+        let kind = if stock { Kind::Swap } else { t.kind() };
         let swap = kind == Kind::Swap;
         let unit = ui.get_order_unit();
         ensure!(supports_unit(ui.get_source(), unit), "请选择下单单位");
@@ -430,7 +452,11 @@ impl Desk {
             None
         };
         let order = Order {
-            market: t.key.clone(),
+            market: if stock {
+                share::contract(&t.key)
+            } else {
+                t.key.clone()
+            },
             kind,
             leverage,
             high_leverage: leverage > 50,
@@ -446,9 +472,23 @@ impl Desk {
             .filter(|time| time.elapsed().as_secs() < 3660 && t.source == 0)
             .and_then(|_| self.contract_rules.get(t.symbol()))
             .copied();
+        // One paper contract tracks one stock. Chart data is in CNY, all
+        // prices on the order, position and settlement path use USDT.
+        let (mark, rule) = if stock {
+            (
+                self.paper_price(&order.market)?,
+                Some(ContractRule {
+                    face: D::ONE,
+                    step: D::ONE,
+                    minimum: D::ONE,
+                }),
+            )
+        } else {
+            (t.price, rule)
+        };
         Ok(Ticket {
             order,
-            mark: t.price,
+            mark,
             available,
             unit,
             mode,
@@ -464,6 +504,7 @@ impl Desk {
 
     fn coin(&self) -> &str {
         match self.tick() {
+            Some(t) if t.source == ASHARE => "张",
             Some(t) if t.kind() == Kind::Event => "份",
             Some(t) => t.label.split('/').next().unwrap_or("币"),
             _ => "币",
@@ -482,7 +523,13 @@ impl Desk {
             self.book
                 .positions
                 .iter()
-                .filter(|p| p.order.market == self.selected)
+                .filter(|p| {
+                    if share::is_stock(&self.selected) {
+                        share::underlying(&p.order.market) == Some(self.selected.as_str())
+                    } else {
+                        p.order.market == self.selected
+                    }
+                })
                 .map(|p| p.order.id.to_string())
                 .collect()
         }
@@ -490,7 +537,10 @@ impl Desk {
 
     pub(super) fn manage_current(&mut self, ui: &MainWindow) -> Result<()> {
         let tick = self.current(&self.selected)?;
-        ensure!(ui.get_page() == 1 && tick.kind() == Kind::Swap, CHANGED);
+        ensure!(
+            ui.get_page() == 1 && (tick.kind() == Kind::Swap || self.share_contract(ui)),
+            CHANGED
+        );
         self.trading_funds(ui)?;
         let positions = self.current_positions();
         match positions.as_slice() {
@@ -537,7 +587,8 @@ impl Desk {
             view.buy = Default::default();
             view.short = Default::default();
         }
-        if self.tick().is_some_and(|t| t.kind() == Kind::Swap) && !ui.get_tool_cooldown().is_empty()
+        if (self.share_contract(ui) || self.tick().is_some_and(|t| t.kind() == Kind::Swap))
+            && !ui.get_tool_cooldown().is_empty()
         {
             view.buy.valid = false;
             view.short.valid = false;
@@ -563,6 +614,17 @@ impl Desk {
     }
 
     pub(super) fn restore_unit(&self, ui: &MainWindow) {
+        if ui.get_source() == market::ASHARE as i32 {
+            ui.set_order_unit(
+                self.store
+                    .get::<i32>(&unit_key(ui))
+                    .ok()
+                    .flatten()
+                    .filter(|n| supports_unit(ui.get_source(), *n))
+                    .unwrap_or(LOTS),
+            );
+            return;
+        }
         if ui.get_mode() == 1 && ui.get_source() == 1 {
             ui.set_limit_order(false);
         }
@@ -594,7 +656,7 @@ impl Desk {
 
     pub(super) fn switch_unit(&self, ui: &MainWindow, unit: i32) -> Result<()> {
         ensure!(supports_unit(ui.get_source(), unit), "请选择下单单位");
-        if ui.get_mode() != 0 || !self.personal.active() {
+        if ui.get_mode() != 0 || !self.personal.active() || self.share_contract(ui) {
             self.store.set(&unit_key(ui), &unit)?;
         }
         if unit != ui.get_order_unit() {
@@ -607,7 +669,8 @@ impl Desk {
     }
 
     pub(super) fn prepare(&mut self, ui: &MainWindow, long: bool) -> Result<()> {
-        if self.tick().is_some_and(|t| t.kind() == Kind::Swap) {
+        self.ensure_ticket_market(ui)?;
+        if self.share_contract(ui) || self.tick().is_some_and(|t| t.kind() == Kind::Swap) {
             self.ensure_open_allowed()?;
         }
         let t = self.ticket(ui, false)?;
@@ -654,7 +717,12 @@ impl Desk {
             t.size(o.qty, self.coin()),
             exact(t.price())
         );
-        if t.uses_lots() {
+        if self.share_contract(ui) {
+            let (cny, rate) = self.share_market()?;
+            text.push_str(&format!(
+                " USDT\nA 股模拟合约 · 1 张对应 1 股\n参考行情    {cny} CNY · 1 USD ≈ {rate} CNY"
+            ));
+        } else if t.uses_lots() {
             text.push_str(&format!("  ·  {} {}", exact(o.qty), self.coin()));
         }
         if o.kind == Kind::Swap {
@@ -755,6 +823,25 @@ impl Desk {
         let q = t.quote(o.qty, o.long)?;
         t.check_cap(&q, ready.input)?;
         ensure!(q.remaining >= D::ZERO, "可用余额不足");
+        if share::underlying(&o.market).is_some() {
+            ensure!(
+                self.share_contract(ui)
+                    && t.mode == 0
+                    && share::valid_contract(&o)
+                    && ui.get_quantity().trim().parse::<D>()? == ready.input
+                    && optional(ui.get_tp())? == o.tp
+                    && optional(ui.get_sl())? == o.sl,
+                CHANGED
+            );
+            self.ensure_open_allowed()?;
+            let mut b = self.book.clone();
+            b.place(o, t.mark)?;
+            Store::check_book(&b)?;
+            self.persist(b)?;
+            ui.set_quantity("".into());
+            self.note(ui, "模拟委托已提交");
+            return Ok(());
+        }
         let op = if o.kind == Kind::Spot && t.mode != 0 {
             Operation::Spot {
                 order: o,

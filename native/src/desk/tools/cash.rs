@@ -211,7 +211,7 @@ impl Catalog {
         } else if way == Way::Convert {
             for p in &d.book.positions {
                 let o = &p.order;
-                if o.kind != Kind::Spot || !o.long {
+                if o.kind != Kind::Spot || !o.long || o.market.starts_with("5:") {
                     continue;
                 }
                 let Ok(t) = d.current(&o.market) else {

@@ -1,6 +1,6 @@
 {
   "schema": "okx.content.v1",
-  "version": "2.1.0",
+  "version": "2.5.3",
   "filter_revision": 1,
   "majors": ["BTC", "ETH", "SOL", "XRP", "DOGE"],
   "aliases": {
@@ -60,6 +60,8 @@
     "guides": ["使用帮助", "Quick guides", "使い方", "도움말"]
   },
   "guides": [
+    {"name": ["A 股如何模拟买卖？", "How do A-share paper swaps work?", "A株の模擬売買方法", "A주 모의 거래 방법"], "body": ["在支持此功能的客户端切换到本地模拟，在行情页选择 A 股，按名称或代码查找个股。买入填 USDC 或 USDT 金额，卖出填模拟代币数量。两种币等额共用一份余额。获取报价，核对最低到账和手续费后确认。指数仅供查看。", "In local simulation, select A-shares in Markets and search by name or code. Pay USDC or USDT to buy, or enter tokens to sell. Both currencies use one shared balance at par. Check minimum received and fees before confirming. Indices are view only. Requires a compatible client.", "対応版のローカル模擬取引で相場からA株を選び、銘柄名かコードで検索します。購入はUSDCかUSDTの金額、売却は模擬トークンの数量を入力します。両通貨は同じ残高を等価で共有します。最低受取額と手数料を確認して確定します。指数は閲覧専用です。", "지원 버전에서 로컬 모의 거래를 켜고 시세의 A주에서 이름이나 코드로 검색하세요. 매수 시 USDC 또는 USDT 금액, 매도 시 모의 토큰 수량을 입력하세요. 두 통화는 같은 가치로 잔액을 공유합니다. 최소 수령액과 수수료를 확인한 후 확정하세요. 지수는 조회만 가능합니다."]},
+    {"name": ["如何修改模拟总余额？", "How do I change my paper balance?", "模擬総残高の変更方法", "모의 총잔액 수정 방법"], "body": ["新版客户端切换到本地模拟，在设置的交易账户中点模拟总余额旁的修改。输入新金额并核对可用余额，确认后保留持仓、委托和历史。重置也使用新金额。", "In local simulation, open Trading account in Settings. Edit the paper balance and review the amount available to trade. Positions, orders and history are kept. The new amount also applies after a reset. Requires a compatible client.", "対応版のローカル模擬取引で設定の取引口座を開き、模擬総残高を変更します。取引可能額を確認して確定してください。建玉、注文、履歴は保持されます。リセット時にも新しい金額が適用されます。", "지원 버전의 로컬 모의 거래에서 설정의 거래 계좌를 열고 모의 총잔액을 수정하세요. 거래 가능액을 확인한 후 확정하면 포지션, 주문 및 내역이 유지됩니다. 초기화할 때도 새 금액이 적용됩니다."]},
     {"name": ["如何查看板块行情？", "How do I view a sector?", "銘柄グループの表示方法", "테마별 시세를 보려면?"], "body": ["在行情页打开排序菜单，选择板块。点清除筛选可返回原列表。也可直接搜索比特币等名称。", "Open the sort menu in Markets and choose a sector. Clear the filter to return. You can also search by name, such as Bitcoin.", "相場の並べ替えでグループを選択します。解除すると元の一覧に戻ります。名称でも検索できます。", "시세 정렬 메뉴에서 테마를 선택하세요. 필터를 해제하면 원래 목록으로 돌아갑니다. 이름 검색도 가능합니다."]},
     {"name": ["怎样切换图表组合？", "How do I change chart presets?", "指標セットの切り替え", "차트 조합을 바꾸려면?"], "body": ["在交易页点指标，选择组合后可逐项调整参数。更新组合列表不会替换当前图表参数。", "Open Indicators on the trade page, choose a preset and adjust its values. Updates to the list leave your chart untouched.", "取引画面で指標を開き、セットを選んで数値を調整できます。一覧の更新後も現在の設定は残ります。", "거래 화면에서 지표를 열고 조합을 선택한 뒤 값을 조정하세요. 목록이 갱신되어도 현재 설정은 유지됩니다."]}
   ]

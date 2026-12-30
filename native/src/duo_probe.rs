@@ -51,6 +51,10 @@ impl Probe {
             "serial": serial,
             "width":size.width, "height":size.height, "scale":window.scale_factor(),
             "wide":ui.get_wide(), "chart":ui.get_show_chart(),
+            "panes": {
+                "x":ui.get_pane_x(), "leftWidth":ui.get_left_col(),
+                "rightOffset":ui.get_right_x(), "rightWidth":ui.get_right_col(),
+            },
             "page":ui.get_page(), "local":ui.get_mode()==0,
             "searchPreserved":ui.get_search()=="BTC",
             "draftPreserved":ui.get_limit_order() && ui.get_quantity()=="0.125" && ui.get_limit_price()=="12345",

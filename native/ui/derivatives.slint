@@ -1,0 +1,201 @@
+import { ScrollView, ListView } from "std-widgets.slint";
+import { Editing, Colors, Btn, Field, Label, Caption, Row } from "controls.slint";
+
+export struct ListedInfo {
+    venue:int, product:int, needs-key:bool, feed:string, indicative:bool, has-us-query:bool, underlying:string, has-more:bool, has-prev:bool, loading:bool, holdings:bool, selected:bool, closing:bool, expired:bool,
+    leverage:int, can-submit:bool, count:int, focus-key:string, symbol:string, contract:string,
+    price:string, currency:string, expiry:string, face:string, as-of:string, rate:string, position:string,
+    available:string, estimate:string, fee:string, remaining:string, result:string, note:string, error:bool, source:string
+}
+
+component Metric inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> value;
+    height:24px; spacing:4px;
+    Caption { width:94px; caption:root.title; }
+    Label { caption:root.value; horizontal-alignment:right; font-weight:500; }
+}
+
+component ContractRow inherits Rectangle {
+    in property <Row> data;
+    in property <bool> active;
+    callback choose();
+    height:62px;
+    background: root.active || zone.has-hover ? Colors.line : transparent;
+    border-radius:8px;
+    VerticalLayout {
+        padding:8px; spacing:3px;
+        HorizontalLayout {
+            Label {caption:root.data.name; font-weight:700; font-size:14px; }
+            Label {width:42%;caption:root.data.value; literal:true; font-weight:700;
+                 color:!root.data.flag ? Colors.ink : root.data.up ? Colors.plus : Colors.minus; horizontal-alignment:right;}
+        }
+        HorizontalLayout {
+            Caption {caption:root.data.meta;literal:true;}
+            Caption {width:39%;caption:root.data.detail; horizontal-alignment:right;}
+        }
+    }
+    Rectangle {height:1px;y:parent.height - 1px;background:Colors.line;}
+    accessible-role:button;
+    accessible-label:root.data.name+" "+root.data.meta+" "+root.data.value;
+    accessible-action-default=>{root.choose();}
+    zone:=TouchArea {mouse-cursor:pointer; clicked=>{Editing.finish();root.choose();}}
+}
+
+export component ListedPanel inherits Rectangle {
+    in property <ListedInfo> info;
+    in property <[Row]> rows;
+    in-out property <string> amount;
+    in-out property <string> api-key;
+    in-out property <string> symbol;
+    in-out property <string> query;
+    in property <bool> emergency;
+    in property <bool> dual;
+    in property <length> left-col;
+    in property <length> gap;
+    callback act(string,string);
+    private property <bool> form: root.info.selected && !root.dual;
+    private property <length> right-x: root.dual ? root.left-col + root.gap : 0px;
+    private property <bool> massive:root.info.venue==3;
+    private property <bool> remote-search:root.massive || root.info.venue>=5 || root.info.venue==2;
+    private property <bool> needs-key:root.info.needs-key;
+    private property <bool> future:root.info.product==0;
+    VerticalLayout {
+        spacing:8px;
+        HorizontalLayout {
+            height:40px; spacing:8px;
+            Btn {width:55px;title:"返回";hit=>{root.act("back","");}}
+            Label {caption:"全球期货与期权";font-size:root.width<340px ? 15px : 18px; font-weight:700;}
+            if root.emergency:Btn {width:78px;title:"紧急切断";primary:true;danger:true;hit=>{root.act("cut","");}}
+            if !root.emergency:Caption {width:72px;caption:"本地模拟"; color:Colors.accent;horizontal-alignment:right;}
+        }
+        if root.info.note!="":Label {height:36px;overflow:clip;font-size:12px;wrap:word-wrap;
+            caption:root.info.note;color:root.info.error ? Colors.minus : Colors.accent;}
+        Rectangle {
+            vertical-stretch:1;
+            if !root.form:VerticalLayout {
+                x:0px;y:0px;height:parent.height;width:root.dual ? root.left-col : parent.width;spacing:7px;
+                HorizontalLayout {
+                    height:37px;spacing:4px;
+                    Btn {title:"合约行情"; active:!root.info.holdings;hit=>{root.act("tab","0");}}
+                    Btn {title:"我的持仓 ("+root.info.count+")";active:root.info.holdings;hit=>{root.act("tab","1");}}
+                }
+                if !root.info.holdings:HorizontalLayout {
+                    height:36px;spacing:3px;
+                    for venue[i] in ["全部","股指","商品",root.future ? "国债" : "沪深ETF"]:Btn {
+                        title:venue; size:12px; active:i+4==root.info.venue; hit=>{root.act("venue",i+4);}
+                    }
+                }
+                if !root.info.holdings:HorizontalLayout {
+                    height:34px;spacing:3px;
+                    for venue[i] in ["加密","台指",root.future ? "海外" : "美股","Massive"]:Btn {
+                        title:venue; size:12px; active:i==root.info.venue; hit=>{root.act("venue",i);}
+                    }
+                }
+                if !root.info.holdings:HorizontalLayout {
+                    height:35px;spacing:4px;
+                    for product[i] in ["期货","看涨期权","看跌期权"]:Btn {
+                        title:product;size:12px;active:i==root.info.product;
+                        hit=>{root.act("product",i);}
+                    }
+                }
+                if !root.info.holdings && root.remote-search:Field {height:36px;value<=>root.symbol;
+                    hint:root.massive ? (root.future ? "ES NQ RTY YM GC CL …" : "SPY 2027-03-19 600")
+                        : root.info.venue==2 ? (root.future ? "COMEX" : "SPY / SPY 2027-03-19 600")
+                        : root.info.venue==7 ? (root.future ? "TL" : "510050")
+                        : root.info.venue==5 ? (root.future ? "IF" : "IO") : "沪金 / au";
+                }
+                if !root.info.holdings && root.massive:Field {height:38px;value<=>root.api-key;secret:true;hint:"Massive API Key · 本次会话";}
+                if !root.info.holdings:Caption {height:36px;overflow:clip;wrap:word-wrap;caption:root.info.source;}
+                HorizontalLayout {
+                    height:39px;spacing:5px;
+                    Field {value<=>root.query;hint:root.remote-search && !root.info.holdings ? "筛选当前列表" : "搜索代码、到期日或行权价";}
+                    if !root.info.holdings:Btn {width:74px;title:root.info.loading ? "加载中" : "查询行情";active:true;blocked:root.info.loading;hit=>{root.act("search","");}}
+                }
+                HorizontalLayout {
+                    height:!root.info.holdings && (root.info.has-more || root.info.has-prev) ? 32px : 20px;
+                    Caption {caption:"合约 · "+root.rows.length;}
+                    if !root.info.holdings && root.info.has-prev:Btn {width:64px;title:"上一页";size:11px;blocked:root.info.loading;hit=>{root.act("prev","");}}
+                    if !root.info.holdings && root.info.has-more:Btn {width:64px;title:"下一页";size:11px;blocked:root.info.loading;hit=>{root.act("next","");}}
+                    if root.info.holdings || (!root.info.has-more && !root.info.has-prev):Caption {caption:root.info.holdings ? "浮动盈亏 / USDT" : "行情快照";horizontal-alignment:right;}
+                }
+                if root.rows.length==0:Caption {height:62px;horizontal-alignment:center;
+                    caption:root.info.holdings ? "暂无匹配持仓" : root.info.loading ? "正在读取合约行情…" : root.massive ? "输入品种和密钥后查询" : "暂无匹配合约";}
+                ListView {
+                    vertical-stretch:1;
+                    for item in root.rows:ContractRow {
+                        data:item;active:root.info.focus-key==item.key;
+                        choose=>{root.act("select",item.key);}
+                    }
+                }
+            }
+            if root.dual && !root.info.selected:Rectangle {
+                x:root.right-x;width:parent.width - self.x; background:Colors.panel; border-radius:14px;
+                VerticalLayout {
+                    alignment:center; spacing:12px;padding:18px;
+                    Label {caption:"选择合约";font-size:19px;font-weight:700; horizontal-alignment:center;}
+                    Caption {height:54px;wrap:word-wrap;overflow:clip;caption:"期货可双向交易，期权可买入看涨或看跌合约并卖出平仓。";horizontal-alignment:center;}
+                    Caption {caption:"可用 "+root.info.available;horizontal-alignment:center;color:Colors.accent;}
+                }
+            }
+            if root.info.selected:ScrollView {
+                x:root.right-x;width:parent.width - self.x;horizontal-scrollbar-policy:always-off;
+                VerticalLayout {
+                    padding-left:3px;padding-right:9px;spacing:8px;alignment:start;
+                    Rectangle {
+                        height:106px;border-radius:12px;background:Colors.panel;
+                        VerticalLayout {
+                            padding:12px;spacing:4px;
+                            HorizontalLayout {
+                                Label {caption:root.info.contract; font-weight:700; font-size:16px;}
+                                Caption {width:74px;caption:root.info.currency;horizontal-alignment:right;}
+                            }
+                            Label {height:34px;caption:root.info.price;literal:true;color:Colors.accent; font-weight:700;font-size:23px;}
+                            Caption {caption:root.info.symbol;literal:true;}
+                        }
+                    }
+                    Metric {title:"行情时间"; value:root.info.as-of;}
+                    if root.info.indicative && root.info.underlying!="":Metric {title:"标的";value:root.info.underlying;}
+                    if root.info.indicative:Label {height:64px;wrap:word-wrap;overflow:clip;caption:root.info.has-us-query ? "美股期权快照 · 连接 Massive 核对合约与实时权限后可模拟。" : "仅行情 · 缺少完整规格、汇率或结算数据，暂不支持模拟成交。";}
+                    if root.info.indicative && root.info.has-us-query:Btn {height:40px;title:"用 Massive 查询";active:true;hit=>{root.act("broker","");}}
+                    if !root.info.indicative:VerticalLayout {
+                    spacing:8px;
+                    Metric {title:"模拟到期";value:root.info.expiry;}
+                    Metric {title:"合约乘数";value:root.info.face;}
+                    Metric {title:"折算汇率";value:root.info.rate;}
+                    if root.info.closing:Label {height:42px;overflow:clip;caption:root.info.position;wrap:word-wrap; font-weight:600;}
+                    HorizontalLayout {
+                        height:42px; spacing:6px;
+                        if root.needs-key && (root.info.holdings || !root.dual || !root.massive):Field {value<=>root.api-key;secret:true;hint:"Massive API Key · 本次会话";}
+                        if !root.needs-key || (!root.info.holdings && root.dual && root.massive):Caption {caption:root.info.feed;overflow:clip;wrap:word-wrap;}
+                        Btn {width:73px;active:true;blocked:root.info.loading;title:root.info.loading ? "加载中" : root.info.expired ? "重新查询" : "重新连接";hit=>{root.act("refresh","");}}
+                    }
+                    if root.future && !root.info.closing:HorizontalLayout {
+                        height:35px;spacing:4px;
+                        Caption {width:45px;caption:"逐仓";}
+                        for gear in [1,5,10,20,50]:Btn {title:gear+"×"; size:12px; active:root.info.leverage==gear;hit=>{root.act("gear",gear);}}
+                    }
+                    if !root.info.expired:HorizontalLayout {
+                        height:45px;spacing:6px;
+                        Field {value<=>root.amount; hint:"数量（张）";pad:"listed-qty";}
+                        if root.info.closing:Btn {width:58px;title:"全部";hit=>{root.act("all","");}}
+                        if !root.info.closing:Label {width:30px;caption:"张";horizontal-alignment:center;}
+                    }
+                    Metric {title:"可用";value:root.info.available;}
+                    Metric {title:root.info.closing ? "释放占用" : root.future ? "保证金" : "权利金";value:root.info.estimate;}
+                    Metric {title:"手续费";value:root.info.fee;}
+                    if root.info.remaining!="":Metric {title:"下单后可用";value:root.info.remaining;}
+                    if root.info.result!="":Label {height:32px;wrap:word-wrap;overflow:clip;font-weight:600;caption:root.info.result; color:root.info.can-submit ? Colors.accent : Colors.minus;}
+                    if !root.info.expired:HorizontalLayout {
+                        height:46px;spacing:8px;
+                        Btn {title:root.info.closing ? (root.future ? "平仓" : "卖出平仓") : root.future ? "开多" : root.info.product==1 ? "买入看涨" : "买入看跌";
+                            primary:true;blocked:!root.info.can-submit;hit=>{root.act("review","long");}}
+                        if root.future && !root.info.closing:Btn {title:"开空";danger:true;primary:true;blocked:!root.info.can-submit;hit=>{root.act("review","short");}}
+                    }
+                    Caption {height:54px;wrap:word-wrap;overflow:clip;caption:root.info.expired ? "按到期日结算数据自动结算。未公布时将重试，不使用快照代替。" : "报价超过 3 秒暂停成交，到期自动模拟现金结算。";}
+                    }
+                }
+            }
+        }
+    }
+}

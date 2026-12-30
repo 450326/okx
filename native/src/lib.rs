@@ -3,6 +3,7 @@ pub mod book;
 mod center;
 mod chain;
 mod chart;
+pub mod derivatives;
 mod desk;
 #[cfg(any(test, all(target_os = "ios", target_abi = "sim")))]
 mod duo_probe;

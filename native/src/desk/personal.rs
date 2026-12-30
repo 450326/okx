@@ -169,7 +169,7 @@ impl Desk {
             return Ok(());
         }
         let mut prefs = self.capture_preferences(ui);
-        if action == "order-unit" && ui.get_mode() == 0 {
+        if action == "order-unit" && ui.get_mode() == 0 && ui.get_source() != ASHARE as i32 {
             let i = ui.get_source() as usize;
             *prefs.units.get_mut(i).context("请选择市场")? = ui.get_order_unit();
         }
@@ -195,6 +195,10 @@ impl Desk {
     }
 
     fn apply_account(&mut self, ui: &MainWindow, switching: bool) -> Result<()> {
+        self.clear_share_swap(ui);
+        if switching {
+            Self::clear_capital(ui);
+        }
         let prefs = if let Some(a) = self.personal.active.as_ref() {
             if switching || a.state.pending() {
                 ui.set_personal_addr(a.state.address_field().into());
@@ -225,6 +229,7 @@ impl Desk {
             }
         };
         // Frequent mark updates must not reset the other device's local UI.
+        self.plot_dirty.set(true);
         if switching || self.personal.applied.as_ref() != Some(&prefs) {
             self.stars = prefs.stars.iter().cloned().collect();
             self.indicators = prefs.indicators.clone();

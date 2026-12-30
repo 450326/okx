@@ -71,6 +71,95 @@ fn trade(a: &mut Account, s: &Store) -> Result<()> {
 }
 
 #[test]
+fn saved_paper_capital_and_share_fills_are_scoped_to_the_local_account() -> Result<()> {
+    let dir = TestDir::new();
+    let s = dir.open();
+    let mut pc = desktop(&s)?;
+    let mut b = pc.state.image.book.clone();
+    b.adjust_capital(D::from(12345))?;
+    b.transfer(D::from(10), false)?;
+    let key = "5:sz000001";
+    let (cny, fx) = (D::from(14), D::from(7));
+    let q = b.quote_share(key, false, share::Cash::Usdt, "100", cny, fx)?;
+    b.swap_share(key, &q, cny, fx)?;
+    let mut prefs = pc.state.image.prefs.clone();
+    prefs.stars.insert(key.into());
+    pc.update(&s, &b, &prefs)?;
+    let reloaded = Account::load(&s, Some((NAME, PASS)))?;
+    let saved = &reloaded.state.image.book;
+    assert_eq!(saved.free(), D::from(12235));
+    assert_eq!(saved.reset_book().balance, D::from(12345));
+    assert_eq!(saved.share_available(key, true), q.receive);
+    assert_eq!(saved.history.len(), 3);
+    assert_eq!(
+        s.get::<Book>("book")?.unwrap().balance,
+        Book::default().balance
+    );
+    Ok(())
+}
+
+#[test]
+fn leveraged_shares_and_options_survive_account_reload() -> Result<()> {
+    use crate::{
+        book::{
+            listed::{Action, Trade},
+            now, Kind,
+        },
+        derivatives::{Product, Quote, Venue},
+    };
+    let dir = TestDir::new();
+    let store = dir.open();
+    let mut pc = desktop(&store)?;
+    let mut b = pc.state.image.book.clone();
+    let t = now();
+    let key = share::contract("5:sh600519");
+    b.place(
+        Order {
+            market: key,
+            qty: 2.into(),
+            kind: Kind::Swap,
+            long: false,
+            leverage: 10,
+            ..Default::default()
+        },
+        200.into(),
+    )?;
+    let quote = Quote {
+        venue: Venue::Taifex,
+        root: "TXO".into(),
+        symbol: "TXO-202701-30000-P".into(),
+        face: 50.into(),
+        strike: 30000.into(),
+        price: 100.into(),
+        fx: 32.into(),
+        at: t,
+        expiry: t + 3600,
+        product: Product::Put,
+    };
+    b.execute_listed(
+        &Trade {
+            quote,
+            qty: 2,
+            action: Action::Open {
+                long: true,
+                leverage: 1,
+            },
+        },
+        t,
+    )?;
+    pc.update(&store, &b, &pc.state.image.prefs.clone())?;
+    let loaded = Account::load(&store, Some((NAME, PASS)))?;
+    let saved = &loaded.state.image.book;
+    assert_eq!(saved.listed, b.listed);
+    assert_eq!(saved.free(), b.free());
+    assert_eq!(saved.positions.len(), 1);
+    assert_eq!(saved.used(), D::new(3525, 1));
+    assert_eq!(saved.history.len(), 2);
+    assert!(store.get::<Book>("book")?.unwrap().listed.is_empty());
+    Ok(())
+}
+
+#[test]
 fn login_is_local_encrypted_and_stale_writers_fail() -> Result<()> {
     let dir = TestDir::new();
     let s = dir.open();

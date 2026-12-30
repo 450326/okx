@@ -1,0 +1,57 @@
+import { Colors, Caption } from "controls.slint";
+
+export struct ChartMarker { center: float, anchor: float, buy: bool }
+export struct ChartLevel { anchor: float, label-y: float, caption: string, tint: color }
+
+// Coordinates are fractions of the image, not window pixels. In particular the
+// Duo can move the same plot to a different pane without requesting new bars.
+export component ChartSurface inherits Rectangle {
+    in property <image> source;
+    in property <[ChartMarker]> markers;
+    in property <[ChartLevel]> levels;
+    clip: true;
+    Image { width:parent.width; height:parent.height; source:root.source; image-fit:fill; }
+    if root.height >= 125px: Rectangle {
+        for level in root.levels: Rectangle {
+            x: 2px; width: 1px;
+            y: parent.height * min(level.anchor, level.label-y);
+            height: parent.height * abs(level.anchor - level.label-y);
+            background: level.tint;
+        }
+        for level in root.levels: Rectangle {
+            x: 2px;
+            width: min(parent.width - 4px, title.preferred-width + 10px);
+            height: 16px;
+            y: clamp(parent.height * level.label-y - 8px, 0px, parent.height - self.height);
+            background: Colors.bg.transparentize(0.06);
+            border-radius: 3px;
+            Rectangle { x:0px; width:2px; background:level.tint; }
+            title := Caption {
+                x:6px; width:parent.width - 8px; caption:level.caption;
+                color:level.tint; font-size:11px; font-weight:600;
+            }
+        }
+    }
+    for m in root.markers: Rectangle {
+        width:12px; height:root.height >= 125px ? 18px : 12px;
+        x:clamp(parent.width * m.center - self.width/2, 0px, parent.width - self.width);
+        y:clamp(parent.height * m.anchor + (m.buy ? 2px : -self.height - 2px), 0px, parent.height - self.height);
+        property <color> ink: m.buy ? Colors.plus : Colors.minus;
+        if root.height >= 125px && m.buy: Path {
+            x:1px; y:0px; width:10px; height:6px;
+            fill:parent.ink; commands:"M0 6 L5 0 L10 6 Z";
+        }
+        if root.height >= 125px && !m.buy: Path {
+            x:1px; y:12px; width:10px; height:6px;
+            fill:parent.ink; commands:"M0 0 L5 6 L10 0 Z";
+        }
+        Rectangle {
+            height:12px; y:m.buy ? parent.height - self.height : 0px;
+            border-radius:2px; background:parent.ink;
+            Caption {
+                literal:true; caption:m.buy ? "B" : "S"; font-weight:700;
+                color:Colors.bg; font-size:10px; horizontal-alignment:center;
+            }
+        }
+    }
+}

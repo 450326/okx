@@ -1,24 +1,28 @@
 mod addresses;
+mod ashares;
 mod assistant;
+mod capital;
 mod chain;
 mod funds;
 mod history;
 mod home;
+mod listed;
 mod personal;
 mod positions;
 mod remote_control;
+mod share_swap;
 mod ticket;
 mod tools;
 mod trade_activity;
 mod updater;
 use crate::{
-    book::{fmt, number, Book, Kind, Order},
+    book::{fmt, number, share, Book, Kind, Order},
     center::Reply,
     chart,
     indicators::{Indicators, LABELS},
-    market::{self, Bar, Level, Tick, BARS, SOURCES},
+    market::{self, ashare, Bar, Level, Tick, ASHARE, BARS, SOURCES},
     screener::View,
-    session::{Account, Item, Operation, Session},
+    session::{Account, Fill, Item, Operation, Session},
     store::Store,
     time_label, MainWindow, Row,
 };
@@ -57,7 +61,16 @@ fn row(item: &Item) -> Row {
         value: item.value.clone().into(),
         detail: item.detail.clone().into(),
         up: item.gain,
-        flag: false,
+        ..Default::default()
+    }
+}
+fn share_turnover(n: f64) -> String {
+    if n >= 1e8 {
+        format!("{:.2}亿元", n / 1e8)
+    } else if n >= 1e4 {
+        format!("{:.2}万元", n / 1e4)
+    } else {
+        format!("{n:.0}元")
     }
 }
 fn turnover(n: f64) -> String {
@@ -76,11 +89,18 @@ fn turnover(n: f64) -> String {
 }
 
 enum Update {
+    Listed(
+        u64,
+        crate::derivatives::catalog::Market,
+        Result<crate::derivatives::catalog::Batch>,
+    ),
+    Shares(Result<ashare::Batch>),
     Prices(usize, Result<Vec<Tick>>),
     Classes(Result<market::ContractCatalog>),
     SpotClasses(Result<market::SpotCatalog>),
     Curve(u64, Result<Vec<(i64, D)>>),
     Candles(String, i32, Result<Vec<Bar>>),
+    Fills(u64, Vec<Fill>),
     Depth(String, Result<Vec<Level>>),
     Login(Result<(Session, Account)>),
     Center(u64, Result<Reply>),
@@ -92,6 +112,9 @@ enum Update {
     News(u64, String, Result<(String, Vec<crate::news::Article>)>),
 }
 enum Prompt {
+    Listed(Box<listed::Review>),
+    Capital(Box<capital::Adjustment>),
+    Share(Box<share_swap::Quote>),
     Utility(Box<tools::Approval>),
     InstallUpdate,
     Ai(Box<assistant::Permit>, u8),
@@ -130,6 +153,9 @@ pub struct Desk {
     session: Option<Session>,
     account: Account,
     ticks: HashMap<usize, Vec<Tick>>,
+    shares: ashares::Scanner,
+    share_swap: share_swap::Panel,
+    listed: listed::Panel,
     selected: String,
     stars: HashSet<String>,
     contract_sizes: HashMap<String, D>,
@@ -154,6 +180,8 @@ pub struct Desk {
     tx: Sender<(String, D)>,
     rx: Receiver<(String, D)>,
     bars: Vec<Bar>,
+    fill_request: u64,
+    plot_dirty: std::cell::Cell<bool>,
     indicators: Indicators,
     count: usize,
     offset: usize,
@@ -187,14 +215,14 @@ impl Desk {
         let stars = store.get("stars")?.unwrap_or_default();
         let news_enabled = store.get::<bool>("news-enabled")?.unwrap_or(true);
         let classes = store.get("okx-instrument-classes")?.unwrap_or_default();
-        let mut views = store
-            .get::<[View; SOURCES.len()]>("market-views")?
-            .unwrap_or_default();
-        for (src, view) in views.iter_mut().enumerate() {
-            if !view.valid(src) {
-                *view = View::default()
-            }
-        }
+        let saved = store.get::<Vec<View>>("market-views")?.unwrap_or_default();
+        let views = std::array::from_fn(|src| {
+            saved
+                .get(src)
+                .copied()
+                .filter(|view| view.valid(src))
+                .unwrap_or_default()
+        });
         let lang = store.get::<i32>("language")?.unwrap_or_default();
         ui.set_language(lang.clamp(0, 3));
         ui.set_sources(strings(SOURCES));
@@ -209,7 +237,12 @@ impl Desk {
         });
         let mut ticks = HashMap::new();
         for i in 0..SOURCES.len() {
-            if let Some(list) = store.get::<Vec<Tick>>(&format!("cache-{i}"))? {
+            if let Some(mut list) = store.get::<Vec<Tick>>(&format!("cache-{i}"))? {
+                list.retain(|t| {
+                    t.source == i
+                        && t.key.starts_with(&format!("{i}:"))
+                        && (i != ASHARE || ashare::valid(t))
+                });
                 ticks.insert(i, list);
             }
         }
@@ -245,6 +278,9 @@ impl Desk {
             curve_request: 0,
             curve_at: time,
             views,
+            shares: ashares::Scanner::new(ticks.get(&ASHARE).is_some_and(|v| !v.is_empty())),
+            share_swap: Default::default(),
+            listed: Default::default(),
             ticks,
             selected: String::new(),
             session: None,
@@ -258,6 +294,8 @@ impl Desk {
             rx,
             epoch: Arc::new(AtomicU64::new(0)),
             bars: vec![],
+            fill_request: 0,
+            plot_dirty: Default::default(),
             count: if ui.get_desktop() { 88 } else { 52 },
             offset: 0,
             refresh_at: time,
@@ -306,14 +344,32 @@ impl Desk {
         self.find(&self.selected)
     }
     fn find(&self, key: &str) -> Option<&Tick> {
-        self.ticks.values().flatten().find(|t| t.key == key)
+        self.ticks
+            .get(&key.split_once(':')?.0.parse::<usize>().ok()?)?
+            .iter()
+            .find(|t| t.key == key)
     }
     fn name(&self, key: &str) -> String {
+        if let Some(symbol) = key.strip_prefix("D:") {
+            return symbol.replace(':', " · ");
+        }
+        if let Some(k) = share::underlying(key) {
+            return format!("{} · 合约", self.name(k));
+        }
+        if share::is_stock(key) {
+            return self.find(key).map_or_else(
+                || share::token(key),
+                |t| format!("{} · {}", t.label, share::token(key)),
+            );
+        }
         self.find(key)
             .map(|t| t.label.clone())
             .unwrap_or_else(|| key.to_string())
     }
     fn fresh(&self, t: &Tick) -> bool {
+        if t.source == ASHARE && t.key != self.selected {
+            return self.held_share_fresh(&t.key);
+        }
         self.received
             .get(&t.source)
             .is_some_and(|x| x.elapsed().as_secs() < 25)
@@ -322,12 +378,17 @@ impl Desk {
     fn current(&self, key: &str) -> Result<&Tick> {
         self.find(key)
             .filter(|t| self.fresh(t))
-            .context("报价缺失或已过期，请刷新后再交易")
+            .context(if key.starts_with("5:") {
+                "等待 A 股行情刷新"
+            } else {
+                "报价缺失或已过期，请刷新后再交易"
+            })
     }
     fn persist(&mut self, mut b: Book) -> Result<()> {
         b.sample_equity(crate::book::now());
         self.personal.save_book(&self.store, &b)?;
         self.book = b;
+        self.plot_dirty.set(true);
         Ok(())
     }
     fn default_tick(&mut self, ui: &MainWindow) {
@@ -363,8 +424,18 @@ impl Desk {
         ui.set_high_leverage(false);
     }
     fn choose(&mut self, ui: &MainWindow, key: String) {
+        self.clear_share_swap(ui);
         let tag = self.epoch.fetch_add(1, Ordering::Relaxed) + 1;
+        if self.selected != key {
+            self.news_request = self.news_request.wrapping_add(1);
+            self.news_loading = false;
+            if key.starts_with("5:") {
+                self.received.remove(&ASHARE);
+                self.refresh_at = Instant::now();
+            }
+        }
         self.selected = key;
+        self.refresh_fills();
         self.last_ws = None;
         self.offset = 0;
         self.bars.clear();
@@ -387,7 +458,49 @@ impl Desk {
         self.plot(ui);
     }
     fn plot(&self, ui: &MainWindow) {
-        chart::draw(ui, &self.bars, self.count, self.offset, &self.indicators);
+        self.plot_dirty.set(false);
+        let contract = self
+            .share_contract(ui)
+            .then(|| share::contract(&self.selected));
+        let overlay = if let Some(session) = &self.session {
+            chart::Overlay::connected(&self.account, &self.selected, session.mode >= 2)
+        } else {
+            let market = contract.as_deref().unwrap_or(&self.selected);
+            let rate = if share::quote_key(market).is_some() {
+                self.share_rate().ok()
+            } else {
+                Some(D::ONE)
+            };
+            chart::Overlay::local(&self.book, market, rate)
+        };
+        chart::draw(
+            ui,
+            &self.bars,
+            self.count,
+            self.offset,
+            &self.indicators,
+            &overlay,
+        );
+    }
+    // Optional chart data must never block trading or invalidate an account snapshot.
+    fn refresh_fills(&mut self) {
+        self.fill_request = self.fill_request.wrapping_add(1);
+        let Some(session) = self.session.as_ref().filter(|s| s.mode >= 2) else {
+            return;
+        };
+        self.account.fills.retain(|f| f.market == self.selected);
+        if !self.selected.starts_with("0:") && !self.selected.starts_with("1:") {
+            return;
+        }
+        let session = session.clone();
+        let market = self.selected.clone();
+        let tag = self.fill_request;
+        let sender = self.feed.clone();
+        std::thread::spawn(move || {
+            if let Ok(fills) = session.recent_fills(&market) {
+                let _ = sender.send(Update::Fills(tag, fills));
+            }
+        });
     }
     fn show_indicators(&self, ui: &MainWindow) {
         ui.set_layers(model(self.indicators.enabled.to_vec()));
@@ -423,6 +536,11 @@ impl Desk {
         let top = ui.get_chart_top().parse::<f64>()?;
         let bottom = ui.get_chart_bottom().parse::<f64>()?;
         let value = number(format!("{:.12}", top + (bottom - top) * y).as_str())?;
+        let value = if self.share_contract(ui) {
+            share::price(value, self.share_market()?.1)?
+        } else {
+            value
+        };
         ui.set_limit_price(value.normalize().to_string().into());
         ui.set_limit_order(true);
         Ok(())
@@ -437,6 +555,28 @@ impl Desk {
     fn fetch(&mut self, src: usize) {
         if self.loading.insert(src) {
             let sender = self.feed.clone();
+            if src == ASHARE {
+                let selected = self.selected.clone();
+                let holdings = self
+                    .held_share_keys()
+                    .map(str::to_owned)
+                    .collect::<HashSet<_>>()
+                    .into_iter()
+                    .collect::<Vec<_>>();
+                let stars = self
+                    .stars
+                    .iter()
+                    .filter(|s| s.starts_with("5:"))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                std::thread::spawn(move || {
+                    let _ = sender.send(Update::Prices(
+                        ASHARE,
+                        ashare::priority_with_holdings(&selected, &holdings, &stars),
+                    ));
+                });
+                return;
+            }
             std::thread::spawn(move || {
                 let _ = sender.send(Update::Prices(src, market::quotes(src)));
             });
@@ -473,12 +613,10 @@ impl Desk {
     fn update_equity(&mut self, ui: &MainWindow, time: Instant) -> Result<()> {
         if time >= self.sample_at && self.personal.writer() {
             self.sample_at = time + Duration::from_secs(300);
-            if self
-                .book
-                .positions
-                .iter()
-                .all(|p| self.current(&p.order.market).is_ok())
-            {
+            if self.book.positions.iter().all(|p| {
+                self.current(share::underlying(&p.order.market).unwrap_or(&p.order.market))
+                    .is_ok()
+            }) {
                 self.persist(self.book.clone())?;
             }
         }
@@ -531,6 +669,22 @@ impl Desk {
         Ok(())
     }
     fn on_markets(&mut self, ui: &MainWindow, src: usize, values: Vec<Tick>) -> Result<()> {
+        if src == ASHARE {
+            self.mark_shares(&values)?;
+            let choose = ui.get_source() == ASHARE as i32
+                && self.tick().is_none()
+                && self.book.share_available(&self.selected, true).is_zero();
+            let updated: Vec<_> = values.iter().map(|t| t.key.clone()).collect();
+            let list = self.ticks.entry(src).or_default();
+            ashare::merge(list, values);
+            if choose {
+                self.default_tick(ui);
+            }
+            if updated.contains(&self.selected) {
+                self.received.insert(src, Instant::now());
+            }
+            return Ok(());
+        }
         self.check_alerts(ui, values.iter().map(|t| (t.key.as_str(), t.price)));
         if self.personal.writer() {
             let mut b = self.book.clone();
@@ -590,6 +744,8 @@ impl Desk {
                 }
                 Err(_) => self.classes_at = Instant::now() + Duration::from_secs(60),
             },
+            Update::Listed(tag, market, result) => self.receive_listed(ui, tag, market, result)?,
+            Update::Shares(result) => self.share_batch(ui, result)?,
             Update::Prices(src, res) => {
                 self.loading.remove(&src);
                 match res {
@@ -612,6 +768,10 @@ impl Desk {
                 self.offset = self.offset.min(self.bars.len().saturating_sub(self.count));
                 self.plot(ui);
                 self.refresh_tool_bars(ui);
+            }
+            Update::Fills(tag, fills) if tag == self.fill_request => {
+                self.account.fills = fills;
+                self.plot_dirty.set(true);
             }
             Update::Depth(key, res) if key == self.selected => {
                 let levels = res?;
@@ -658,6 +818,9 @@ impl Desk {
                     let value = (rate, crate::book::now());
                     self.store.set("usd-cny", &value)?;
                     self.fx = Some(value);
+                    if ui.get_source() == ASHARE as i32 {
+                        self.plot_dirty.set(true);
+                    }
                 }
             }
             Update::Logout(result) => {
@@ -669,6 +832,7 @@ impl Desk {
             Update::Login(result) => {
                 self.set_busy(ui, false);
                 let (session, account) = result?;
+                self.clear_share_swap(ui);
                 if ui.get_ai_open() {
                     self.ai_leave(ui);
                 }
@@ -682,6 +846,8 @@ impl Desk {
                 self.clear_remote_curve();
                 self.session = Some(session);
                 self.account = account;
+                self.refresh_fills();
+                self.plot_dirty.set(true);
                 self.account_at = Some(Instant::now());
                 self.sync_at = Instant::now() + Duration::from_secs(20);
                 ui.set_page(3);
@@ -700,7 +866,13 @@ impl Desk {
                     self.store.finish(&id, "synced")?;
                 }
                 self.account_at = None;
-                self.account = result?;
+                let mut account = result?;
+                if self.session.as_ref().is_some_and(|s| s.mode >= 2) {
+                    account.fills = std::mem::take(&mut self.account.fills);
+                }
+                self.account = account;
+                self.refresh_fills();
+                self.plot_dirty.set(true);
                 self.account_at = Some(Instant::now());
             }
             Update::Trade(res, id, submitted, automatic) => {
@@ -755,6 +927,7 @@ impl Desk {
     pub fn pump(&mut self, ui: &MainWindow) -> Result<()> {
         self.refresh_confirmation(ui);
         self.pump_tools(ui);
+        self.pump_listed(ui);
         self.chain.pump(ui, &self.store);
         self.addresses.pump(ui, &self.store);
         if std::mem::take(&mut self.chain.settled) {
@@ -804,10 +977,19 @@ impl Desk {
                 let _ = sender.send(Update::Classes(market::instruments()));
             });
         }
+        if src == ASHARE && ui.get_page() <= 1 {
+            self.scan_shares(time);
+        }
+        let held_shares = self.has_shares();
         if time >= self.refresh_at {
             self.refresh_at = time + Duration::from_secs(12);
-            self.fetch(src);
-            for s in 0..SOURCES.len() {
+            if src != ASHARE || ui.get_page() <= 1 {
+                self.fetch(src);
+            }
+            if held_shares {
+                self.fetch(ASHARE);
+            }
+            for s in 0..ASHARE {
                 if self.tools.watching(s)
                     || self
                         .book
@@ -832,7 +1014,12 @@ impl Desk {
         if self.session.is_some() && self.prompt.is_none() && time >= self.sync_at {
             self.sync(ui)?;
         }
-        if ui.get_currency() == 2 && time >= self.fx_due && !self.fx_pending {
+        if (ui.get_currency() == 2
+            || held_shares
+            || (src == ASHARE && self.session.is_none() && ui.get_page() <= 1))
+            && time >= self.fx_due
+            && !self.fx_pending
+        {
             self.fx_pending = true;
             let sender = self.feed.clone();
             std::thread::spawn(move || {
@@ -865,7 +1052,7 @@ impl Desk {
         let mut watched = Vec::new();
         let watching = self.tools.watching(src);
         while let Ok((key, price)) = self.rx.try_recv() {
-            if key == self.selected {
+            if src != ASHARE && key == self.selected {
                 if watching {
                     watched.push((key, price));
                 }
@@ -900,11 +1087,12 @@ impl Desk {
                         self.persist(b)?;
                     } else {
                         self.book = b;
+                        self.plot_dirty.set(true);
                     }
                 }
                 if let Some(bar) = self.bars.last_mut() {
                     let n = price.to_string().parse::<f64>()?;
-                    let length = [60, 300, 900, 1800, 3600, 14400, 86400][ui.get_period() as usize];
+                    let length = market::BAR_SECONDS[ui.get_period() as usize];
                     if crate::book::now() >= bar.ts.saturating_add(length) {
                         self.details_at =
                             self.details_at.min(Instant::now() + Duration::from_secs(1));
@@ -930,8 +1118,13 @@ impl Desk {
         self.ai_pump(ui);
         if dirty {
             self.render(ui);
-        } else if ui.get_page() == 1 {
+        } else if ui.get_show_ticket() {
+            if src == ASHARE {
+                self.render_share_swap(ui);
+            }
             self.render_ticket(ui);
+        } else if ui.get_page() == 1 && src == ASHARE {
+            self.render_share_swap(ui);
         }
         self.status(ui);
         Ok(())
@@ -1036,7 +1229,7 @@ impl Desk {
         if self.news_loading && !force {
             return;
         }
-        let stock = self.classes.get(tick.symbol()) == Some(&true);
+        let stock = tick.source == ASHARE || self.classes.get(tick.symbol()) == Some(&true);
         let tag = self.news_request.wrapping_add(1);
         self.news_request = tag;
         self.news_loading = true;
@@ -1060,7 +1253,7 @@ impl Desk {
         if cfg!(test) {
             return Ok(Vec::new());
         }
-        let stock = self.classes.get(tick.symbol()) == Some(&true);
+        let stock = tick.source == ASHARE || self.classes.get(tick.symbol()) == Some(&true);
         let result = crate::news::fetch(tick, stock);
         let entry = match &result {
             Ok((provider, articles)) => NewsCache {
@@ -1082,6 +1275,9 @@ impl Desk {
             .map_err(|err| err.to_string())
     }
     fn status(&self, ui: &MainWindow) {
+        if ui.get_source() == ASHARE as i32 {
+            return self.share_status(ui);
+        }
         let is_live = self.tick().is_some_and(|t| self.fresh(t));
         ui.set_connected(is_live);
         let kind = if self.last_ws.is_some_and(|v| v.elapsed().as_secs() < 12) {
@@ -1134,24 +1330,30 @@ impl Desk {
                     spot: o.kind == Kind::Spot,
                     quantity: o.qty,
                     entry: Some(p.entry),
+                    liquidation: p.isolated_liquidation(),
                     mark: Some(p.mark),
                     margin: (o.kind == Kind::Swap).then_some(p.margin),
                     pnl: Some(p.pnl()),
                     ratio: p.pnl().checked_div(p.margin),
                 }),
                 title: self.name(&o.market),
-                caption: format!(
-                    "{} {}× · {}",
-                    if o.long { "多" } else { "空" },
-                    o.leverage,
-                    o.qty
-                ),
+                caption: if share::is_stock(&o.market) {
+                    format!("模拟代币 · {}", o.qty)
+                } else {
+                    format!(
+                        "{} {}× · {}",
+                        if o.long { "多" } else { "空" },
+                        o.leverage,
+                        o.qty
+                    )
+                },
                 detail: format!("均价 {}", fmt(p.entry, 8)),
                 value: fmt(p.pnl(), 5),
                 gain: p.pnl() >= D::ZERO,
                 ..Default::default()
             });
         }
+        self.listed_positions(&mut a);
         for o in &b.pending {
             a.orders.push(Item {
                 id: o.id.to_string(),
@@ -1180,6 +1382,22 @@ impl Desk {
         a
     }
     pub fn render(&self, ui: &MainWindow) {
+        if self.plot_dirty.get() {
+            self.plot(ui);
+        }
+        self.render_listed(ui);
+        self.render_share_swap(ui);
+        if ui.get_page() == 4 && ui.get_mode() == 0 {
+            ui.set_paper_total(fmt(self.book.total_balance(), 8).into());
+            ui.set_paper_minimum(
+                self.book
+                    .minimum_balance()
+                    .round_dp_with_strategy(8, rust_decimal::RoundingStrategy::ToPositiveInfinity)
+                    .normalize()
+                    .to_string()
+                    .into(),
+            );
+        }
         self.status(ui);
         self.news_render(ui);
         let page = ui.get_page();
@@ -1234,7 +1452,7 @@ impl Desk {
         self.render_overview(ui);
         ui.set_card_free(display(a.available));
         ui.set_available(fmt(a.available, 4).into());
-        if page == 1 {
+        if ui.get_show_ticket() {
             self.render_ticket(ui);
             self.render_activity(ui, a);
         }
@@ -1277,7 +1495,8 @@ impl Desk {
             ui.set_sort_key(view.sort);
             ui.set_ascending(view.ascending);
             ui.set_no_classes(
-                view.group >= 2
+                src <= 1
+                    && view.group >= 2
                     && !self
                         .classes
                         .keys()
@@ -1291,7 +1510,7 @@ impl Desk {
                 &ui.get_search(),
                 &self.updater.content,
             );
-            if src != 4 {
+            if src < 4 {
                 self.updater.filter(&mut rows);
             }
             ui.set_selection_visible(rows.iter().any(|t| t.key == self.selected));
@@ -1300,12 +1519,23 @@ impl Desk {
                 .map(|t| Row {
                     key: t.key.clone().into(),
                     name: t.label.clone().into(),
-                    meta: view
-                        .metric(t)
-                        .map(turnover)
-                        .unwrap_or_else(|| "—".into())
-                        .into(),
-                    value: fmt(t.price, 8).into(),
+                    code: if src == ASHARE {
+                        t.symbol().to_ascii_uppercase().into()
+                    } else {
+                        SharedString::default()
+                    },
+                    meta: if src == ASHARE {
+                        share_turnover(t.volume)
+                    } else {
+                        view.metric(t).map(turnover).unwrap_or_else(|| "—".into())
+                    }
+                    .into(),
+                    value: if src == ASHARE {
+                        format!("{:.2}", t.price)
+                    } else {
+                        fmt(t.price, 8)
+                    }
+                    .into(),
                     detail: if src == 4 {
                         format!("{}%", fmt(t.price * D::from(100), 2))
                     } else {
@@ -1380,17 +1610,36 @@ impl Desk {
                 t.is_some_and(|t| t.source == 1 && self.classes.get(t.symbol()) == Some(&true)),
             );
             ui.set_star(self.stars.contains(&self.selected));
-            ui.set_symbol(t.map_or("选择交易对", |t| t.label.as_str()).into());
+            ui.set_symbol(match t {
+                Some(t) if src == ASHARE => {
+                    format!("{} {}", t.label, t.symbol().to_ascii_uppercase()).into()
+                }
+                Some(t) => t.label.clone().into(),
+                None if src == ASHARE => "选择股票或指数".into(),
+                None => "选择交易对".into(),
+            });
             ui.set_price(
-                t.map(|t| fmt(t.price, 8))
-                    .unwrap_or_else(|| "—".into())
-                    .into(),
+                t.map(|t| {
+                    if src == ASHARE {
+                        format!("{:.2}", t.price)
+                    } else {
+                        fmt(t.price, 8)
+                    }
+                })
+                .unwrap_or_else(|| "—".into())
+                .into(),
             );
             ui.set_rising(t.is_some_and(|t| t.change >= 0.));
             ui.set_change(
                 t.map(|t| {
                     if t.source == 4 {
                         t.label.clone()
+                    } else if t.source == ASHARE {
+                        format!(
+                            "涨跌 {:+.2}%   成交额 {}",
+                            t.change,
+                            share_turnover(t.volume)
+                        )
                     } else {
                         format!(
                             "24H  {:+.2}%     成交额  {}     ·    拖动查看历史",
@@ -1409,6 +1658,11 @@ impl Desk {
 impl Desk {
     fn select(&mut self, ui: &MainWindow, key: &str) -> Result<()> {
         if ui.get_page() == 0 {
+            ensure!(
+                self.find(key)
+                    .is_some_and(|t| t.source == ui.get_source() as usize),
+                "行情列表已变化，请重新选择"
+            );
             self.choose(ui, key.into());
             if !ui.get_wide() {
                 ui.set_page(1);
@@ -1470,6 +1724,14 @@ impl Desk {
             );
         }
         if close {
+            if self.session.is_none() && crate::derivatives::valid_record(&item.market) {
+                return self
+                    .manage_listed(ui, key.strip_prefix("D:").context("持仓已变化")?.parse()?);
+            }
+            if share::is_stock(&item.market) {
+                let market = item.market.clone();
+                return self.open_share_sale(ui, &market);
+            }
             return self.open_position(ui, item.clone(), a.stops.contains_key(key));
         }
         let account = self.identity()?;
@@ -1501,6 +1763,7 @@ impl Desk {
         op: Operation,
         protection: Option<crate::session::Protection>,
     ) -> Result<()> {
+        op.check_market()?;
         if let Operation::Spot { ref order, .. } = op {
             ensure!(
                 self.session.is_some()
@@ -1557,7 +1820,7 @@ impl Desk {
             let mut b = self.book.clone();
             match op {
                 Operation::Open(o) => {
-                    let price = self.current(&o.market)?.price;
+                    let price = self.paper_price(&o.market)?;
                     b.place(o, price)?;
                 }
                 Operation::Stops(id, tp, sl) => {
@@ -1566,7 +1829,7 @@ impl Desk {
                         .iter()
                         .find(|p| p.order.id.to_string() == id)
                         .context("持仓已关闭")?;
-                    b.change_stops(id.parse()?, self.current(&pos.order.market)?.price, tp, sl)?;
+                    b.change_stops(id.parse()?, self.paper_price(&pos.order.market)?, tp, sl)?;
                 }
                 Operation::Cancel(id) => b.cancel(id.parse()?)?,
                 Operation::Margin(id, amount) => b.add_margin(id.parse()?, amount)?,
@@ -1578,7 +1841,7 @@ impl Desk {
                         .context("持仓已关闭")?
                         .order
                         .market;
-                    b.close(id.parse()?, qty, self.current(key)?.price, "平仓")?;
+                    b.close(id.parse()?, qty, self.paper_price(key)?, "平仓")?;
                 }
                 Operation::Spot { .. } => bail!("当前账户已切换"),
                 Operation::Sync => return Ok(()),
@@ -1637,6 +1900,10 @@ impl Desk {
     }
 
     pub fn suspend_ui(&mut self, ui: &MainWindow) {
+        self.close_listed(ui);
+        self.listed.disconnect();
+        self.clear_share_swap(ui);
+        Self::clear_capital(ui);
         ui.invoke_clear_private_fields();
         if self.prompt.is_some() {
             self.dismiss_prompt(ui);
@@ -1662,11 +1929,40 @@ impl Desk {
             self.suspend_ui(ui);
             return Ok(());
         }
+        if ui.get_listed_open()
+            && !action.starts_with("listed-")
+            && !matches!(action, "confirm" | "dismiss" | "rc-cut")
+        {
+            return Ok(());
+        }
         if !ui.get_history_details().is_empty() && action != "rc-cut" {
             if action == "dismiss" {
                 ui.set_history_details("".into());
             }
             return Ok(());
+        }
+        if ui.get_source() == ASHARE as i32 {
+            if action == "estimate" && !self.share_contract(ui) {
+                self.render_share_swap(ui);
+                return Ok(());
+            }
+            if matches!(action, "market-preset" | "spot-side" | "activity-spot")
+                || action.starts_with("tool-")
+                || (!self.share_contract(ui)
+                    && matches!(
+                        action,
+                        "order"
+                            | "pick"
+                            | "size"
+                            | "order-unit"
+                            | "ticket-close"
+                            | "activity-manage"
+                            | "activity-cancel"
+                            | "leverage"
+                    ))
+            {
+                bail!(market::READ_ONLY)
+            }
         }
         if action == "estimate" {
             if ui.get_page() == 1 {
@@ -1750,6 +2046,9 @@ impl Desk {
             {
                 return self.position_action(ui, action);
             }
+        }
+        if let Some(op) = action.strip_prefix("listed-") {
+            return self.listed_action(ui, op, arg);
         }
         if let Some(op) = action.strip_prefix("watch-") {
             ensure!(
@@ -1873,6 +2172,7 @@ impl Desk {
                     | "login-mode"
                     | "restore"
                     | "reset"
+                    | "paper-adjust"
                     | "select"
                     | "ticket-close"
                     | "activity-manage"
@@ -1907,6 +2207,11 @@ impl Desk {
                 self.indicators = next;
                 self.show_indicators(ui);
                 self.plot(ui);
+            }
+            action if action.starts_with("share-") => {
+                let result = self.share_action(ui, &action[6..], arg);
+                self.render_share_swap(ui);
+                return result;
             }
             "pick" => self.choose_price(ui, arg.parse()?)?,
             "size" => {
@@ -1962,7 +2267,8 @@ impl Desk {
             }
             "leverage" => {
                 ensure!(
-                    ui.get_mode() < 2 && matches!(ui.get_source(), 0 | 2),
+                    ui.get_mode() < 2
+                        && (matches!(ui.get_source(), 0 | 2) || self.share_contract(ui)),
                     "直连不支持危险⚠️杠杠"
                 );
                 if ui.get_high_leverage() {
@@ -1985,6 +2291,9 @@ impl Desk {
                 ui.set_flash("".into());
             }
             "page" => {
+                if ui.get_page() == 1 && arg != "1" {
+                    self.clear_share_swap(ui);
+                }
                 if ui.get_page() == 4 {
                     self.close_center(ui);
                 }
@@ -2056,15 +2365,21 @@ impl Desk {
             }
             "tab" => ui.set_tab(arg.parse()?),
             "source" => {
-                ui.set_source(arg.parse()?);
+                let src = arg.parse::<usize>()?;
+                ensure!(src < SOURCES.len(), "未知市场");
+                ui.set_source(src as i32);
                 ui.set_search("".into());
+                ui.set_flash("".into());
+                ui.set_only_stars(false);
+                ui.set_news_open(false);
+                ui.set_limit_order(false);
                 self.default_tick(ui);
                 self.refresh_at = Instant::now();
             }
             "filter" => {}
             "market-preset" => {
                 ensure!(
-                    ui.get_source() != 4 && ui.get_page() == 0,
+                    ui.get_source() < 4 && ui.get_page() == 0,
                     "无效的行情筛选条件"
                 );
                 self.updater.select(ui, arg.parse()?)?;
@@ -2083,7 +2398,7 @@ impl Desk {
                     }
                 }
                 ensure!(view.valid(src), "无效的行情筛选条件");
-                if action != "group" {
+                if action != "group" && src != ASHARE {
                     self.updater.select(ui, -1)?;
                 }
                 self.store.set("market-views", &views)?;
@@ -2104,7 +2419,9 @@ impl Desk {
                 }
             }
             "period" => {
-                ui.set_period(arg.parse()?);
+                let period = arg.parse::<usize>()?;
+                ensure!(period < BARS.len(), "无效的 K 线周期");
+                ui.set_period(period as i32);
                 self.ai.bars_at = None;
                 self.bars = self
                     .store
@@ -2169,17 +2486,22 @@ impl Desk {
                 let b = self.store.preview(&file)?;
                 ui.set_show_archives(false);
                 ui.set_dialog("恢复本地模拟账本".into());
-                ui.set_details(format!("余额 {} USDT · 持仓 {} · 挂单 {}\n恢复前会备份当前账本。仅替换模拟盘，持仓及挂单收到新行情后将重新撮合。", fmt(b.balance, 6), b.positions.len(), b.pending.len()).into());
+                ui.set_details(format!("余额 {} USDT · 持仓 {} · 挂单 {}\n恢复前会备份当前账本。仅替换模拟盘，持仓及挂单收到新行情后将重新撮合。", fmt(b.balance, 6), b.positions.len()+b.listed.len(), b.pending.len()).into());
                 self.prompt = Some(Prompt::Restore(file));
                 self.guard_confirmation(ui);
             }
+            "paper-adjust" => self.review_capital(ui)?,
             "reset" => {
                 ensure!(self.session.is_none(), "请先回到本地模拟");
                 self.prompt = Some(Prompt::Reset);
                 self.guard_confirmation(ui);
                 ui.set_dialog("重置本地模拟盘".into());
                 ui.set_details(
-                    "将先保存快照，然后清除当前模拟仓位、委托和流水，恢复 10,000 USDT。".into(),
+                    format!(
+                        "将先保存快照，然后清除当前模拟仓位、委托和流水。\n重置后余额    {} USDT",
+                        self.book.reset_book().balance
+                    )
+                    .into(),
                 );
             }
             "select" => self.select(ui, arg)?,
@@ -2332,6 +2654,12 @@ impl Desk {
                 let prompt = self.prompt.take().context("请重新确认操作")?;
                 self.clear_dialog(ui);
                 match prompt {
+                    Prompt::Capital(adjustment) => self.apply_capital(ui, *adjustment)?,
+                    Prompt::Listed(review) => self.submit_listed(ui, *review).inspect_err(|e| {
+                        self.listed.warn(e);
+                        self.render_listed(ui);
+                    })?,
+                    Prompt::Share(quote) => self.submit_share(ui, *quote)?,
                     Prompt::Utility(approval) => self.apply_utility(ui, *approval)?,
                     Prompt::InstallUpdate => self.install_update(ui)?,
                     Prompt::Ai(g, step) => self.ai_confirm(ui, g, step)?,
@@ -2382,6 +2710,7 @@ impl Desk {
                         ensure!(self.session.is_none(), "请先回到本地模拟");
                         self.rotate_local_authority()?;
                         self.book = self.store.restore(&file)?;
+                        self.plot_dirty.set(true);
                         ui.set_backup(self.store.backup_note.clone().into());
                         self.refresh_at = Instant::now();
                         self.note(ui, "已恢复本地模拟账本");
@@ -2391,7 +2720,7 @@ impl Desk {
                         self.store.snapshot(true)?;
                         ui.set_backup(self.store.backup_note.clone().into());
                         self.rotate_local_authority()?;
-                        self.persist(Book::default())?;
+                        self.persist(self.book.reset_book())?;
                         self.note(ui, "已重置本地模拟账户");
                     }
                     Prompt::Entry(ready) => self.submit_entry(ui, ready)?,
@@ -2436,6 +2765,7 @@ impl Desk {
         ui.set_setup_secret("".into());
     }
     fn close_center(&mut self, ui: &MainWindow) {
+        Self::clear_capital(ui);
         Self::clear_form(ui);
         ui.set_panel(0);
         ui.set_profile("".into());
@@ -2450,6 +2780,8 @@ impl Desk {
         self.close_center(ui);
         self.clear_remote_curve();
         self.session = None;
+        self.fill_request = self.fill_request.wrapping_add(1);
+        self.plot_dirty.set(true);
         self.clear_funds(ui);
         self.account = Account::default();
         self.account_at = None;
@@ -2477,6 +2809,7 @@ impl Desk {
                 self.remote.revoke_for_reset();
                 self.account_at = None;
                 self.account = Account::default();
+                self.plot_dirty.set(true);
                 self.clear_remote_curve();
                 self.sync_at = Instant::now();
                 self.close_center(ui);
@@ -2559,10 +2892,7 @@ mod ui_tests {
         }
     }
 
-    #[test]
-    fn mobile_controls_and_high_risk_order_flow() {
-        let dir =
-            std::env::temp_dir().join(format!("okx-ui-{}", chrono::Utc::now().timestamp_micros()));
+    fn test_window() -> MainWindow {
         let window = MinimalSoftwareWindow::new(Default::default());
         platform::set_platform(Box::new(Headless(window))).unwrap();
         let ui = MainWindow::new().unwrap();
@@ -2570,22 +2900,55 @@ mod ui_tests {
         ui.global::<crate::Locale>()
             .on_translate(|s, id| crate::language::translate(&s, id).into());
         ui.show().unwrap();
-        let snap = |name: &str| {
-            if let Some(dir) = std::env::var_os("OKX_TEST_PREVIEWS") {
-                platform::update_timers_and_animations();
-                let buf = ui.window().take_snapshot().unwrap();
-                std::fs::write(
-                    std::path::PathBuf::from(dir).join(format!(
-                        "{name}-{}-{}.rgba",
-                        buf.width(),
-                        buf.height()
-                    )),
-                    buf.as_bytes(),
-                )
-                .unwrap();
-            }
-        };
+        ui
+    }
+    fn snapshot(ui: &MainWindow, name: &str) {
+        if let Some(dir) = std::env::var_os("OKX_TEST_PREVIEWS") {
+            platform::update_timers_and_animations();
+            let buf = ui.window().take_snapshot().unwrap();
+            std::fs::write(
+                std::path::PathBuf::from(dir).join(format!(
+                    "{name}-{}-{}.rgba",
+                    buf.width(),
+                    buf.height()
+                )),
+                buf.as_bytes(),
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    #[ignore = "public A-share feed and Slint screen test"]
+    fn live_ashare_screen() {
+        let dir = std::env::temp_dir().join(format!(
+            "okx-shares-{}",
+            chrono::Utc::now().timestamp_micros()
+        ));
+        let ui = test_window();
         let mut desk = Desk::new(Store::open(&dir).unwrap(), &ui).unwrap();
+        ashares::live_screen(&mut desk, &ui, &|name| snapshot(&ui, name));
+        drop(desk);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn mobile_controls_and_high_risk_order_flow() {
+        let dir =
+            std::env::temp_dir().join(format!("okx-ui-{}", chrono::Utc::now().timestamp_micros()));
+        let ui = test_window();
+        let snap = |name: &str| snapshot(&ui, name);
+        let store = Store::open(&dir).unwrap();
+        let mut legacy = [View::default(); 5];
+        legacy[1].group = 3;
+        legacy[4].sort = 3;
+        store.set("market-views", &legacy).unwrap();
+        let mut desk = Desk::new(store, &ui).unwrap();
+        assert_eq!(desk.views.len(), 6);
+        assert_eq!(desk.views[1].group, 3);
+        assert_eq!(desk.views[4], View::default());
+        assert_eq!(desk.views[5], View::default());
+        desk.views[1] = View::default();
         let key = "0:BTC-USDT-SWAP";
         desk.selected = key.into();
         desk.on_markets(
@@ -2602,6 +2965,9 @@ mod ui_tests {
             }],
         )
         .unwrap();
+        ashares::exercise(&mut desk, &ui, &snap);
+        capital::exercise(&mut desk, &ui, &snap);
+        listed::exercise(&mut desk, &ui, &snap);
         desk.render(&ui);
         ui.set_quantity("1".into());
         ui.window().set_size(LogicalSize::new(390., 844.));
@@ -2972,11 +3338,14 @@ mod ui_tests {
         assert!(desk.action(&ui, "server-reset", "").is_err());
         assistant::exercise(&mut desk, &ui, &snap);
         remote_control::exercise(&mut desk, &ui, &snap);
+        let previous = desk.book.clone();
+        chart_trades(&mut desk, &ui);
         // Exercise the same command and frame protocol as the iPhone Duo simulator.
         let weak = ui.as_weak();
         ui.on_action(move |action, arg| {
-            assert_eq!(action, "page");
-            weak.unwrap().set_page(arg.parse().unwrap());
+            if action == "page" {
+                weak.unwrap().set_page(arg.parse().unwrap());
+            }
         });
         let probe = crate::duo_probe::Probe::new(&ui, dir.clone());
         for (i, (width, height, wide)) in [
@@ -3003,8 +3372,25 @@ mod ui_tests {
             assert_eq!(state["wide"], wide);
             assert_eq!(state["page"], i32::from(i >= 3));
             assert_eq!(state["searchPreserved"], true);
+            let left = ui.get_pane_x() + ui.get_left_col();
+            let right = ui.get_pane_x() + ui.get_right_x();
+            assert!(right + ui.get_right_col() <= width - ui.get_right_inset());
+            if wide {
+                assert!(left <= width / 2. && right >= width / 2.);
+                assert!(right - left >= 18.);
+                assert!(ui.get_left_col().min(ui.get_right_col()) >= 290.);
+            } else {
+                assert_eq!(ui.get_right_x(), 0.);
+                assert_eq!(ui.get_left_col(), ui.get_right_col());
+            }
             if i >= 3 {
                 assert_eq!(state["draftPreserved"], true);
+                assert_eq!(ui.get_chart_markers().row_count(), 2);
+                assert_eq!(ui.get_chart_levels().row_count(), 2);
+                if !wide {
+                    assert!(ui.get_trade_preview_height() > 0.);
+                }
+                snap(&format!("chart-duo-{i}"));
             }
             assert_eq!(state["serial"], i + 1);
         }
@@ -3016,6 +3402,7 @@ mod ui_tests {
             last["draftPreserved"], false,
             "probe must not refill a lost draft"
         );
+        desk.persist(previous).unwrap();
         desktop_layout(&mut desk, &ui, &tap, &snap);
         desk.action(&ui, "personal", "open").unwrap();
         assert!(ui.get_personal_open());
@@ -3057,6 +3444,105 @@ mod ui_tests {
         assert!(!ui.get_personal_open());
         drop(desk);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn chart_trades(d: &mut Desk, ui: &MainWindow) {
+        ui.set_page(0);
+        ui.set_source(0);
+        ui.set_period(0);
+        ui.set_light(false);
+        ui.set_flash("".into());
+        d.selected = "0:BTC-USDT-SWAP".into();
+        let now = crate::book::now();
+        d.bars = (0..80)
+            .map(|i| {
+                let open = 1980. + (i as f64 / 4.).sin() * 32.;
+                let close = open + (i as f64).sin() * 12.;
+                Bar {
+                    ts: now - (79 - i) * 60,
+                    open,
+                    close,
+                    high: open.max(close) + 8.,
+                    low: open.min(close) - 6.,
+                    volume: (i * 7 % 25 + 1) as f64,
+                }
+            })
+            .collect();
+        d.count = 40;
+        d.offset = 0;
+        d.persist(Book::default()).unwrap();
+        d.render(ui);
+        assert_eq!(ui.get_chart_levels().row_count(), 0);
+        let mut book = d.book.clone();
+        book.place(
+            Order {
+                market: d.selected.clone(),
+                qty: 2.into(),
+                leverage: 10,
+                long: true,
+                ..Default::default()
+            },
+            1980.into(),
+        )
+        .unwrap();
+        book.history[0].time = d.bars[57].ts + 1;
+        d.persist(book.clone()).unwrap();
+        d.render(ui);
+        assert!(ui.get_chart_markers().row_data(0).unwrap().buy);
+        assert_eq!(ui.get_chart_levels().row_count(), 2);
+        assert!(ui.get_chart_bottom().parse::<f64>().unwrap() < 1800.);
+        let top = ui.get_chart_top().parse::<f64>().unwrap();
+        let bottom = ui.get_chart_bottom().parse::<f64>().unwrap();
+        ui.set_page(1);
+        d.choose_price(ui, (12. + (top - 1980.) / (top - bottom) * 320.) / 448.)
+            .unwrap();
+        assert_eq!(ui.get_limit_price(), "1980");
+        ui.set_page(0);
+        ui.set_limit_order(false);
+        ui.set_limit_price("".into());
+        book.close(1, Some(D::ONE), 2000.into(), "平仓").unwrap();
+        book.history[1].time = d.bars[73].ts + 10;
+        d.persist(book.clone()).unwrap();
+        d.render(ui);
+        assert!(!ui.get_chart_markers().row_data(1).unwrap().buy);
+        assert!(ui
+            .get_chart_levels()
+            .row_data(0)
+            .unwrap()
+            .caption
+            .contains("+20.00"));
+        d.adjust(ui, 0, 1.);
+        assert_eq!(ui.get_chart_markers().row_count(), 0);
+        d.adjust(ui, 0, -1.);
+        let mut closed = book.clone();
+        closed.close(1, None, 1999.into(), "平仓").unwrap();
+        d.persist(closed).unwrap();
+        d.render(ui);
+        assert_eq!(ui.get_chart_levels().row_count(), 0);
+        assert_eq!(ui.get_chart_markers().row_count(), 3);
+        d.persist(book).unwrap();
+        let bars = std::mem::take(&mut d.bars);
+        let tag = d.fill_request;
+        d.refresh_fills();
+        d.process(
+            ui,
+            Update::Fills(
+                tag,
+                vec![Fill {
+                    time_ms: now * 1000,
+                    price: 1980.into(),
+                    market: d.selected.clone(),
+                    buy: true,
+                }],
+            ),
+        )
+        .unwrap();
+        assert!(d.account.fills.is_empty());
+        d.render(ui);
+        assert_eq!(ui.get_chart_markers().row_count(), 0);
+        assert_eq!(ui.get_chart_levels().row_count(), 0);
+        d.bars = bars;
+        d.plot(ui);
     }
 
     // Slint's test platform is installed once. Exercise both form factors on that platform.

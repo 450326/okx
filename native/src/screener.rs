@@ -1,4 +1,7 @@
-use crate::{market::Tick, updates::catalog::Catalog};
+use crate::{
+    market::{ashare, Tick, ASHARE},
+    updates::catalog::Catalog,
+};
 use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -19,10 +22,14 @@ impl View {
             && match source {
                 0 | 1 => (0..=3).contains(&self.group),
                 2..=3 => (0..=1).contains(&self.group),
+                ASHARE => self.sort <= 2 && (0..=4).contains(&self.group),
                 _ => self == Self::default(),
             }
     }
     fn matches(self, t: &Tick, classes: &HashMap<String, bool>, content: &Catalog) -> bool {
+        if t.source == ASHARE {
+            return self.group == 0 || ashare::group(t.symbol()) == Some(self.group);
+        }
         match self.group {
             0 => true,
             1 => t
@@ -74,7 +81,7 @@ impl View {
                                             names.iter().any(|s| s.to_lowercase().contains(&query))
                                         })
                                 }))
-                        || (t.source != 4
+                        || (t.source < 4
                             && t.label
                                 .split_once('/')
                                 .and_then(|(base, _)| content.aliases.get(base))
@@ -84,6 +91,17 @@ impl View {
             })
             .collect::<Vec<_>>();
         matches.sort_by(|a, b| {
+            if a.source == ASHARE
+                && b.source == ASHARE
+                && self.group == 0
+                && self == Self::default()
+            {
+                let pin = |t: &Tick| ashare::group(t.symbol()) != Some(1);
+                let pinned = pin(a).cmp(&pin(b));
+                if pinned != Ordering::Equal {
+                    return pinned;
+                }
+            }
             let ord = match self.sort {
                 1 => a.change.total_cmp(&b.change),
                 2 => a.price.cmp(&b.price),
@@ -151,6 +169,51 @@ mod tests {
         assert!(v
             .rows(&ticks, &HashMap::new(), &stars, false, "", &data)
             .is_empty());
+    }
+    #[test]
+    fn mainland_filters_search_stars_and_no_aliases() {
+        let mut ticks = vec![];
+        for (name, id) in [
+            ("上证指数", "sh000001"),
+            ("平安银行", "sz000001"),
+            ("贵州茅台", "sh600519"),
+            ("诺思兰德", "bj920047"),
+            ("BTC/X", "sz300001"),
+        ] {
+            let mut t = tick(name, 10, 10., None, 1.);
+            t.source = ASHARE;
+            t.label = name.into();
+            t.key = format!("5:{id}");
+            ticks.push(t);
+        }
+        let data = Catalog::bundled();
+        let stars = HashSet::from([ticks[1].key.clone()]);
+        let classes = HashMap::new();
+        let rows = |group, query: &str, star| {
+            View {
+                group,
+                ..View::default()
+            }
+            .rows(&ticks, &classes, &stars, star, query, &data)
+        };
+        assert_eq!(rows(0, "000001", false).len(), 2);
+        assert_eq!(rows(0, "000001", true)[0].label, "平安银行");
+        assert_eq!(rows(1, "", false)[0].label, "上证指数");
+        assert_eq!(rows(2, "SH600519", false)[0].label, "贵州茅台");
+        assert_eq!(rows(3, "银行", false)[0].symbol(), "sz000001");
+        assert_eq!(rows(4, "920047", false).len(), 1);
+        assert!(rows(0, "大饼", false).is_empty());
+        for (group, sort, ok) in [(4, 2, true), (5, 2, false), (4, 3, false), (0, 4, false)] {
+            assert_eq!(
+                View {
+                    group,
+                    sort,
+                    ascending: false
+                }
+                .valid(ASHARE),
+                ok
+            );
+        }
     }
     #[test]
     fn windows_sort_keys_keep_unknown_values_last() {

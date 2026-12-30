@@ -1,4 +1,6 @@
-use crate::{market::Bar, time_label, MainWindow};
+mod overlay;
+use crate::{market::Bar, time_label, ChartLevel, ChartMarker, MainWindow};
+pub(crate) use overlay::Overlay;
 use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 const W: i32 = 960;
 const H: i32 = 448;
@@ -20,6 +22,35 @@ impl Canvas {
             self.rect(x + (tx - x) * i / steps, y + (ty - y) * i / steps, 3, 3, c);
         }
     }
+    fn dashed(&mut self, y: i32, color: [u8; 3], phase: i32) {
+        for x in (phase..W).step_by(24) {
+            self.rect(x, y, 10, 3, color);
+        }
+    }
+}
+
+// A label takes at most 12% of the shortest expanded plot. Find a free row
+// near its line, avoiding the arrows even if a Duo resize reuses this frame.
+fn place_labels(levels: &mut [ChartLevel], markers: &[ChartMarker]) {
+    for i in 0..levels.len() {
+        let (placed, rest) = levels.split_at_mut(i);
+        let level = &mut rest[0];
+        let free = |y: f32| {
+            placed.iter().all(|l| (l.label_y - y).abs() >= 0.12)
+                && markers.iter().all(|m| {
+                    let delta = if m.buy { y - m.anchor } else { m.anchor - y };
+                    m.center > 0.8 || !(-0.06..0.21).contains(&delta)
+                })
+        };
+        let center = level.anchor.clamp(0.06, 0.94);
+        level.label_y = (0..=88)
+            .flat_map(|i| {
+                let gap = i as f32 / 100.;
+                [center + gap, center - gap]
+            })
+            .find(|&y| (0.06..=0.94).contains(&y) && free(y))
+            .unwrap_or(center);
+    }
 }
 fn price(v: f64) -> String {
     let digits = if v >= 1000. {
@@ -40,16 +71,19 @@ pub fn draw(
     count: usize,
     offset: usize,
     indicators: &crate::indicators::Indicators,
+    overlay: &Overlay,
 ) {
     let end = data.len().saturating_sub(offset);
     let start = end.saturating_sub(count);
     let bars = &data[start..end];
+    let executions = overlay.executions(bars, ui.get_period() as usize);
     if ui.get_desktop() {
         // Keep the crosshair tied to the visible slice, including after pan and zoom.
         ui.set_candle_labels(slint::ModelRc::new(slint::VecModel::from(
             bars.iter()
-                .map(|bar| {
-                    format!(
+                .zip(&executions)
+                .map(|(bar, fills)| {
+                    let mut text = format!(
                         "{}    O {}    H {}    L {}    C {}    V {}",
                         time_label(bar.ts),
                         price(bar.open),
@@ -57,8 +91,13 @@ pub fn draw(
                         price(bar.low),
                         price(bar.close),
                         price(bar.volume)
-                    )
-                    .into()
+                    );
+                    for (side, price) in [("B", fills.buy), ("S", fills.sell)] {
+                        if let Some(p) = price {
+                            text.push_str(&format!("    {side} @ {}", p.normalize()));
+                        }
+                    }
+                    text.into()
                 })
                 .collect::<Vec<slint::SharedString>>(),
         )));
@@ -68,6 +107,12 @@ pub fn draw(
         ui.set_chart_info("等待 K 线数据".into());
         ui.set_chart_high("".into());
         ui.set_chart_low("".into());
+        ui.set_chart_markers(Default::default());
+        ui.set_chart_levels(Default::default());
+        ui.set_chart_top("".into());
+        ui.set_chart_bottom("".into());
+        ui.set_axis_times(Default::default());
+        ui.set_axis_labels(Default::default());
         return;
     };
     let lines = indicators.calculate(&data[..end]);
@@ -82,6 +127,29 @@ pub fn draw(
             hi = hi.max(v);
             lo = lo.min(v);
         }
+    }
+    for level in &overlay.levels {
+        hi = hi.max(level.value);
+        lo = lo.min(level.value);
+    }
+    // Reserve space for the arrow and letter on the shortest expanded plot.
+    // Keep labels, the click-to-price transform and all studies on the same axis.
+    let span = hi - lo;
+    if span > 0. {
+        let highest_sell = bars
+            .iter()
+            .zip(&executions)
+            .filter(|(_, fill)| fill.sell.is_some())
+            .map(|(b, _)| b.high)
+            .fold(lo, f64::max);
+        let lowest_buy = bars
+            .iter()
+            .zip(&executions)
+            .filter(|(_, fill)| fill.buy.is_some())
+            .map(|(b, _)| b.low)
+            .fold(hi, f64::min);
+        hi += (highest_sell - hi + span * 0.20).max(0.) / 0.75;
+        lo -= (lo - lowest_buy + span * 0.14).max(0.) / 0.75;
     }
     if ui.get_desktop() {
         let times: Vec<slint::SharedString> = [0, bars.len() / 2, bars.len() - 1]
@@ -120,8 +188,19 @@ pub fn draw(
     let width = W / bars.len() as i32;
     let mut prev = vec![None; lines.len()];
     let mut info = String::new();
+    let mut markers = Vec::new();
     for (i, bar) in bars.iter().enumerate() {
         let x = ((i * 2 + 1) * W as usize / (bars.len() * 2)) as i32;
+        let fills = &executions[i];
+        for (buy, value, price) in [(true, fills.buy, bar.low), (false, fills.sell, bar.high)] {
+            if value.is_some() {
+                markers.push(ChartMarker {
+                    center: x as f32 / W as f32,
+                    anchor: y(price) as f32 / H as f32,
+                    buy,
+                });
+            }
+        }
         let color = if bar.close >= bar.open {
             if light {
                 [0, 137, 97]
@@ -166,6 +245,30 @@ pub fn draw(
             }
         }
     }
+    let mut levels: Vec<_> = overlay
+        .levels
+        .iter()
+        .map(|level| {
+            let rgb = level.color.rgb(light);
+            let row = y(level.value);
+            // Keep both colors visible when high leverage puts both prices on one pixel.
+            let phase = if level.color == overlay::Tone::Liquidation {
+                12
+            } else {
+                0
+            };
+            canvas.dashed(row, rgb, phase);
+            ChartLevel {
+                anchor: row as f32 / H as f32,
+                label_y: 0.,
+                caption: level.caption.as_str().into(),
+                tint: slint::Color::from_rgb_u8(rgb[0], rgb[1], rgb[2]),
+            }
+        })
+        .collect();
+    place_labels(&mut levels, &markers);
+    ui.set_chart_levels(slint::ModelRc::new(slint::VecModel::from(levels)));
+    ui.set_chart_markers(slint::ModelRc::new(slint::VecModel::from(markers)));
     ui.set_chart_high(price(hi).into());
     ui.set_chart_low(price(lo).into());
     ui.set_chart_info(format!("{} ·{}", time_label(last.ts), info).into());

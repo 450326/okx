@@ -449,8 +449,18 @@ impl Desk {
             "等待当前周期的最新 K 线，请稍后再试"
         );
         let mut context = json!({"timestamp":crate::book::now(),"source":SOURCES[tick.source],
-            "instrument":tick.label,"price":tick.price,"change24hPct":tick.change,"turnover24h":tick.volume,
+            "instrument":tick.label,"price":tick.price,
             "interval":BARS[ui.get_period() as usize],"candles":&self.bars[self.bars.len().saturating_sub(60)..]});
+        if tick.source == market::ASHARE {
+            context["instrumentCode"] = json!(tick.symbol());
+            context["currency"] = json!("CNY");
+            context["readOnly"] = json!(true);
+            context["sessionChangePct"] = json!(tick.change);
+            context["sessionTurnover"] = json!(tick.volume);
+        } else {
+            context["change24hPct"] = json!(tick.change);
+            context["turnover24h"] = json!(tick.volume);
+        }
         let mut news = Vec::new();
         if self.news_enabled && tick.source != 4 {
             match self.news_for_ai(&tick) {
@@ -474,7 +484,7 @@ impl Desk {
             }
         }
         context["news"] = json!(news);
-        if ui.get_ai_share() {
+        if ui.get_ai_share() && tick.source != market::ASHARE {
             if self.session.is_some() {
                 ensure!(tick.source == 0, "联网账户只可附带当前 OKX 永续订单");
                 ensure!(

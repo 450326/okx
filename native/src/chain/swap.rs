@@ -12,8 +12,8 @@ pub(super) const SPL22: &str = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const ATA: &str = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const JUP: &str = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 const BUDGET: &str = "ComputeBudget111111111111111111111111111111";
-const SLIPPAGE: u64 = 50;
-const TTL: u64 = 45;
+pub(crate) const SLIPPAGE: u64 = 50;
+pub(crate) const TTL: u64 = 45;
 const FEE: u64 = 19_000; // 1 signature + 1.4M CU at 10,000 micro-lamports/CU.
 
 // SPL Token-2022 scaled UI amounts change at corporate actions. The user enters

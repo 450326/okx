@@ -15,7 +15,18 @@ use std::{
 use tungstenite::{stream::MaybeTlsStream, Message};
 
 pub const BARS: [&str; 7] = ["1m", "5m", "15m", "30m", "1H", "4H", "1D"];
-pub const SOURCES: [&str; 5] = ["OKX 永续", "OKX 现货", "Binance", "Coinbase", "预测市场"];
+pub(crate) const BAR_SECONDS: [i64; 7] = [60, 300, 900, 1800, 3600, 14400, 86400];
+pub mod ashare;
+pub const ASHARE: usize = 5;
+pub const READ_ONLY: &str = "A 股仅支持本地模拟交易";
+pub const SOURCES: [&str; 6] = [
+    "OKX 永续",
+    "OKX 现货",
+    "Binance",
+    "Coinbase",
+    "预测市场",
+    "A 股",
+];
 pub const OKX: &str = "https://www.okx.com";
 pub fn client() -> ureq::Agent {
     ureq::AgentBuilder::new()
@@ -108,16 +119,43 @@ pub(crate) fn latest_swap_price(id: &str) -> Result<D> {
     Ok(dec(&q["last"]))
 }
 pub(crate) fn usd_cny() -> Result<D> {
-    let data = response(client().get("https://open.er-api.com/v6/latest/USD"), None)?;
-    let rate = dec(&data["rates"]["CNY"]);
-    ensure!(
-        data["base_code"] == "USD"
-            && data["result"] == "success"
-            && rate > D::ZERO
-            && rate <= D::from(100),
-        "数据格式不匹配"
-    );
-    Ok(rate)
+    let agent = client();
+    let rate = |url: &str, primary: bool| -> Result<D> {
+        let data = response(agent.get(url).timeout(Duration::from_secs(6)), None)?;
+        let stamp = if primary {
+            ensure!(
+                data["base_code"] == "USD" && data["result"] == "success",
+                "汇率数据不匹配"
+            );
+            data["time_last_update_unix"]
+                .as_i64()
+                .context("汇率时间无效")?
+        } else {
+            ensure!(
+                data["base"] == "USD" && data["amount"].as_f64() == Some(1.),
+                "汇率数据不匹配"
+            );
+            chrono::NaiveDate::parse_from_str(&s(&data["date"]), "%Y-%m-%d")?
+                .and_hms_opt(0, 0, 0)
+                .context("汇率时间无效")?
+                .and_utc()
+                .timestamp()
+        };
+        let rate = dec(&data["rates"]["CNY"]);
+        let now = crate::book::now();
+        ensure!(
+            (now - 7 * 86400..=now + 300).contains(&stamp)
+                && (D::ONE..=D::from(100)).contains(&rate),
+            "汇率数据不可用"
+        );
+        Ok(rate)
+    };
+    rate("https://open.er-api.com/v6/latest/USD", true).or_else(|_| {
+        rate(
+            "https://api.frankfurter.dev/v1/latest?base=USD&symbols=CNY",
+            false,
+        )
+    })
 }
 pub fn s(v: &V) -> String {
     match v {
@@ -153,7 +191,7 @@ impl Tick {
     }
     pub fn kind(&self) -> Kind {
         match self.source {
-            1 | 3 => Kind::Spot,
+            1 | 3 | ASHARE => Kind::Spot,
             4 => Kind::Event,
             _ => Kind::Swap,
         }
@@ -337,6 +375,9 @@ fn classifies_okx_linear_instruments_by_metadata() {
 }
 
 pub fn quotes(src: usize) -> Result<Vec<Tick>> {
+    if src == ASHARE {
+        return ashare::quotes();
+    }
     let mut out = Vec::new();
     let mut add = |id: String, label: String, price: D, open: D, vol: f64, units: Option<f64>| {
         if !id.is_empty() && number(&price.to_string()).is_ok() {
@@ -463,8 +504,11 @@ pub struct Bar {
     pub volume: f64,
 }
 pub fn candles(t: &Tick, period: usize) -> Result<Vec<Bar>> {
+    if t.source == ASHARE {
+        return ashare::candles(t.symbol(), period);
+    }
     let bar = BARS.get(period).context("无效的 K 线周期")?;
-    let secs = [60i64, 300, 900, 1800, 3600, 14400, 86400][period];
+    let secs = BAR_SECONDS[period];
     let id = encoded(t.symbol());
     let url = match t.source {
         0 | 1 => format!("{OKX}/api/v5/market/candles?instId={id}&bar={bar}&limit=200"),
@@ -546,6 +590,9 @@ pub fn candles(t: &Tick, period: usize) -> Result<Vec<Bar>> {
 }
 pub type Level = (String, String, String, String);
 pub fn depth(t: &Tick) -> Result<Vec<Level>> {
+    if t.source == ASHARE {
+        return Ok(ashare::depth(t.symbol()));
+    }
     let id = encoded(t.symbol());
     let url = match t.source {
         0 | 1 => format!("{OKX}/api/v5/market/books?instId={id}&sz=8"),

@@ -81,7 +81,7 @@ export component OrderFields inherits VerticalLayout {
     in-out property <bool> show-stops;
     callback action(string, string);
     callback choose-unit();
-    property <bool> swap: root.source==0 || root.source==2;
+    property <bool> swap: root.source==0 || root.source==2 || root.source==5;
     property <bool> spot: root.source==1 || root.source==3;
     in property <bool> tight;
     property <SideEstimate> buy:root.ticket.buy;

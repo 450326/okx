@@ -259,7 +259,11 @@ impl Desk {
                 || self.personal.can_write().is_ok(),
                 |s| s.can_trade() && !s.expired(),
             );
-        let relevant = |row: &&Item| !view.current || row.market == self.selected;
+        let relevant = |row: &&Item| {
+            !view.current
+                || row.market == self.selected
+                || share::underlying(&row.market) == Some(self.selected.as_str())
+        };
         let positions = a.positions.iter().filter(relevant);
         let orders = a
             .orders

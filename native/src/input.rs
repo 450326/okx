@@ -96,7 +96,10 @@ pub fn setup(ui: &MainWindow) {
         let field = ui.get_pad_target();
         match key.as_str() {
             "done" => match field.as_str() {
+                "listed-qty" => ui.set_listed_qty(value.into()),
                 "chain-amount" => ui.set_chain_amount(value.into()),
+                "share-amount" => ui.set_share_amount(value.into()),
+                "paper-amount" => ui.set_paper_amount(value.into()),
                 "watch-price" => ui.set_watch_price(value.into()),
                 "tool-amount" => ui.set_tool_amount(value.into()),
                 "tool-entry" => ui.set_tool_entry(value.into()),

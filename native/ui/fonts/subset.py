@@ -18,9 +18,9 @@ chars = {ord(c) for p in sources for c in p.read_text(encoding='utf-8') if ord(c
 # VS16 selects emoji presentation. Only the base symbol needs a standalone glyph.
 chars.discard(0xfe0f)
 chars.update(range(32, 127))
-# Model text is dynamic. Include common simplified Chinese in the regular face.
+# Include both GB2312 levels for dynamic company names in the regular face.
 regular = chars.copy()
-for lead in range(0xb0, 0xd8):
+for lead in range(0xb0, 0xf8):
     for low in range(0xa1, 0xff):
         regular.update(map(ord,bytes((lead,low)).decode('gb2312',errors='ignore')))
 chars.update(map(ord, '←→−—…×★☆«»'))

@@ -60,6 +60,11 @@ impl Draft {
             );
         } else {
             ensure!(
+                share::underlying(&self.target.position.market).is_none()
+                    || amount.fract().is_zero(),
+                "合约数量须为整张"
+            );
+            ensure!(
                 amount > D::ZERO && amount <= self.target.position.qty,
                 "超出可平数量"
             );
@@ -149,8 +154,11 @@ impl Desk {
     // Recompute from the monotonic clock. A paused UI timer cannot extend a quote.
     pub(super) fn refresh_confirmation(&mut self, ui: &MainWindow) -> bool {
         let ttl = match self.prompt {
+            Some(Prompt::Share(_)) => crate::chain::swap::TTL,
             Some(
                 Prompt::Position(_)
+                | Prompt::Listed(_)
+                | Prompt::Capital(_)
                 | Prompt::Risk(_)
                 | Prompt::Entry(_)
                 | Prompt::Cancel { .. }
@@ -214,7 +222,7 @@ impl Desk {
 
     pub(super) fn open_position(&mut self, ui: &MainWindow, item: Item, stops: bool) -> Result<()> {
         let target = self.position_target(ui, &item.id)?;
-        let unit = if target.mode >= 2 {
+        let unit = if target.mode >= 2 || share::underlying(&target.position.market).is_some() {
             "张"
         } else if self
             .find(&target.position.market)

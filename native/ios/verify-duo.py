@@ -39,6 +39,20 @@ def check_frame(pose, state, pid, previous, live=False):
         require(ui.get("edgeBack") is True, name, "edge back gesture check failed")
     if page == 1:
         require(ui["draftPreserved"] and ui["chart"], name, "lost chart, limit price or quantity")
+    # A full-screen window can still contain a stale or clipped split after resizing.
+    # Retain support for replaying captures from versions without pane geometry.
+    if live or "panes" in ui:
+        layout = ui.get("panes")
+        require(isinstance(layout, dict), name, "missing pane geometry")
+        x, left, offset, right = (layout.get(k, -1) for k in ("x", "leftWidth", "rightOffset", "rightWidth"))
+        require(x >= 0 and min(left, right) >= 290 and x + offset + right <= ui["width"] + 1,
+                name, "content clipped or too narrow")
+        if ui["wide"]:
+            center = ui["width"] / 2
+            require(offset - left >= 18 and x + left <= center <= x + offset,
+                    name, "columns overlap the fold")
+        else:
+            require(offset == 0 and left == right, name, "cover did not return to one column")
     if angle in (0, 180):
         inner = angle == 180
         other = next(d for d in displays if d["id"] != panel["id"])

@@ -9,7 +9,7 @@ export global Editing {
     public function finish() { self.focused = ""; self.letters=0; self.revision += 1; }
 }
 
-export struct Row { key: string, name: string, meta: string, value: string, detail: string, up: bool, flag: bool }
+export struct Row { key: string, code: string, name: string, meta: string, value: string, detail: string, up: bool, flag: bool }
 export global Colors {
     in-out property <bool> light;
     out property <color> bg: light ? #f4f6f9 : #0d1016;

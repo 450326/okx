@@ -138,11 +138,16 @@ impl Image {
         let mut ids = HashSet::new();
         let market = |s: &str| {
             s.len() <= 256
-                && s.split_once(':')
-                    .is_some_and(|(s, v)| matches!(s, "0" | "1" | "2" | "3" | "4") && !v.is_empty())
+                && (crate::book::share::quote_key(s).is_some()
+                    || s.split_once(':').is_some_and(|(s, v)| {
+                        matches!(s, "0" | "1" | "2" | "3" | "4") && !v.is_empty()
+                    }))
         };
         let order_valid = |o: &Order| {
             market(&o.market)
+                && (!o.market.starts_with("5:")
+                    || crate::book::share::valid_order(o)
+                    || crate::book::share::valid_contract(o))
                 && valid(o.qty)
                 && o.id != 0
                 && o.tp.is_none_or(valid)
@@ -169,7 +174,11 @@ impl Image {
                     .iter()
                     .all(|o| order_valid(o) && ids.insert(o.id))
                 && self.book.equity_samples.iter().all(|(_, v)| bounded(*v))
-                && self.book.history.iter().all(|r| market(&r.market)
+                && self.book.history.iter().all(|r| (market(&r.market)
+                    || ((r.market == "USDT" || crate::derivatives::valid_record(&r.market))
+                        && r.receipt.is_none()
+                        && r.id > 0
+                        && r.id <= self.book.sequence))
                     && r.note.len() <= 4096
                     && bounded(r.balance)
                     && bounded(r.change)

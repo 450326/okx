@@ -1185,3 +1185,165 @@ BTC 市值占比	BTC share	BTC 占有率	BTC 점유율
 公告未刷新	Notices not refreshed	お知らせ未更新	공지 갱신 실패
 请刷新公告	Refresh notices	お知らせを更新してください	공지를 새로고침하세요
 请先打开公告	Open notices first	お知らせを開いてください	먼저 공지를 여세요
+A 股	A-share	A株	A주
+A 股只读行情	A-shares · View only	A株・閲覧のみ	A주 · 조회 전용
+A 股仅支持本地模拟交易	A-shares support local paper trading only	A株はローカル模擬取引のみ対応です	A주는 로컬 모의 거래만 가능합니다
+A 股暂无盘口数据	No A-share depth available	A株の板情報はありません	A주 호가 정보 없음
+人民币 · 行情快照	CNY · Snapshot	人民元・スナップショット	위안 · 시세 스냅샷
+搜索股票、指数或代码	Stock, index or code	株式・指数・コードを検索	종목, 지수 또는 코드 검색
+名称 / 代码	Name / Code	名称 / コード	이름 / 코드
+最新价 · 成交额 / 涨跌	Price · Value / Change	株価・売買代金 / 騰落	현재가 · 거래대금 / 등락
+指数	Index	指数	지수
+沪市	SH	上海	상하이
+深市	SZ	深圳	선전
+北交所	BJ	北京	베이징
+五档盘口	Depth	板情報	5단계 호가
+买价	Bid	買値	매수가
+卖价	Ask	売値	매도가
+买量	Bid size	買数量	매수량
+卖量	Ask size	売数量	매도량
+多源核对 · 数量（股）	Cross-checked · Shares	複数照合・株数	교차 검증 · 주
+盘口按档位核对，无法确认的数据以横线或空档显示。	Unverified levels are omitted or marked with a dash.	照合できない板情報は非表示または横線になります。	검증되지 않은 호가는 숨기거나 가로줄로 표시합니다.
+看详情	Details	詳細	상세
+预测	Events	予測	예측
+涨跌	Change	騰落	등락
+分批刷新	Refreshing	順次更新	순차 갱신
+分批加载	Loading	読込中	로딩 중
+分批重试中	Retrying	再試行中	재시도 중
+选择股票或指数	Select a stock or index	銘柄・指数を選択	종목 또는 지수 선택
+A 股报价源暂时不可用	Quotes unavailable	株価を取得できません	시세를 가져올 수 없습니다
+A 股暂无 K 线	Chart unavailable	チャートなし	차트 없음
+等待 A 股行情刷新	Waiting for A-share quotes	A株の更新を待っています	A주 시세 갱신 대기 중
+东方财富 · 公司公告	Eastmoney · Disclosures	東方財富・企業開示	동방재부 · 기업 공시
+免费、无需 API Key。按标的读取 Yahoo Finance，结果为空时尝试 Google News。A 股个股还可回退到东方财富公司公告。AI 分析可读取标题和摘要。	No API key required. Yahoo Finance is checked first, then Google News. For A-shares, company filings from Eastmoney are also available. AI can read headlines and summaries.	APIキーは不要です。Yahoo Finance、Google Newsの順に取得し、A株では東方財富の企業開示も確認します。AIは見出しと要約を参照できます。	API 키가 필요 없습니다. Yahoo Finance와 Google News를 차례로 확인하며 A주에는 동방재부 기업 공시도 사용합니다. AI가 제목과 요약을 읽을 수 있습니다.
+A 股模拟兑换	A-share paper swap	A株の模擬交換	A주 모의 교환
+模拟兑换	Paper swap	模擬交換	모의 교환
+模拟代币	Paper token	模擬トークン	모의 토큰
+支付币种	Pay with	支払通貨	지불 통화
+到账币种	Receive in	受取通貨	수령 통화
+确认模拟兑换	Review paper swap	模擬交換の確認	모의 교환 확인
+确认兑换	Confirm swap	交換を確定	교환 확정
+实际到账	Received	受取額	수령액
+到账	Received	受取	수령
+参考行情	Stock price	参考株価	참고 주가
+卖出净收益	Net sale P&L	売却純損益	매도 순손익
+模拟兑换完成	Paper swap complete	模擬交換が完了しました	모의 교환 완료
+本地模拟 · 不涉及真实资金	Local simulation · No real funds	ローカル模擬取引・実資金は使いません	로컬 모의 거래 · 실제 자금은 사용하지 않습니다
+本地模拟 · USDC 与 USDT 按 1:1 共用余额	Paper USDC and USDT share one balance at 1:1	模擬USDCとUSDTは1:1で残高を共有します	모의 USDC와 USDT는 1:1로 잔액을 공유합니다
+本地模拟 · USDC 与 USDT 按 1:1 共用余额，滑点上限 0.5%。不涉及真实资金。	Local simulation · USDC and USDT share one balance at 1:1. Slippage limit 0.5%. No real funds.	ローカル模擬取引。USDCとUSDTは1:1で残高を共有。スリッページ上限0.5%。実資金は使いません。	로컬 모의 거래입니다. USDC와 USDT는 잔액을 1:1로 공유합니다. 슬리피지 한도 0.5%. 실제 자금은 사용하지 않습니다.
+账户、标的或支付数量已变，请重新报价	Account, asset or amount changed. Get a new quote.	口座、銘柄または支払額が変わりました。再見積もりしてください	계좌, 종목 또는 지불액이 변경되었습니다. 다시 견적을 받으세요
+等待人民币汇率刷新	Waiting for a new CNY rate	人民元レートの更新待ち	위안화 환율 갱신 대기 중
+指数仅支持查看行情	Indices are view only	指数は閲覧専用です	지수는 조회만 가능합니다
+低于最低到账数量，请重新报价	Below minimum received. Get a new quote.	最低受取額を下回りました。再見積もりしてください	최소 수령액 미만입니다. 다시 견적을 받으세요
+汇率不可用	FX rate unavailable	為替レートを取得できません	환율 정보 없음
+兑换数量过小	Swap amount too small	交換数量が小さすぎます	교환 수량이 너무 적습니다
+A 股模拟持仓无效	Invalid paper A-share holding	A株の模擬残高が無効です	A주 모의 보유량이 잘못되었습니다
+模拟总余额	Paper balance	模擬総残高	모의 총잔액
+修改	Edit	変更	수정
+含交易账户和资金账户，不含浮动盈亏。	Trading plus funding, excluding unrealized P&L.	取引口座と資金口座の合計。含み損益を除きます。	거래 및 자금 계좌 합계이며 미실현 손익은 제외됩니다.
+新总余额 (USDT)	New total (USDT)	新しい総残高 (USDT)	새 총잔액 (USDT)
+核对调整	Review	確認	확인
+最低可设	Minimum	設定可能な最低額	최소 설정 금액
+调整模拟总余额	Adjust paper balance	模擬総残高を変更	모의 총잔액 수정
+确认调整	Apply	変更を確定	수정 확정
+当前总余额	Current total	現在の総残高	현재 총잔액
+调整后总余额	New total	変更後の総残高	변경 후 총잔액
+预计交易可用	Available to trade	取引可能額の見込み	예상 거래 가능액
+保留持仓、委托和历史记录。下次重置也使用新金额。	Positions, orders and history are kept. The new amount also applies after a reset.	保有残高、注文、履歴は保持されます。リセット時にも新しい金額が適用されます。	보유 자산, 주문, 내역은 유지됩니다. 다음 초기화에도 새 금액이 적용됩니다.
+将先保存快照，然后清除当前模拟仓位、委托和流水。	A snapshot will be saved before clearing paper positions, orders and history.	模擬保有残高、注文、履歴を削除する前にスナップショットを保存します。	모의 포지션, 주문, 거래 내역을 지우기 전 백업을 저장합니다.
+重置后余额	Balance after reset	リセット後の残高	초기화 후 잔액
+请输入 0 至 10 亿 USDT，最多 8 位小数	Enter 0 to 1 billion USDT with up to 8 decimal places	0から10億USDTまで、小数点以下8桁以内で入力してください	0에서 10억 USDT까지 소수점 이하 8자리 이내로 입력하세요
+余额不能低于资金账户、持仓及委托占用合计	Keep enough for funding, open positions and orders	資金口座と保有中の建玉や注文に必要な額を下回っています	자금 계좌와 포지션 및 주문에 필요한 합계보다 작습니다
+模拟总余额未变化	Paper balance unchanged	模擬総残高に変更がありません	모의 총잔액 변경 없음
+账本已变化，请重新核对	Ledger changed. Review again.	台帳が変わりました。再度ご確認ください	원장이 변경되었습니다. 다시 확인하세요
+已调整本地模拟余额	Local paper balance updated	模擬残高を変更しました	로컬 모의 잔액을 변경했습니다
+交易账户变动	Trading account change	取引口座の増減	거래 계좌 변동
+交易账户余额	Trading balance	取引口座残高	거래 계좌 잔액
+请通过 A 股模拟兑换卖出	Use the A-share paper swap to sell	A株の模擬交換で売却してください	A주 모의 교환에서 매도하세요
+A 股模拟合约	A-share paper contracts	A株の模擬契約	A주 모의 계약
+模拟 · 1 张对应 1 股	Paper · 1 contract = 1 share	模擬 · 1枚＝1株	모의 · 1계약 = 1주
+现货兑换	Spot swap	現物交換	현물 교환
+杠杆合约	Leveraged	レバレッジ	레버리지
+合约数量须为整张	Use whole contracts	数量は整数で入力してください	계약 수는 정수만 가능합니다
+模拟委托已提交	Paper order submitted	模擬注文を送信しました	모의 주문 제출 완료
+期货期权	F&O	先物等	선물옵션
+全球期货与期权	Global derivatives	世界の先物・オプション	글로벌 파생상품
+合约行情	Markets	相場	시세
+我的持仓	Positions	建玉	포지션
+台期所	TAIFEX	台湾先物	대만선물
+期货	Futures	先物	선물
+看涨期权	Calls	コール	콜옵션
+看跌期权	Puts	プット	풋옵션
+买入看涨	Buy call	コール買い	콜 매수
+买入看跌	Buy put	プット買い	풋 매수
+卖出平仓	Sell to close	売り決済	매도 청산
+数量（张）	Contracts	枚数	계약 수
+模拟到期	Paper expiry	模擬満期	모의 만기
+合约乘数	Multiplier	取引単位	계약 승수
+折算汇率	FX rate	換算レート	환율
+行情时间	As of	相場時刻	시세 시각
+到期模拟结算	Settle at expiry	満期の模擬決済	만기 모의 정산
+标的结算价	Final underlying price	原資産の清算価格	기초자산 정산가
+刷新报价	Refresh	更新	새로고침
+查询行情	Load	取得	조회
+搜索代码、到期日或行权价	Symbol, expiry or strike	銘柄・満期・行使価格	코드, 만기일 또는 행사가
+暂无匹配持仓	No matching positions	該当する建玉なし	일치하는 포지션 없음
+暂无匹配合约	No matching contracts	該当する契約なし	일치하는 계약 없음
+正在读取合约行情…	Loading contracts…	相場を取得中…	계약 시세 로딩 중…
+输入品种和密钥后查询	Enter a product and key to load	銘柄とキーを入力して取得	종목과 키를 입력해 조회하세요
+浮动盈亏 / USDT	Open P&L / USDT	含み損益 / USDT	평가손익 / USDT
+选择合约	Choose a contract	銘柄を選択	계약 선택
+期货可双向交易，期权可买入看涨或看跌合约并卖出平仓。	Go long or short futures. Buy calls or puts and sell to close.	先物は売買両方向、オプションは買付と売り決済に対応します。	선물은 양방향, 옵션은 콜·풋 매수와 매도 청산을 지원합니다.
+释放占用	Released	解放額	반환액
+权利金	Premium	プレミアム	프리미엄
+手动输入到期标的价格，按最后汇率模拟现金结算。不会行权或实物交割。	Enter the final underlying price for paper cash settlement using the last FX rate. No exercise or delivery.	原資産の満期価格を手入力し最終レートで模擬差金決済。権利行使・現物受渡なし。	만기 기초자산 가격을 입력하면 마지막 환율로 모의 현금 정산합니다. 행사와 실물 인도는 없습니다.
+仅按刷新时的参考价模拟，行情可能延迟。期货刷新时检查强平，到期手动结算。	Paper fills use snapshot prices, which may be delayed. Futures are checked for liquidation on refresh. Settle manually at expiry.	更新時の参考価格で模擬約定。遅延あり。先物は更新時に清算判定し、満期は手動決済。	지연될 수 있는 참조가로 모의 체결합니다. 새로고침 시 강제 청산을 확인하며 만기는 수동 정산입니다.
+Massive API Key · 仅本次查询	Massive API key · One request	Massive APIキー · 今回のみ	Massive API 키 · 이번 조회만
+确认模拟交易	Confirm paper trade	模擬取引を確定	모의 거래 확인
+请刷新该合约报价	Refresh this contract first	この銘柄の相場を更新してください	해당 계약 시세를 새로고침하세요
+期权仅允许全额买入或卖出持仓	Pay the full premium or sell an existing position	全額買付または保有分の売りのみ	전액 매수 또는 보유량 매도만 가능합니다
+数据商密钥无效	Invalid market data key	データキーが無効です	잘못된 시세 키입니다
+数据商拒绝访问，请检查权限	Check your market data subscription	データ利用権限をご確認ください	시세 이용 권한을 확인하세요
+请输入整张数量	Enter whole contracts	枚数を整数で入力	계약 수를 정수로 입력하세요
+请输入到期标的结算价	Enter the final underlying price	満期時の原資産価格を入力	만기 기초자산 가격을 입력하세요
+Deribit · USDC 线性合约，按标记价模拟	Deribit · Linear USDC contracts at mark price	Deribit · USDCリニア契約、マーク価格	Deribit · USDC 선형 계약, 표시 가격
+台指月合约 · 日结价 · 汇率 ExchangeRate-API	TAIFEX monthly · Daily settlement · FX by ExchangeRate-API	台湾指数月次 · 日次清算値 · ExchangeRate-API	대만 지수 월물 · 일일 정산가 · ExchangeRate-API
+美国股指近季 · Yahoo Finance 延迟成交价	US front quarter · Delayed last trade via Yahoo Finance	米国株価指数直近限月 · Yahoo Finance遅延値	미국 주가지수 근월물 · Yahoo Finance 지연가
+美股期权 · 代码 [日期 行权价] · 中间价或成交价 · 前 250 条	US options · Symbol [date strike] · Mid or last · First 250	米株オプション · 銘柄 [日付 行使価格] · 仲値か約定値、250件まで	미국 옵션 · 종목 [날짜 행사가] · 중간가 또는 체결가, 최대 250개
+待结算	To settle	未決済	정산 대기
+股指	Indices	株価指数	주가지수
+商品	Goods	商品	상품
+国债	Bonds	国債	국채
+沪深ETF	CN ETFs	中国ETF	중국 ETF
+台指	Taiwan	台湾指数	대만 지수
+海外	Global	海外	해외
+美股	US	米国株	미국 주식
+筛选当前列表	Filter this list	一覧で絞り込み	목록 필터
+上一页	Prev	前へ	이전
+下一页	Next	次へ	다음
+标的	Underlying	原資産	기초자산
+仅行情	Quotes only	相場のみ	시세 전용
+暂无行情	No quotes	相場なし	시세 없음
+原单位	Native	原単位	원단위
+美股期权快照 · 连接 Massive 核对合约与实时权限后可模拟。	US options snapshot. Verify terms and real-time access via Massive to paper trade.	米国オプションのスナップショット。Massive で契約とリアルタイム権限を確認して模擬取引できます。	미국 옵션 시세입니다. Massive에서 계약과 실시간 권한을 확인한 뒤 모의 거래하세요.
+仅行情 · 缺少完整规格、汇率或结算数据，暂不支持模拟成交。	Quotes only. Contract terms, FX or settlement data are incomplete.	相場のみ。契約仕様、為替または決済データが不足しています。	시세 전용입니다. 계약 조건, 환율 또는 결제 정보가 부족합니다.
+用 Massive 查询	Check on Massive	Massive で確認	Massive에서 확인
+境内合约 · 逐笔成交价 · 到期按标的收盘价模拟	CN trades · Simulated expiry at underlying close	中国約定値 · 満期は原資産終値で模擬決済	중국 체결가 · 만기 시 기초자산 종가로 모의 결제
+多市场行情 · 选择市场可查更多合约	Select a market to find more contracts	市場を選択すると他の銘柄も検索できます	시장을 선택해 더 많은 계약을 검색하세요
+海外期货 · 美股股指、金属、能源、农产品	Global futures · US indices, metals, energy, agriculture	海外先物 · 米国指数、金属、エネルギー、農産物	해외 선물 · 미국 지수, 금속, 에너지, 농산물
+美股期权 · 输入标的或代码 日期 行权价	US options · Symbol or symbol, date and strike	米国オプション · 銘柄または銘柄、日付、行使価格	미국 옵션 · 종목 또는 종목, 날짜, 행사가
+中金所 · 沪深300、上证50、中证500、中证1000	CFFEX · CSI 300, SSE 50, CSI 500, CSI 1000	中国金融先物 · CSI 300、SSE 50、CSI 500、CSI 1000	중국금융선물 · CSI 300, SSE 50, CSI 500, CSI 1000
+商品合约 · 输入名称或代码查询行情	Commodities · Search by name or code	商品 · 名称またはコードで検索	상품 · 이름 또는 코드로 조회
+中金所 · 国债期货行情	CFFEX · Treasury futures	中国金融先物 · 国債先物	중국금융선물 · 국채 선물
+沪深 ETF · 输入标的代码查询期权链	China ETFs · Enter an ETF code for its options	中国ETF · 原資産コードでオプションを検索	중국 ETF · 기초자산 코드로 옵션 검색
+沪金 / au	SHFE gold / au	上海金 / au	상하이 금 / au
+中金所	CFFEX	中国金融先物	중국금융선물
+上期所	SHFE	上海先物	상하이 선물
+大商所	DCE	大連商品	다롄 상품
+郑商所	CZCE	鄭州商品	정저우 상품
+广期所	GFEX	広州先物	광저우 선물
+上期能源	INE	上海国際エネルギー	상하이 에너지
+上交所	SSE	上海証券	상하이 증권
+深交所	SZSE	深圳証券	선전 증권
+仅支持 ES MES NQ MNQ RTY M2K YM MYM GC MGC CL MCL	Supported ES MES NQ MNQ RTY M2K YM MYM GC MGC CL MCL	対応 ES MES NQ MNQ RTY M2K YM MYM GC MGC CL MCL	지원 ES MES NQ MNQ RTY M2K YM MYM GC MGC CL MCL
+请按交易所查询境内合约	Choose a Chinese market	中国市場を選んでください	중국 시장을 선택하세요

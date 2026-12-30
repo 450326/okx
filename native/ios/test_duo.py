@@ -25,6 +25,8 @@ def sample(inner=True):
             "serial": 10, "pid": PID, "local": True, "page": 0, "wide": inner, "chart": inner,
             "width": 951 if inner else 466, "height": 669 if inner else 678, "scale": 3,
             "searchPreserved": True, "edgeBack": True,
+            "panes": {"x": 14, "leftWidth": 434.5, "rightOffset": 488.5, "rightWidth": 356.5}
+            if inner else {"x": 14, "leftWidth": 360, "rightOffset": 0, "rightWidth": 360},
         },
     }
 
@@ -133,6 +135,22 @@ class DuoCaptureTest(unittest.TestCase):
         state["ui"].update(page=1, draftPreserved=False)
         with self.assertRaisesRegex(ValueError, "quantity"):
             duo["check_frame"](duo["POSES"][4], state, PID, 9, live=True)
+
+    def test_window_size_alone_cannot_hide_a_stale_split(self):
+        for field, value in (("rightOffset", 420), ("rightWidth", 510), ("leftWidth", 280), ("x", 45)):
+            state = sample()
+            state["ui"]["panes"][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                duo["check_frame"](INNER, state, PID, 9, live=True)
+        cover = sample(False)
+        cover["angle"] = 0
+        duo["check_frame"](duo["POSES"][0], cover, PID, 9, live=True)
+        cover["ui"]["panes"]["rightOffset"] = 12
+        with self.assertRaisesRegex(ValueError, "one column"):
+            duo["check_frame"](duo["POSES"][0], cover, PID, 9, live=True)
+        old = sample()
+        del old["ui"]["panes"]
+        duo["check_frame"](INNER, old, PID, 9)
 
 
 if __name__ == "__main__":
